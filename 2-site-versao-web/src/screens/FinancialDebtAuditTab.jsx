@@ -864,15 +864,26 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             if (msg.zipEntry) {
               try {
                 base64Audio = await msg.zipEntry.async('base64');
-                const ext = (msg.attachedFileName || '').split('.').pop().toLowerCase();
-                if (ext === 'mp3') audioMime = 'audio/mp3';
-                else if (ext === 'm4a') audioMime = 'audio/m4a';
-                else if (ext === 'wav') audioMime = 'audio/wav';
-                else audioMime = 'audio/ogg';
               } catch (zipErr) {
                 console.warn('Erro ao extrair áudio do ZIP:', zipErr);
               }
+            } else if (msg.mediaFile) {
+              try {
+                base64Audio = await readFileAsBase64(msg.mediaFile);
+              } catch (fErr) {
+                console.warn('Erro ao ler áudio da pasta:', fErr);
+              }
             }
+
+            if (msg.attachedFileName) {
+              const ext = msg.attachedFileName.split('.').pop().toLowerCase();
+              if (ext === 'mp3') audioMime = 'audio/mp3';
+              else if (ext === 'm4a') audioMime = 'audio/m4a';
+              else if (ext === 'wav') audioMime = 'audio/wav';
+              else if (ext === 'aac') audioMime = 'audio/aac';
+              else audioMime = 'audio/ogg';
+            }
+
             if (!base64Audio) {
               base64Audio = await fetchMediaBase64FromMessage(msg);
             }
@@ -920,14 +931,26 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             if (msg.zipEntry) {
               try {
                 base64Img = await msg.zipEntry.async('base64');
-                const ext = (msg.attachedFileName || '').split('.').pop().toLowerCase();
-                if (ext === 'png') imgMime = 'image/png';
-                else if (ext === 'webp') imgMime = 'image/webp';
-                else imgMime = 'image/jpeg';
               } catch (zipErr) {
-                console.warn('Erro ao extrair imagem do ZIP:', zipErr);
+                console.warn('Erro ao extrair imagem/PDF do ZIP:', zipErr);
+              }
+            } else if (msg.mediaFile) {
+              try {
+                base64Img = await readFileAsBase64(msg.mediaFile);
+              } catch (fErr) {
+                console.warn('Erro ao ler imagem/PDF da pasta:', fErr);
               }
             }
+
+            if (msg.attachedFileName) {
+              const ext = msg.attachedFileName.split('.').pop().toLowerCase();
+              if (ext === 'pdf') imgMime = 'application/pdf';
+              else if (ext === 'png') imgMime = 'image/png';
+              else if (ext === 'webp') imgMime = 'image/webp';
+              else if (ext === 'jfif' || ext === 'heic') imgMime = 'image/jpeg';
+              else imgMime = 'image/jpeg';
+            }
+
             if (!base64Img) {
               base64Img = await fetchMediaBase64FromMessage(msg);
             }
@@ -1069,7 +1092,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     setUploadingReceipts(false);
   }
 
-  // ── PARSER DE CONVERSA EXPORTADA DO WHATSAPP (.TXT / .ZIP / ANDROID & IPHONE) ──
+  function readFileAsBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = reader.result;
+        const b64 = typeof res === 'string' ? res.split(',')[1] || res : '';
+        resolve(b64);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ── PARSER DE CONVERSA EXPORTADA DO WHATSAPP (.TXT / .ZIP / PASTA DESCOMPACTADA) ──
   function parseWhatsAppExportedText(content, mediaFilesMap = null) {
     if (!content || typeof content !== 'string') return [];
     // Remove byte-order-mark (BOM) se presente no início do arquivo
@@ -1120,16 +1156,21 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         }
 
         const senderClean = sender.trim();
-        const isFromMe = /^(você|you)$/i.test(senderClean) || senderClean.toLowerCase().includes('você');
+        const isEstela = /estela/i.test(senderClean);
+        const isFromMe = !isEstela || /^(você|you|rozy)/i.test(senderClean);
         const trimmedText = (text || '').trim();
 
-        // Extração de anexo de mídia (áudios, imagens, PDFs)
+        // Extração de anexo de mídia (áudios, imagens, PDFs, vídeos)
         let attachedFileName = null;
-        const matchAttach = trimmedText.match(/<\s*(?:anexado|attached):\s*([^>]+)>/i) ||
-                            trimmedText.match(/^([^\s\<\>\(\)]+\.(?:opus|ogg|mp3|m4a|wav|aac|jpg|jpeg|png|webp|pdf|mp4))\s*[\(\<](?:arquivo anexado|attached)[\)\>]/i) ||
-                            trimmedText.match(/(?:^|\s)(PTT-\d+[^.\s]*\.(?:opus|ogg|mp3)|AUD-\d+[^.\s]*\.(?:opus|ogg|mp3|m4a)|\d+-(?:AUDIO|PHOTO)[^.\s]*\.(?:opus|jpg)|IMG-\d+[^.\s]*\.(?:jpg|jpeg|png))/i);
-        if (matchAttach) {
-          attachedFileName = (matchAttach[1] || matchAttach[2] || '').trim();
+        const matchParen = trimmedText.match(/^(.+?\.(?:opus|ogg|mp3|m4a|wav|aac|jpg|jpeg|png|webp|jfif|heic|bmp|tiff|pdf|mp4))\s*[\(\<](?:arquivo anexado|attached)[\)\>]/i);
+        const matchIos = trimmedText.match(/<\s*(?:anexado|attached):\s*([^>]+)>/i);
+        const matchDirect = trimmedText.match(/(?:^|\s)(PTT-\d+[^.\s]*\.(?:opus|ogg|mp3)|AUD-\d+[^.\s]*\.(?:opus|ogg|mp3|m4a)|\d+-(?:AUDIO|PHOTO)[^.\s]*\.(?:opus|jpg)|IMG-\d+[^.\s]*\.(?:jpg|jpeg|png|webp)|[a-zA-Z0-9_\-\.]+\.pdf)/i);
+        if (matchParen) {
+          attachedFileName = matchParen[1].trim();
+        } else if (matchIos) {
+          attachedFileName = matchIos[1].trim();
+        } else if (matchDirect) {
+          attachedFileName = matchDirect[1].trim();
         }
 
         const lowerText = trimmedText.toLowerCase();
@@ -1139,21 +1180,32 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         lowerText.includes('mensagem de voz') ||
                         /PTT-\d+.*\.opus/i.test(trimmedText);
 
-        const isImage = Boolean(attachedFileName && /\.(jpg|jpeg|png|webp)$/i.test(attachedFileName)) ||
+        const isPdf = Boolean(attachedFileName && /\.pdf$/i.test(attachedFileName));
+
+        const isImage = isPdf || Boolean(attachedFileName && /\.(jpg|jpeg|png|webp|jfif|heic|bmp|tiff)$/i.test(attachedFileName)) ||
                         lowerText.includes('imagem ocultada') ||
                         lowerText.includes('image attached') ||
                         /IMG-\d+.*\.jpg/i.test(trimmedText);
 
         let zipEntry = null;
+        let mediaFile = null;
         if (mediaFilesMap && attachedFileName) {
           const baseName = attachedFileName.split('/').pop().split('\\').pop();
           const cleanBase = decodeURIComponent(baseName).trim();
-          zipEntry = mediaFilesMap.get(cleanBase) ||
-                     mediaFilesMap.get(cleanBase.toLowerCase()) ||
-                     mediaFilesMap.get(baseName) ||
-                     mediaFilesMap.get(baseName.toLowerCase()) ||
-                     mediaFilesMap.get(attachedFileName) ||
-                     mediaFilesMap.get(attachedFileName.toLowerCase());
+          const cleanLower = cleanBase.toLowerCase();
+          const mapped = mediaFilesMap.get(cleanBase) ||
+                         mediaFilesMap.get(cleanLower) ||
+                         mediaFilesMap.get(baseName) ||
+                         mediaFilesMap.get(baseName.toLowerCase()) ||
+                         mediaFilesMap.get(attachedFileName) ||
+                         mediaFilesMap.get(attachedFileName.toLowerCase());
+          if (mapped) {
+            if (typeof mapped.async === 'function') {
+              zipEntry = mapped;
+            } else {
+              mediaFile = mapped;
+            }
+          }
         }
 
         currentMsg = {
@@ -1163,11 +1215,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           text: trimmedText,
           isoDate,
           rawTime: timePart,
-          messageType: isAudio ? 'audioMessage' : (isImage ? 'imageMessage' : 'conversation'),
+          messageType: isAudio ? 'audioMessage' : (isPdf ? 'documentMessage' : (isImage ? 'imageMessage' : 'conversation')),
           isAudio,
           isImage,
+          isPdf,
           attachedFileName,
           zipEntry,
+          mediaFile,
           fromFile: true
         };
       } else if (currentMsg) {
@@ -1179,14 +1233,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     return messages;
   }
 
-  // Upload de Conversa Exportada do WhatsApp (.zip com mídia ou .txt sem mídia)
+  // Upload de Conversa Exportada do WhatsApp (.zip, pasta descompactada ou .txt)
   async function handleChatFileUpload(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const rawFiles = e.target?.files || e.dataTransfer?.files || [];
+    if (!rawFiles || rawFiles.length === 0) return;
+    const fileList = Array.from(rawFiles);
 
-    const lowerName = file.name.toLowerCase();
-
-    if (lowerName.endsWith('.zip')) {
+    // Caso 1: Um único arquivo .zip
+    if (fileList.length === 1 && fileList[0].name.toLowerCase().endsWith('.zip')) {
+      const file = fileList[0];
       setIsUnzippingChatFile(true);
       addLog(`📦 Processando arquivo ZIP do WhatsApp "${file.name}" (${(file.size / (1024 * 1024)).toFixed(1)} MB)...`, 'info');
       try {
@@ -1196,6 +1251,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const mediaFilesMap = new Map();
         let totalAudiosInZip = 0;
         let totalImagesInZip = 0;
+        let totalPdfsInZip = 0;
 
         zip.forEach((relativePath, zipEntry) => {
           if (zipEntry.dir) return;
@@ -1218,7 +1274,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
             if (/\.(opus|ogg|mp3|m4a|wav|aac)$/i.test(lowerBase)) {
               totalAudiosInZip++;
-            } else if (/\.(jpg|jpeg|png|webp)$/i.test(lowerBase)) {
+            } else if (/\.pdf$/i.test(lowerBase)) {
+              totalPdfsInZip++;
+            } else if (/\.(jpg|jpeg|png|webp|jfif|heic)$/i.test(lowerBase)) {
               totalImagesInZip++;
             }
           }
@@ -1234,9 +1292,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         let linkedAudios = 0;
         let linkedImages = 0;
+        let linkedPdfs = 0;
         parsed.forEach(m => {
           if (m.isAudio && m.zipEntry) linkedAudios++;
-          if (m.isImage && m.zipEntry) linkedImages++;
+          if (m.isPdf && m.zipEntry) linkedPdfs++;
+          else if (m.isImage && m.zipEntry) linkedImages++;
         });
 
         // Se o usuário ainda não conectou o contato online, auto-identifica o nome do credor pelo arquivo
@@ -1260,21 +1320,113 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           mediaMap: mediaFilesMap,
           totalAudios: totalAudiosInZip,
           totalImages: totalImagesInZip,
+          totalPdfs: totalPdfsInZip,
           linkedAudios,
           linkedImages,
+          linkedPdfs,
           parsedMessages: parsed
         });
 
-        addLog(`✅ Arquivo ZIP "${file.name}" carregado com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios vinculados e ${linkedImages} imagens/comprovantes prontos para perícia!`, 'success');
-        alert(`Histórico e Mídias carregados com sucesso!\n\nArquivo: ${file.name}\n• Total de Mensagens: ${parsed.length}\n• Áudios vinculados para IA: ${linkedAudios} de ${totalAudiosInZip}\n• Imagens/Prints: ${linkedImages} de ${totalImagesInZip}\n\nO sistema agora analisará as mensagens e ouvirá os áudios reais direto do arquivo, com 100% de precisão e sem depender do WhatsApp Web!`);
+        addLog(`✅ Arquivo ZIP "${file.name}" carregado com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens e ${linkedPdfs} PDFs vinculados para perícia!`, 'success');
+        alert(`Histórico e Mídias carregados com sucesso!\n\nArquivo: ${file.name}\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudiosInZip}\n• Imagens/Prints: ${linkedImages} de ${totalImagesInZip}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfsInZip}\n\nO sistema agora analisará as mensagens e ouvirá os áudios reais direto do arquivo, com 100% de precisão e sem depender do WhatsApp Web!`);
       } catch (err) {
         addLog(`❌ Erro ao abrir arquivo ZIP "${file.name}": ${err.message}`, 'error');
         alert(`Erro ao abrir arquivo .zip:\n${err.message}`);
       } finally {
         setIsUnzippingChatFile(false);
       }
+    } else if (fileList.length > 1 || (fileList.length === 1 && !fileList[0].name.toLowerCase().endsWith('.txt'))) {
+      // Caso 2: Múltiplos arquivos ou Pasta Descompactada!
+      setIsUnzippingChatFile(true);
+      addLog(`📁 Processando pasta descompactada com ${fileList.length} arquivos...`, 'info');
+      try {
+        const txtFile = fileList.find(f => {
+          const l = f.name.toLowerCase();
+          return l.endsWith('.txt') && (l.includes('_chat') || l.includes('chat') || l.includes('conversa'));
+        }) || fileList.find(f => f.name.toLowerCase().endsWith('.txt'));
+
+        if (!txtFile) {
+          throw new Error('Não foi encontrado nenhum arquivo de conversa (.txt) entre os arquivos da pasta.');
+        }
+
+        const mediaFilesMap = new Map();
+        let totalAudios = 0;
+        let totalImages = 0;
+        let totalPdfs = 0;
+
+        fileList.forEach(f => {
+          const lowerName = f.name.toLowerCase();
+          const cleanName = decodeURIComponent(f.name).trim();
+          if (lowerName.endsWith('.txt')) return;
+
+          mediaFilesMap.set(f.name, f);
+          mediaFilesMap.set(lowerName, f);
+          mediaFilesMap.set(cleanBaseName(f.name), f);
+          mediaFilesMap.set(cleanBaseName(f.name).toLowerCase(), f);
+
+          if (/\.(opus|ogg|mp3|m4a|wav|aac)$/i.test(lowerName)) {
+            totalAudios++;
+          } else if (/\.pdf$/i.test(lowerName)) {
+            totalPdfs++;
+          } else if (/\.(jpg|jpeg|png|webp|jfif|heic)$/i.test(lowerName)) {
+            totalImages++;
+          }
+        });
+
+        function cleanBaseName(n) {
+          return decodeURIComponent(n.split('/').pop().split('\\').pop()).trim();
+        }
+
+        addLog(`📄 Lendo arquivo de texto "${txtFile.name}" da pasta descompactada...`, 'info');
+        const txtContent = await txtFile.text();
+        const parsed = parseWhatsAppExportedText(txtContent, mediaFilesMap);
+
+        let linkedAudios = 0;
+        let linkedImages = 0;
+        let linkedPdfs = 0;
+        parsed.forEach(m => {
+          if (m.isAudio && m.mediaFile) linkedAudios++;
+          if (m.isPdf && m.mediaFile) linkedPdfs++;
+          else if (m.isImage && m.mediaFile) linkedImages++;
+        });
+
+        const otherSender = parsed.find(m => !m.key?.fromMe && m.senderName && !/^(você|you)$/i.test(m.senderName))?.senderName;
+        if (!selectedContact && otherSender) {
+          setSelectedContact({
+            jid: DEFAULT_AUDIT_CONTACT.jid,
+            phone: DEFAULT_AUDIT_CONTACT.phone,
+            displayPhone: DEFAULT_AUDIT_CONTACT.displayPhone,
+            name: otherSender,
+            isFromBackup: true
+          });
+        }
+
+        setUploadedChatFile({
+          name: `Pasta Descompactada (${fileList.length} arquivos)`,
+          content: txtContent,
+          count: parsed.length,
+          isFolder: true,
+          mediaMap: mediaFilesMap,
+          totalAudios,
+          totalImages,
+          totalPdfs,
+          linkedAudios,
+          linkedImages,
+          linkedPdfs,
+          parsedMessages: parsed
+        });
+
+        addLog(`✅ Pasta descompactada carregada com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens e ${linkedPdfs} PDFs vinculados diretamente!`, 'success');
+        alert(`Pasta descompactada carregada com sucesso!\n\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudios}\n• Imagens/Prints vinculados: ${linkedImages} de ${totalImages}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfs}\n\nTodos os arquivos descompactados estão prontos para a perícia sem precisar compactar novamente!`);
+      } catch (err) {
+        addLog(`❌ Erro ao processar pasta de arquivos: ${err.message}`, 'error');
+        alert(`Erro ao processar pasta:\n${err.message}`);
+      } finally {
+        setIsUnzippingChatFile(false);
+      }
     } else {
-      // Arquivo .txt simples (Sem Mídia)
+      // Caso 3: Arquivo .txt simples isolado (Sem Mídia)
+      const file = fileList[0];
       const reader = new FileReader();
       reader.onload = (event) => {
         const content = event.target.result;
@@ -1712,14 +1864,24 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             if (msg.zipEntry) {
               try {
                 base64Audio = await msg.zipEntry.async('base64');
-                const ext = (msg.attachedFileName || '').split('.').pop().toLowerCase();
-                if (ext === 'mp3') audioMime = 'audio/mp3';
-                else if (ext === 'm4a') audioMime = 'audio/m4a';
-                else if (ext === 'wav') audioMime = 'audio/wav';
-                else audioMime = 'audio/ogg';
               } catch (zipErr) {
                 console.warn('Erro ao extrair áudio do ZIP:', zipErr);
               }
+            } else if (msg.mediaFile) {
+              try {
+                base64Audio = await readFileAsBase64(msg.mediaFile);
+              } catch (fErr) {
+                console.warn('Erro ao ler áudio da pasta:', fErr);
+              }
+            }
+
+            if (msg.attachedFileName) {
+              const ext = msg.attachedFileName.split('.').pop().toLowerCase();
+              if (ext === 'mp3') audioMime = 'audio/mp3';
+              else if (ext === 'm4a') audioMime = 'audio/m4a';
+              else if (ext === 'wav') audioMime = 'audio/wav';
+              else if (ext === 'aac') audioMime = 'audio/aac';
+              else audioMime = 'audio/ogg';
             }
 
             if (!base64Audio) {
@@ -1872,7 +2034,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             }
           ]);
 
-          addLog(`🖼️ Print #${imageCount} de ${senderNameOnly} em ${dateTimeDisplay}. Analisando com OCR da IA...`, 'info');
+          addLog(`${msg.isPdf ? '📄 Documento PDF' : '🖼️ Print'} #${imageCount} de ${senderNameOnly} em ${dateTimeDisplay}. Analisando com OCR da IA...`, 'info');
           try {
             let base64Img = null;
             let mime = msg.message?.imageMessage?.mimetype || 'image/jpeg';
@@ -1880,13 +2042,24 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             if (msg.zipEntry) {
               try {
                 base64Img = await msg.zipEntry.async('base64');
-                const ext = (msg.attachedFileName || '').split('.').pop().toLowerCase();
-                if (ext === 'png') mime = 'image/png';
-                else if (ext === 'webp') mime = 'image/webp';
-                else mime = 'image/jpeg';
               } catch (zipErr) {
-                console.warn('Erro ao extrair imagem do ZIP:', zipErr);
+                console.warn('Erro ao extrair imagem/PDF do ZIP:', zipErr);
               }
+            } else if (msg.mediaFile) {
+              try {
+                base64Img = await readFileAsBase64(msg.mediaFile);
+              } catch (fErr) {
+                console.warn('Erro ao ler imagem/PDF da pasta:', fErr);
+              }
+            }
+
+            if (msg.attachedFileName) {
+              const ext = msg.attachedFileName.split('.').pop().toLowerCase();
+              if (ext === 'pdf') mime = 'application/pdf';
+              else if (ext === 'png') mime = 'image/png';
+              else if (ext === 'webp') mime = 'image/webp';
+              else if (ext === 'jfif' || ext === 'heic') mime = 'image/jpeg';
+              else mime = 'image/jpeg';
             }
 
             if (!base64Img) {
@@ -1912,17 +2085,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   whatsappImageReceipts.push({
                     date: ocrData.data_pagamento || dateStr,
                     amount: valPago,
-                    origin: 'Print do WhatsApp',
-                    evidence: `Print ${ocrData.tipo_comprovante || 'PIX'}: R$ ${valPago.toFixed(2)} para ${ocrData.favorecido_nome || targetContactName} (${ocrData.id_transacao_ou_autenticacao || 'ID não informado'})`,
+                    origin: msg.isPdf ? 'Comprovante PDF do WhatsApp' : 'Print do WhatsApp',
+                    evidence: `${msg.isPdf ? 'PDF' : 'Print'} ${ocrData.tipo_comprovante || 'PIX'}: R$ ${valPago.toFixed(2)} para ${ocrData.favorecido_nome || targetContactName} (${ocrData.id_transacao_ou_autenticacao || 'ID não informado'})`,
                     authId: ocrData.id_transacao_ou_autenticacao || ''
                   });
-                  addLog(`✓ Print #${imageCount} periciado: ${ocrData.tipo_comprovante || 'Comprovante'} de R$ ${valPago.toFixed(2)} (${ocrData.favorecido_nome || 'Favorecido'})`, 'success');
+                  addLog(`✓ ${msg.isPdf ? 'PDF' : 'Print'} #${imageCount} periciado: ${ocrData.tipo_comprovante || 'Comprovante'} de R$ ${valPago.toFixed(2)} (${ocrData.favorecido_nome || 'Favorecido'})`, 'success');
                 }
 
                 setLiveDialogueFeed(prev => prev.map(item => item.id === imgLiveId ? {
                   ...item,
                   status: 'done',
-                  ocrResult: isReceipt ? `Comprovante ${ocrData.tipo_comprovante || 'PIX'}: R$ ${valPago.toFixed(2)}` : 'Print analisado (sem comprovante)',
+                  ocrResult: isReceipt ? `Comprovante ${ocrData.tipo_comprovante || 'PIX'}: R$ ${valPago.toFixed(2)}` : `${msg.isPdf ? 'PDF' : 'Print'} analisado (sem comprovante)`,
                   valPago
                 } : item));
 
@@ -1936,8 +2109,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   senderNumber,
                   isFromMe,
                   type: 'IMAGE',
-                  mediaTypeLabel: isReceipt ? '🖼️ PRINT DE COMPROVANTE' : '🖼️ PRINT / IMAGEM',
-                  content: textContent ? `${textContent}\n[Print periciado: ${ocrData.tipo_comprovante || 'Comprovante'} de R$ ${valPago.toFixed(2)}]` : `[Print periciado: ${ocrData.tipo_comprovante || 'Comprovante'} de R$ ${valPago.toFixed(2)} - ${ocrData.favorecido_nome || 'Favorecido'}]`,
+                  mediaTypeLabel: msg.isPdf ? '📄 COMPROVANTE PDF BANCÁRIO' : (isReceipt ? '🖼️ PRINT DE COMPROVANTE' : '🖼️ PRINT / IMAGEM'),
+                  content: textContent ? `${textContent}\n[${msg.isPdf ? 'PDF' : 'Print'} periciado: ${ocrData.tipo_comprovante || 'Comprovante'} de R$ ${valPago.toFixed(2)}]` : `[${msg.isPdf ? 'PDF' : 'Print'} periciado: ${ocrData.tipo_comprovante || 'Comprovante'} de R$ ${valPago.toFixed(2)} - ${ocrData.favorecido_nome || 'Favorecido'}]`,
                   receiptData: ocrData,
                   isFinancial: isReceipt || valPago > 0
                 });
@@ -4742,8 +4915,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   e.preventDefault();
                   e.stopPropagation();
                   setIsDragOver(false);
-                  const file = e.dataTransfer?.files?.[0];
-                  if (file) handleChatFileUpload({ target: { files: [file] } });
+                  const files = e.dataTransfer?.files;
+                  if (files && files.length > 0) handleChatFileUpload({ target: { files } });
                 }}
                 style={{
                   background: isDragOver ? 'rgba(0, 229, 155, 0.15)' : 'rgba(0, 0, 0, 0.45)',
@@ -4759,25 +4932,25 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <span style={{ fontSize: 28 }}>{uploadedChatFile?.isZip ? '📦' : '📁'}</span>
+                    <span style={{ fontSize: 28 }}>{uploadedChatFile?.isFolder ? '📁' : (uploadedChatFile?.isZip ? '📦' : '📄')}</span>
                     <div>
                       <div style={{ fontSize: 13.5, fontWeight: 900, color: uploadedChatFile ? 'var(--teal)' : '#38bdf8' }}>
                         {uploadedChatFile
-                          ? (uploadedChatFile.isZip
-                              ? `✓ Backup ZIP com Mídias Carregado (${uploadedChatFile.count} mensagens | ${uploadedChatFile.linkedAudios || 0} áudios vinculados | ${uploadedChatFile.linkedImages || 0} prints)`
+                          ? (uploadedChatFile.isZip || uploadedChatFile.isFolder
+                              ? `✓ ${uploadedChatFile.isFolder ? 'Pasta Descompactada' : 'Backup ZIP'} Carregado (${uploadedChatFile.count} msgs | ${uploadedChatFile.linkedAudios || 0} áudios | ${uploadedChatFile.linkedImages || 0} prints${uploadedChatFile.linkedPdfs ? ` | ${uploadedChatFile.linkedPdfs} PDFs` : ''})`
                               : `✓ Histórico de Texto Carregado (${uploadedChatFile.count} mensagens identificadas)`)
-                          : 'Importar Conversa Completa do WhatsApp (.zip com mídia ou .txt) — Desde 2020'}
+                          : 'Importar Conversa Completa do WhatsApp (.zip, pasta descompactada ou .txt)'}
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--ink2)', lineHeight: 1.4, marginTop: 2 }}>
                         {uploadedChatFile
-                          ? (uploadedChatFile.isZip
-                              ? `Arquivo ZIP "${uploadedChatFile.name}" pronto! A IA ouvirá os áudios e periciará os comprovantes diretamente dos arquivos locais, sem depender do WhatsApp Web e sem risco de links expirados.`
+                          ? (uploadedChatFile.isZip || uploadedChatFile.isFolder
+                              ? `✓ ${uploadedChatFile.name} pronto! A IA ouvirá os ${uploadedChatFile.linkedAudios || 0} áudios (.opus/.mp3) e periciará os ${uploadedChatFile.linkedImages || 0} prints e ${(uploadedChatFile.linkedPdfs || 0)} comprovantes em PDF diretamente dos arquivos locais!`
                               : `Arquivo "${uploadedChatFile.name}" carregado. O sistema analisará 100% dos textos e cruzará com a conexão online!`)
-                          : 'Como você conversa com Estela 22 desde 2020 com mais de 5.000 mensagens e dezenas de áudios, anexe o arquivo .zip exportado com mídia (ou .txt) para auditar tudo com garantia total!'}
+                          : 'O sistema identifica automaticamente áudios (.opus, .ogg, .mp3, .m4a), comprovantes em prints (.jpg, .png) e documentos (.pdf). Anexe o .ZIP, a pasta descompactada ou arraste os arquivos aqui!'}
                       </div>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     {uploadedChatFile && (
                       <button
                         type="button"
@@ -4811,11 +4984,37 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       opacity: isUnzippingChatFile ? 0.7 : 1
                     }}>
                       {isUnzippingChatFile
-                        ? '⏳ Processando ZIP e Mídias...'
-                        : (uploadedChatFile ? '📂 Trocar Arquivo (.zip / .txt)' : '📂 Anexar Conversa (.zip ou .txt)')}
+                        ? '⏳ Processando Mídias...'
+                        : (uploadedChatFile ? '📦 Trocar Arquivo .ZIP' : '📦 Anexar Arquivo .ZIP')}
                       <input
                         type="file"
                         accept=".zip,.txt"
+                        disabled={isUnzippingChatFile}
+                        style={{ display: 'none' }}
+                        onChange={handleChatFileUpload}
+                      />
+                    </label>
+
+                    <label style={{
+                      background: 'rgba(255, 255, 255, 0.08)',
+                      border: '1px solid rgba(255, 255, 255, 0.25)',
+                      color: '#fff',
+                      borderRadius: 8,
+                      padding: '8px 14px',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: isUnzippingChatFile ? 'wait' : 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      opacity: isUnzippingChatFile ? 0.7 : 1
+                    }}>
+                      📁 Anexar Pasta Descompactada
+                      <input
+                        type="file"
+                        webkitdirectory=""
+                        directory=""
+                        multiple
                         disabled={isUnzippingChatFile}
                         style={{ display: 'none' }}
                         onChange={handleChatFileUpload}
@@ -4838,19 +5037,29 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     gap: 8
                   }}>
                     <div>
-                      💡 <strong>Como exportar a conversa no celular para ter 100% de precisão:</strong>
+                      💡 <strong>Formatos compatíveis suportados automaticamente:</strong>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
                       <div style={{
                         background: 'rgba(0, 229, 155, 0.07)',
                         border: '1px solid rgba(0, 229, 155, 0.25)',
                         borderRadius: 8,
                         padding: '8px 12px'
                       }}>
-                        <strong style={{ color: 'var(--teal)' }}>📦 OPÇÃO 1 (RECOMENDADA): COM MÍDIA (.ZIP)</strong>
+                        <strong style={{ color: 'var(--teal)' }}>📦 OPÇÃO 1: ARQUIVO .ZIP (COM MÍDIA)</strong>
                         <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                          No WhatsApp &gt; Conversa com <strong>Estela 22</strong> &gt; 3 pontinhos &gt; <em>Mais</em> &gt; <em>Exportar conversa</em> &gt; Escolha <strong>INCLUIR MÍDIA</strong>.
-                          Gera um arquivo <code>.zip</code> com todos os áudios e comprovantes reais. A IA ouvirá tudo direto do arquivo com máxima fidelidade!
+                          Selecione o arquivo <code>.zip</code> exportado do celular. Ele contém os textos, áudios e comprovantes empacotados.
+                        </div>
+                      </div>
+                      <div style={{
+                        background: 'rgba(168, 85, 247, 0.07)',
+                        border: '1px solid rgba(168, 85, 247, 0.25)',
+                        borderRadius: 8,
+                        padding: '8px 12px'
+                      }}>
+                        <strong style={{ color: '#c084fc' }}>📁 OPÇÃO 2: PASTA EXTRAÍDA NO COMPUTADOR</strong>
+                        <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
+                          Se você já extraiu o <code>.zip</code> em uma pasta com áudios (.opus), comprovantes (.jpg/.pdf/.png), basta clicar em <em>Anexar Pasta Descompactada</em> ou arrastar os arquivos para cá!
                         </div>
                       </div>
                       <div style={{
@@ -4859,9 +5068,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         borderRadius: 8,
                         padding: '8px 12px'
                       }}>
-                        <strong style={{ color: '#38bdf8' }}>📄 OPÇÃO 2: SEM MÍDIA (.TXT)</strong>
+                        <strong style={{ color: '#38bdf8' }}>📄 OPÇÃO 3: ARQUIVO .TXT (SEM MÍDIA)</strong>
                         <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                          Selecione <strong>SEM MÍDIA</strong> para gerar apenas o arquivo de texto <code>.txt</code>. Ele é leve e rápido para periciar todos os acordos, prazos e valores escritos de 2020 a 2026.
+                          Para periciar apenas mensagens de texto e acordos sem áudios.
                         </div>
                       </div>
                     </div>

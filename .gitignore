@@ -35,3 +35,8 @@ logs/
 
 .vercel
 .env*
+
+# Backups e Conversas Pessoais do WhatsApp
+Conversa do WhatsApp*/
+*.opus
+*.zip

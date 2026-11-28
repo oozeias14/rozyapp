@@ -112,18 +112,18 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
       return res.status(200).json(JSON.parse(raw));
     }
 
-    // ── 2. OCR DE COMPROVANTE / PRINT DE PAGAMENTO OU COBRANÇA ────────
+    // ── 2. OCR DE COMPROVANTE / PRINT DE PAGAMENTO OU COBRANÇA (IMAGEM OU PDF) ────────
     if (action === 'ocr_receipt') {
       if (!base64Data) {
-        return res.status(400).json({ error: 'Nenhuma imagem fornecida em base64.' });
+        return res.status(400).json({ error: 'Nenhuma imagem ou documento fornecido em base64.' });
       }
 
-      const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE: O sistema opera estritamente em MODO LEITURA (READ-ONLY). Você NUNCA deve apagar, sugerir apagar, solicitar a exclusão ou alterar qualquer imagem, print, mensagem ou arquivo do WhatsApp. A imagem é apenas para leitura e perícia.
-Você é um perito contábil especialista em OCR de comprovantes de pagamento (PIX, TED, DOC, Recibos) e prints de telas de cobrança ou conversas financeiras no Brasil.
-Analise a imagem enviada e extraia todos os dados fiscais e contábeis:
+      const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE: O sistema opera estritamente em MODO LEITURA (READ-ONLY). Você NUNCA deve apagar, sugerir apagar, solicitar a exclusão ou alterar qualquer imagem, documento PDF, print, mensagem ou arquivo do WhatsApp. O arquivo é apenas para leitura e perícia.
+Você é um perito contábil forense especialista em OCR e conferência de comprovantes de pagamento (PIX, TED, DOC, Recibos, extratos bancários e faturas em imagem ou documento PDF) e prints de telas de cobrança ou conversas financeiras no Brasil.
+Analise a imagem ou documento PDF bancário enviado e extraia todos os dados fiscais e contábeis:
 1. data_pagamento: no formato AAAA-MM-DD (ex: 2026-05-14). Se não houver ano, deduza com base no contexto.
 2. valor_pago: número float (ex: 1250.00).
-3. tipo_comprovante: "PIX", "TED", "DOC", "RECIBO", "EXTRATO" ou "PRINT_COBRANCA".
+3. tipo_comprovante: "PIX", "TED", "DOC", "RECIBO", "EXTRATO", "PDF_BANCARIO" ou "PRINT_COBRANCA".
 4. favorecido_nome: nome completo da pessoa/empresa que recebeu o valor.
 5. favorecido_chave_pix_ou_banco: chave PIX, agência/conta ou banco recebedor.
 6. pagador_nome: nome da pessoa que efetuou o pagamento.
