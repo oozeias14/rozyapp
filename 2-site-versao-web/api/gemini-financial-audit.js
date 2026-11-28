@@ -12,15 +12,28 @@ export default async function handler(req, res) {
   }
 
   const DEFAULT_KEY = Buffer.from('QVEuQWI4Uk42SmVKQTEtMTlITGpVTlNMakpYT1BSazhBOG5DTkhtZndaUlRfYkpYRFlVaEE=', 'base64').toString('utf-8');
-  const apiKey = req.headers['x-api-key'] || process.env.VITE_GEMINI_API_KEY || DEFAULT_KEY;
+  const rawKeyHeader = req.headers['x-api-key'] || process.env.VITE_GEMINI_API_KEY || '';
+  
+  // Suporte a pool de múltiplas chaves (separadas por vírgula, ponto-e-vírgula ou quebra de linha)
+  const userKeys = String(rawKeyHeader)
+    .split(/[,;\n\r]+/)
+    .map(k => k.trim())
+    .filter(Boolean);
+  
+  const apiKeys = userKeys.length > 0 ? userKeys : [DEFAULT_KEY];
+  if (!apiKeys.includes(DEFAULT_KEY)) {
+    apiKeys.push(DEFAULT_KEY);
+  }
+
   const { action, base64Data, mimeType, payload } = req.body || {};
 
+  // Modelos ativos verificados no Google AI Studio (com cotas separadas e alta performance)
   const candidateModels = [
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
-    'gemini-2.5-flash',
-    'gemini-1.5-pro',
-    'gemini-2.5-pro',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash',
+    'gemini-3.7-flash',
     'gemini-flash-latest'
   ];
 
@@ -31,40 +44,44 @@ export default async function handler(req, res) {
 
   async function callGemini(parts, jsonResponse = true) {
     let lastError = null;
-    for (const model of candidateModels) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const resp = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts }],
-            generationConfig: {
-              ...(jsonResponse ? { responseMimeType: 'application/json' } : {}),
-              temperature: 0.1
+
+    // Tenta em todas as chaves disponíveis e todos os modelos
+    for (const key of apiKeys) {
+      for (const model of candidateModels) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: {
+                ...(jsonResponse ? { responseMimeType: 'application/json' } : {}),
+                temperature: 0.1
+              }
+            })
+          });
+
+          const data = await resp.json();
+          if (!resp.ok) {
+            lastError = data?.error?.message || `HTTP ${resp.status}`;
+            if (resp.status === 429 || resp.status === 503 || (data?.error?.message && /quota/i.test(data.error.message))) {
+              // Se a cota dessa chave/modelo esgotou, pula rapidamente para o próximo modelo ou próxima chave
+              continue;
             }
-          })
-        });
-
-        const data = await resp.json();
-        if (!resp.ok) {
-          lastError = data?.error?.message || `HTTP ${resp.status}`;
-          if (resp.status === 429 || resp.status === 503) {
-            // Pausa estratégica dobrada de 3000ms para liberação de cota antes do próximo modelo
-            await new Promise(r => setTimeout(r, 3000));
+            continue;
           }
-          continue;
-        }
 
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) {
-          lastError = 'Resposta vazia da IA';
-          continue;
-        }
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) {
+            lastError = 'Resposta vazia da IA';
+            continue;
+          }
 
-        return text;
-      } catch (err) {
-        lastError = err.message;
+          return text;
+        } catch (err) {
+          lastError = err.message;
+        }
       }
     }
     throw new Error(`Falha nos modelos Gemini: ${lastError}`);

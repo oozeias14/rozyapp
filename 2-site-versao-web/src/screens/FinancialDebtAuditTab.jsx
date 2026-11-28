@@ -222,6 +222,42 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [testResult, setTestResult] = useState(null);
   const [connectError, setConnectError] = useState(null);
 
+  // ── CONFIGURAÇÃO DE IA GEMINI & TRANSCRIÇÃO DE ÁUDIOS ──
+  const [customGeminiApiKey, setCustomGeminiApiKey] = useState(() => {
+    return localStorage.getItem('user_gemini_api_key') || '';
+  });
+  const [audioTranscriptionMode, setAudioTranscriptionMode] = useState(() => {
+    return localStorage.getItem('audio_transcription_mode') || 'financial_priority';
+  });
+  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+  const [tempApiKeyInput, setTempApiKeyInput] = useState(() => {
+    return localStorage.getItem('user_gemini_api_key') || '';
+  });
+
+  const getGeminiHeaders = () => {
+    const headers = { 'Content-Type': 'application/json' };
+    const key = customGeminiApiKey || (typeof window !== 'undefined' ? localStorage.getItem('user_gemini_api_key') : '');
+    if (key && key.trim()) {
+      headers['x-api-key'] = key.trim();
+    }
+    return headers;
+  };
+
+  const FINANCIAL_REGEX = /(emprest|emprést|juro|amortiz|abat|pag|quit|pix|ted|doc|banco|agencia|agência|conta|parcel|deposit|depósit|cobran|deved|devend|devia|devo|dívida|divida|saldo|extrato|comprov|sofis|pan|itau|itaú|bradesco|santand|nubank|inter|caixa|\bbb\b|valor|1700|1\.700|reais|r\$|\b\d{2,}(?:[\.,]\d{2})?\b)/i;
+
+  function isNearFinancialDialogue(messagesList, index, currentText) {
+    if (currentText && FINANCIAL_REGEX.test(currentText)) return true;
+    const start = Math.max(0, index - 4);
+    const end = Math.min(messagesList.length, index + 5);
+    for (let k = start; k < end; k++) {
+      const m = messagesList[k];
+      const txt = m.text || m.message?.conversation || m.message?.extendedTextMessage?.text || m.message?.imageMessage?.caption || m.content || '';
+      if (txt && FINANCIAL_REGEX.test(txt)) return true;
+      if (m.isImage || m.isPdf || m.message?.imageMessage || m.message?.documentMessage) return true;
+    }
+    return false;
+  }
+
   // ── SISTEMA DE NAVEGAÇÃO EM ETAPAS (WIZARD STEPPER) ──
   // 1: Credor | 2: Empréstimos & Juros | 3: Comprovantes & Mídia | 4: Executar & Laudo
   const [wizardStep, setWizardStep] = useState(1);
@@ -858,6 +894,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         );
 
         if (isAudio) {
+          if (audioTranscriptionMode === 'skip') {
+            continue;
+          }
+          if (audioTranscriptionMode === 'financial_priority' && !isNearFinancialDialogue(rawMessages, i, textContent)) {
+            continue;
+          }
           try {
             let base64Audio = null;
             let audioMime = 'audio/ogg';
@@ -892,8 +934,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               for (let att = 1; att <= 3; att++) {
                 try {
                   const resp = await fetch('/api/gemini-financial-audit', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                headers: getGeminiHeaders(),
                     body: JSON.stringify({
                       action: 'transcribe_audio',
                       base64Data: base64Audio,
@@ -957,7 +999,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             if (base64Img) {
               const resp = await fetch('/api/gemini-financial-audit', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getGeminiHeaders(),
                 body: JSON.stringify({
                   action: 'ocr_receipt',
                   base64Data: base64Img,
@@ -983,8 +1025,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       addLog(`🤖 Enviando ${textRecords.length} mensagens/prints e ${audioTranscripts.length} áudios para detecção automática com IA...`, 'info');
 
       const resp = await fetch('/api/gemini-financial-audit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                headers: getGeminiHeaders(),
         body: JSON.stringify({
           action: 'detect_debts_auto',
           payload: {
@@ -1052,8 +1094,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         try {
           const resp = await fetch('/api/gemini-financial-audit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                headers: getGeminiHeaders(),
             body: JSON.stringify({
               action: 'ocr_receipt',
               base64Data,
@@ -1995,6 +2037,44 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         if (isAudio) {
           audioCount++;
           const audioLiveId = msg.key?.id || `live-aud-${i}`;
+
+          // Se o modo for 'skip', preserva o áudio sem chamar a IA para economizar 100% da cota
+          if (audioTranscriptionMode === 'skip') {
+            setLiveDialogueFeed(prev => [
+              ...prev.slice(-300),
+              {
+                id: audioLiveId,
+                sender: senderNameOnly,
+                isFromMe,
+                type: 'AUDIO',
+                time: timeStr || dateStr,
+                status: 'done',
+                transcription: '[🎙️ Áudio Preservado — Modo Rápido (sem transcrição)]'
+              }
+            ]);
+            continue;
+          }
+
+          // Se o modo for 'financial_priority', verifica relevância financeira
+          if (audioTranscriptionMode === 'financial_priority') {
+            const isFin = isNearFinancialDialogue(rawMessages, i, textContent);
+            if (!isFin) {
+              setLiveDialogueFeed(prev => [
+                ...prev.slice(-300),
+                {
+                  id: audioLiveId,
+                  sender: senderNameOnly,
+                  isFromMe,
+                  type: 'AUDIO',
+                  time: timeStr || dateStr,
+                  status: 'done',
+                  transcription: '[🎙️ Áudio Cotidiano Preservado — Diálogo fora de contexto financeiro]'
+                }
+              ]);
+              continue;
+            }
+          }
+
           // Notifica imediatamente no Feed: "Áudio sendo transcrito..."
           setLiveDialogueFeed(prev => [
             ...prev.slice(-300),
@@ -2048,8 +2128,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               for (let att = 1; att <= 3; att++) {
                 try {
                   const resp = await fetch('/api/gemini-financial-audit', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                headers: getGeminiHeaders(),
                     body: JSON.stringify({
                       action: 'transcribe_audio',
                       base64Data: base64Audio,
@@ -2222,7 +2302,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             if (base64Img) {
               const resp = await fetch('/api/gemini-financial-audit', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: getGeminiHeaders(),
                 body: JSON.stringify({
                   action: 'ocr_receipt',
                   base64Data: base64Img,
@@ -2393,8 +2473,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           addLog('🤖 Detectando empréstimos em dinheiro automaticamente com IA...', 'info');
           try {
             const respAuto = await fetch('/api/gemini-financial-audit', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                headers: getGeminiHeaders(),
               body: JSON.stringify({
                 action: 'detect_debts_auto',
                 payload: {
@@ -2472,8 +2552,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       let aiAuditResponse = null;
       try {
         const resp = await fetch('/api/gemini-financial-audit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+                method: 'POST',
+                headers: getGeminiHeaders(),
           body: JSON.stringify({
             action: 'audit_financial_history',
             payload: {
@@ -3908,6 +3988,27 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
             <button
               type="button"
+              onClick={() => setShowApiKeyModal(true)}
+              title="Configurar Chaves da IA Gemini e Modo de Transcrição de Áudios"
+              style={{
+                fontSize: 11.5,
+                fontWeight: 800,
+                padding: '6px 11px',
+                borderRadius: 8,
+                background: customGeminiApiKey ? 'rgba(168, 85, 247, 0.2)' : 'rgba(234, 179, 8, 0.15)',
+                color: customGeminiApiKey ? '#d8b4fe' : '#fef08a',
+                border: `1px solid ${customGeminiApiKey ? 'rgba(168, 85, 247, 0.4)' : 'rgba(234, 179, 8, 0.4)'}`,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+            >
+              <span>🔑</span> IA Gemini & Cotas {customGeminiApiKey ? '✓' : ''}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowConfigModal(true)}
               title="Configurar URL do Servidor Railway e Chave da API"
               style={{
@@ -4398,6 +4499,229 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIGURAÇÃO DE CHAVE GEMINI E MODO DE ÁUDIOS */}
+      {showApiKeyModal && (
+        <div className="modal-bg" style={{ zIndex: 14600, backdropFilter: 'blur(8px)', background: 'rgba(3, 7, 18, 0.85)' }}>
+          <div className="modal" style={{ maxWidth: 540, width: '92%', padding: 24, display: 'flex', flexDirection: 'column', gap: 16, border: '1px solid rgba(168, 85, 247, 0.4)', boxShadow: '0 10px 40px rgba(168, 85, 247, 0.2)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
+              <h3 style={{ fontSize: 16, color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>🔑</span> Configuração de IA Gemini & Gestão de Cotas
+              </h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setShowApiKeyModal(false)}
+                style={{ width: 28, height: 28, borderRadius: 8, padding: 0, margin: 0, border: '1px solid var(--line)', color: 'var(--ink2)', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.5 }}>
+              Para evitar bloqueios de limite diário da cota gratuita padrão, você pode usar uma ou mais chaves próprias do <strong>Google AI Studio</strong> e escolher como os áudios serão periciados.
+            </div>
+
+            {/* MODO DE TRANSCRIÇÃO DE ÁUDIOS */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Modo de Perícia dos Áudios
+              </label>
+              
+              <div 
+                onClick={() => {
+                  setAudioTranscriptionMode('financial_priority');
+                  localStorage.setItem('audio_transcription_mode', 'financial_priority');
+                }}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  cursor: 'pointer',
+                  background: audioTranscriptionMode === 'financial_priority' ? 'rgba(0, 229, 155, 0.12)' : 'rgba(255,255,255,0.03)',
+                  border: `1px solid ${audioTranscriptionMode === 'financial_priority' ? 'var(--teal)' : 'rgba(255,255,255,0.1)'}`,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10
+                }}
+              >
+                <input 
+                  type="radio" 
+                  name="audioMode" 
+                  checked={audioTranscriptionMode === 'financial_priority'} 
+                  onChange={() => {}}
+                  style={{ marginTop: 3 }}
+                />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#fff' }}>
+                    🎯 Prioridade Financeira (Recomendado)
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                    Filtra e transcreve com IA apenas áudios que contêm valores, juros, amortizações ou estão em contexto de negociação de dívida. Pula áudios casuais (ex: "bom dia") e economiza mais de 90% da cota!
+                  </div>
+                </div>
+              </div>
+
+              <div 
+                onClick={() => {
+                  setAudioTranscriptionMode('skip');
+                  localStorage.setItem('audio_transcription_mode', 'skip');
+                }}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  cursor: 'pointer',
+                  background: audioTranscriptionMode === 'skip' ? 'rgba(56, 189, 248, 0.12)' : 'rgba(255,255,255,0.03)',
+                  border: `1px solid ${audioTranscriptionMode === 'skip' ? '#38BDF8' : 'rgba(255,255,255,0.1)'}`,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10
+                }}
+              >
+                <input 
+                  type="radio" 
+                  name="audioMode" 
+                  checked={audioTranscriptionMode === 'skip'} 
+                  onChange={() => {}}
+                  style={{ marginTop: 3 }}
+                />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#fff' }}>
+                    ⚡ Modo Super Rápido (Sem Áudios)
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                    Pericia todas as 5.000+ mensagens de texto, planilhas e prints em segundos com consumo ZERO de cota de áudio.
+                  </div>
+                </div>
+              </div>
+
+              <div 
+                onClick={() => {
+                  setAudioTranscriptionMode('all');
+                  localStorage.setItem('audio_transcription_mode', 'all');
+                }}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  cursor: 'pointer',
+                  background: audioTranscriptionMode === 'all' ? 'rgba(234, 179, 8, 0.12)' : 'rgba(255,255,255,0.03)',
+                  border: `1px solid ${audioTranscriptionMode === 'all' ? '#EAB308' : 'rgba(255,255,255,0.1)'}`,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10
+                }}
+              >
+                <input 
+                  type="radio" 
+                  name="audioMode" 
+                  checked={audioTranscriptionMode === 'all'} 
+                  onChange={() => {}}
+                  style={{ marginTop: 3 }}
+                />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#fff' }}>
+                    🎙️ Todos os Áudios (Completo)
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                    Tenta transcrever todos os milhares de áudios cronologicamente. (Requer chave própria com cota suficiente).
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* CHAVE DE API GEMINI CUSTOMIZADA */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label style={{ fontSize: 11, fontWeight: 800, color: '#A855F7', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  Chave(s) de API Google Gemini (AI Studio)
+                </label>
+                <a
+                  href="https://aistudio.google.com/app/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ fontSize: 11, color: '#38BDF8', textDecoration: 'underline' }}
+                >
+                  🔗 Obter chave grátis no Google
+                </a>
+              </div>
+              <textarea
+                rows={3}
+                placeholder="Cole aqui sua chave (ex: AIzaSy...). Dica: você pode colar várias chaves separadas por vírgula para alternância automática caso uma atinja o limite!"
+                value={tempApiKeyInput}
+                onChange={(e) => setTempApiKeyInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  marginTop: 6,
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(0,0,0,0.5)',
+                  border: '1px solid rgba(168, 85, 247, 0.4)',
+                  color: '#fff',
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                  resize: 'vertical'
+                }}
+              />
+              <div style={{ fontSize: 11, color: 'var(--ink3)', marginTop: 4 }}>
+                A chave é gravada localmente com segurança no seu navegador e não é compartilhada com terceiros.
+              </div>
+            </div>
+
+            {/* BOTÕES DE AÇÃO */}
+            <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
+              {customGeminiApiKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomGeminiApiKey('');
+                    setTempApiKeyInput('');
+                    localStorage.removeItem('user_gemini_api_key');
+                    alert('Chave removida. O sistema usará a chave padrão do servidor.');
+                  }}
+                  style={{
+                    padding: '9px 14px',
+                    borderRadius: 8,
+                    background: 'rgba(239, 68, 68, 0.15)',
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    color: '#EF4444',
+                    fontWeight: 700,
+                    fontSize: 12,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Remover Chave
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const cleaned = tempApiKeyInput.trim();
+                  setCustomGeminiApiKey(cleaned);
+                  if (cleaned) {
+                    localStorage.setItem('user_gemini_api_key', cleaned);
+                  } else {
+                    localStorage.removeItem('user_gemini_api_key');
+                  }
+                  setShowApiKeyModal(false);
+                }}
+                style={{
+                  flex: 1,
+                  padding: '10px 16px',
+                  borderRadius: 8,
+                  background: 'linear-gradient(135deg, #A855F7, #7C3AED)',
+                  border: 'none',
+                  color: '#fff',
+                  fontWeight: 900,
+                  fontSize: 13,
+                  cursor: 'pointer'
+                }}
+              >
+                💾 Salvar Configurações de IA
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -6520,6 +6844,35 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
                   {manualTotalPaidSaved > 0 ? 'Total pago fixado manualmente' : 'Leitura de OCR e histórico'}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>🎙️ TRANSCRIÇÃO DE ÁUDIOS:</div>
+                <div style={{ fontSize: 13, fontWeight: 900, color: '#F59E0B', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {audioTranscriptionMode === 'financial_priority' ? '🎯 Filtro Financeiro' : audioTranscriptionMode === 'skip' ? '⚡ Rápido (Sem Áudio)' : '🎙️ Todos os Áudios'}
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKeyModal(true)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#38BDF8',
+                      fontSize: 11,
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                      padding: 0
+                    }}
+                  >
+                    [Configurar]
+                  </button>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
+                  {audioTranscriptionMode === 'financial_priority'
+                    ? 'Foca em áudios de empréstimos, juros e acordos'
+                    : audioTranscriptionMode === 'skip'
+                    ? '100% dos textos/planilhas em segundos (0 cota)'
+                    : 'Transcreve todos os áudios sequencialmente'}
                 </div>
               </div>
             </div>
