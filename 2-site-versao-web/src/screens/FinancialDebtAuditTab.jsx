@@ -200,6 +200,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   // ── BACKUP / CONVERSA EXPORTADA (ARQUIVO .TXT OU .ZIP COM MÍDIA) ──
   const [uploadedChatFile, setUploadedChatFile] = useState(null);
   const [isUnzippingChatFile, setIsUnzippingChatFile] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   // ── ESTADOS DE EXECUÇÃO DA PERÍCIA ──
   const [isAuditing, setIsAuditing] = useState(false);
@@ -1071,34 +1072,56 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   // ── PARSER DE CONVERSA EXPORTADA DO WHATSAPP (.TXT / .ZIP / ANDROID & IPHONE) ──
   function parseWhatsAppExportedText(content, mediaFilesMap = null) {
     if (!content || typeof content !== 'string') return [];
-    const lines = content.split(/\r?\n/);
+    // Remove byte-order-mark (BOM) se presente no início do arquivo
+    const cleanContent = content.replace(/^\uFEFF/, '');
+    const lines = cleanContent.split(/\r?\n/);
     const messages = [];
     let currentMsg = null;
 
     // 1. Android: "24/11/2026 14:10 - Nome: Mensagem" ou "24/11/26 14:10 - Nome: Mensagem" ou "24/11/2026 às 14:10 - Nome: Mensagem"
-    const regexAndroid = /^(\d{1,2}\/\d{1,2}\/\d{2,4})(?:[,\s]+)?(?:às\s+)?(\d{1,2}:\d{2}(?::\d{2})?)\s*-\s*([^:]+):\s*(.*)$/;
+    const regexAndroid = /^(\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{2,4})(?:[,\s]+)?(?:às\s+)?(\d{1,2}:\d{2}(?::\d{2})?)\s*(?:[APap][Mm])?\s*-\s*([^:]+):\s*(.*)$/;
     // 2. iOS: "[24/11/2026, 14:10:25] Nome: Mensagem" ou "[24/11/26 14:10:25] Nome: Mensagem"
-    const regexIOS = /^\[(\d{1,2}\/\d{1,2}\/\d{2,4})[,\s]+(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*[APap][Mm])?\]\s*([^:]+):\s*(.*)$/;
+    const regexIOS = /^\[(\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{2,4})[,\s]+(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*([APap][Mm]))?\]\s*([^:]+):\s*(.*)$/;
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      if (!line.trim()) continue;
+      const rawLine = lines[i];
+      if (!rawLine.trim()) continue;
 
-      const match = line.match(regexAndroid) || line.match(regexIOS);
-      if (match) {
+      // Normaliza caracteres de controle invisíveis do WhatsApp (\u200e, \u200f) e espaços sem quebra (\u00a0, \u202f)
+      const line = rawLine.replace(/[\u200e\u200f\u202a-\u202e\u00a0\u202f]/g, ' ').trim();
+
+      const matchAndroid = line.match(regexAndroid);
+      const matchIOS = line.match(regexIOS);
+
+      if (matchAndroid || matchIOS) {
         if (currentMsg) messages.push(currentMsg);
-        const [, rawDate, rawTime, sender, text] = match;
-        const parts = rawDate.split('/');
+        
+        let rawDate, rawTime, rawAmPm, sender, text;
+        if (matchAndroid) {
+          [, rawDate, rawTime, sender, text] = matchAndroid;
+        } else {
+          [, rawDate, rawTime, rawAmPm, sender, text] = matchIOS;
+        }
+
+        const parts = rawDate.split(/[\/\.\-]/);
         const d = parts[0];
         const m = parts[1];
         let y = parts[2] || '';
         if (y.length === 2) y = '20' + y;
         const isoDate = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-        const timePart = rawTime.slice(0, 5);
+        
+        let timePart = rawTime.slice(0, 5);
+        if (rawAmPm) {
+          const isPM = /pm/i.test(rawAmPm);
+          let [h, min] = timePart.split(':').map(Number);
+          if (isPM && h < 12) h += 12;
+          if (!isPM && h === 12) h = 0;
+          timePart = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+        }
 
         const senderClean = sender.trim();
         const isFromMe = /^(você|you)$/i.test(senderClean) || senderClean.toLowerCase().includes('você');
-        const trimmedText = text.trim();
+        const trimmedText = (text || '').trim();
 
         // Extração de anexo de mídia (áudios, imagens, PDFs)
         let attachedFileName = null;
@@ -1124,7 +1147,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         let zipEntry = null;
         if (mediaFilesMap && attachedFileName) {
           const baseName = attachedFileName.split('/').pop().split('\\').pop();
-          zipEntry = mediaFilesMap.get(baseName) ||
+          const cleanBase = decodeURIComponent(baseName).trim();
+          zipEntry = mediaFilesMap.get(cleanBase) ||
+                     mediaFilesMap.get(cleanBase.toLowerCase()) ||
+                     mediaFilesMap.get(baseName) ||
                      mediaFilesMap.get(baseName.toLowerCase()) ||
                      mediaFilesMap.get(attachedFileName) ||
                      mediaFilesMap.get(attachedFileName.toLowerCase());
@@ -1146,7 +1172,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         };
       } else if (currentMsg) {
         // Preserva mensagens longas com múltiplas linhas sem descartar texto
-        currentMsg.text += '\n' + line;
+        currentMsg.text += '\n' + rawLine;
       }
     }
     if (currentMsg) messages.push(currentMsg);
@@ -1176,14 +1202,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           const lowerPath = relativePath.toLowerCase();
           const baseName = relativePath.split('/').pop().split('\\').pop();
           const lowerBase = baseName.toLowerCase();
+          const cleanBase = decodeURIComponent(baseName).trim();
 
           if (lowerBase.endsWith('.txt')) {
-            if (!chatTxtEntry || lowerBase.includes('_chat') || lowerBase.includes('conversa')) {
+            if (!chatTxtEntry || lowerBase.includes('_chat') || lowerBase.includes('chat') || lowerBase.includes('conversa')) {
               chatTxtEntry = zipEntry;
             }
           } else {
             mediaFilesMap.set(baseName, zipEntry);
             mediaFilesMap.set(lowerBase, zipEntry);
+            mediaFilesMap.set(cleanBase, zipEntry);
+            mediaFilesMap.set(cleanBase.toLowerCase(), zipEntry);
             mediaFilesMap.set(relativePath, zipEntry);
             mediaFilesMap.set(lowerPath, zipEntry);
 
@@ -1209,6 +1238,18 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           if (m.isAudio && m.zipEntry) linkedAudios++;
           if (m.isImage && m.zipEntry) linkedImages++;
         });
+
+        // Se o usuário ainda não conectou o contato online, auto-identifica o nome do credor pelo arquivo
+        const otherSender = parsed.find(m => !m.key?.fromMe && m.senderName && !/^(você|you)$/i.test(m.senderName))?.senderName;
+        if (!selectedContact && otherSender) {
+          setSelectedContact({
+            jid: DEFAULT_AUDIT_CONTACT.jid,
+            phone: DEFAULT_AUDIT_CONTACT.phone,
+            displayPhone: DEFAULT_AUDIT_CONTACT.displayPhone,
+            name: otherSender,
+            isFromBackup: true
+          });
+        }
 
         setUploadedChatFile({
           name: file.name,
@@ -1238,6 +1279,16 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       reader.onload = (event) => {
         const content = event.target.result;
         const parsed = parseWhatsAppExportedText(content);
+        const otherSender = parsed.find(m => !m.key?.fromMe && m.senderName && !/^(você|you)$/i.test(m.senderName))?.senderName;
+        if (!selectedContact && otherSender) {
+          setSelectedContact({
+            jid: DEFAULT_AUDIT_CONTACT.jid,
+            phone: DEFAULT_AUDIT_CONTACT.phone,
+            displayPhone: DEFAULT_AUDIT_CONTACT.displayPhone,
+            name: otherSender,
+            isFromBackup: true
+          });
+        }
         setUploadedChatFile({
           name: file.name,
           content,
@@ -1446,9 +1497,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     setCountdownSeconds(180);
     setWizardStep(4);
 
-    const targetContactPhone = selectedContact?.phone || (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) || 'Credor';
-    const targetContactName = selectedContact?.name || 'Credor';
-    const targetContactDisplay = `${targetContactName} (${targetContactPhone})`;
+    const targetContactPhone = selectedContact?.phone || (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) || DEFAULT_AUDIT_CONTACT.phone;
+    const targetContactName = selectedContact?.name || DEFAULT_AUDIT_CONTACT.name;
+    const targetContactDisplay = `${targetContactName} (${selectedContact?.displayPhone || DEFAULT_AUDIT_CONTACT.displayPhone || targetContactPhone})`;
 
     addLog('🚀 INICIANDO PERÍCIA FINANCEIRA FORENSE DE CONVERSA & AMORTIZAÇÕES', 'info');
     addLog(`👤 Alvo da Perícia: ${targetContactDisplay}`, 'info');
@@ -4683,16 +4734,29 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </div>
 
               {/* 📁 HISTÓRICO COMPLETO DO WHATSAPP DESDE 2020 (ARQUIVO .ZIP COM MÍDIA OU .TXT) */}
-              <div style={{
-                background: 'rgba(0, 0, 0, 0.45)',
-                border: uploadedChatFile ? '1.5px solid var(--teal)' : '1px dashed rgba(56, 189, 248, 0.45)',
-                borderRadius: 12,
-                padding: '16px 20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)'
-              }}>
+              <div
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragOver(true); }}
+                onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragOver(true); }}
+                onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragOver(false); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragOver(false);
+                  const file = e.dataTransfer?.files?.[0];
+                  if (file) handleChatFileUpload({ target: { files: [file] } });
+                }}
+                style={{
+                  background: isDragOver ? 'rgba(0, 229, 155, 0.15)' : 'rgba(0, 0, 0, 0.45)',
+                  border: isDragOver ? '2px dashed var(--teal)' : (uploadedChatFile ? '1.5px solid var(--teal)' : '1px dashed rgba(56, 189, 248, 0.45)'),
+                  borderRadius: 12,
+                  padding: '16px 20px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  boxShadow: isDragOver ? '0 0 20px rgba(0, 229, 155, 0.4)' : '0 4px 12px rgba(0, 0, 0, 0.3)',
+                  transition: 'all 0.2s ease'
+                }}
+              >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <span style={{ fontSize: 28 }}>{uploadedChatFile?.isZip ? '📦' : '📁'}</span>
