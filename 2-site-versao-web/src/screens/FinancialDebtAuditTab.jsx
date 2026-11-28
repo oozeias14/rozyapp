@@ -226,6 +226,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [customGeminiApiKey, setCustomGeminiApiKey] = useState(() => {
     return localStorage.getItem('user_gemini_api_key') || '';
   });
+  const [customGroqApiKey, setCustomGroqApiKey] = useState(() => {
+    return localStorage.getItem('user_groq_api_key') || '';
+  });
+  const [tempGroqKeyInput, setTempGroqKeyInput] = useState(() => {
+    return localStorage.getItem('user_groq_api_key') || '';
+  });
+  const [audioTranscriptionEngine, setAudioTranscriptionEngine] = useState(() => {
+    return localStorage.getItem('audio_transcription_engine') || 'groq';
+  });
   const [audioTranscriptionMode, setAudioTranscriptionMode] = useState(() => {
     return localStorage.getItem('audio_transcription_mode') || 'financial_priority';
   });
@@ -239,6 +248,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     const key = customGeminiApiKey || (typeof window !== 'undefined' ? localStorage.getItem('user_gemini_api_key') : '');
     if (key && key.trim()) {
       headers['x-api-key'] = key.trim();
+    }
+    const groqKey = customGroqApiKey || (typeof window !== 'undefined' ? localStorage.getItem('user_groq_api_key') : '');
+    if (groqKey && groqKey.trim()) {
+      headers['x-groq-api-key'] = groqKey.trim();
+    }
+    if (audioTranscriptionEngine) {
+      headers['x-transcription-engine'] = audioTranscriptionEngine;
     }
     return headers;
   };
@@ -2192,7 +2208,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   valores: audData.valores_mencionados || []
                 } : item));
 
-                addLog(`✓ Áudio #${audioCount} de ${senderNameOnly} transcrito com sucesso: "${(audData.resumo_financeiro || audData.transcricao).slice(0, 80)}..."`, 'success');
+                const engineBadge = audData?.engine?.includes('groq') ? '⚡ Groq Whisper (GitHub)' : '🤖 Gemini';
+                addLog(`✓ Áudio #${audioCount} de ${senderNameOnly} transcrito via ${engineBadge}: "${(audData.resumo_financeiro || audData.transcricao).slice(0, 80)}..."`, 'success');
               } else {
                 const failReason = lastApiError || 'IA não identificou palavras compreensíveis no áudio (ruído ou fala baixa)';
                 transcriptionErrors.push({
@@ -2211,8 +2228,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 } : item));
               }
 
-              // Pausa suave dobrada de 4000ms (4s) entre áudios para manter a cota da IA 100% estável e sem rate-limit (429)
-              await new Promise(r => setTimeout(r, 4000));
+              // Pausa adaptativa: 400ms para Groq Whisper (ultra veloz) ou 4000ms para Gemini
+              const audioWait = (audData?.engine?.includes('groq') || customGroqApiKey) ? 500 : 4000;
+              await new Promise(r => setTimeout(r, audioWait));
             } else {
               const mediaReason = msg.fromFile ? 'Áudio citado no histórico exportado do WhatsApp (som não anexado no arquivo .txt)' : 'Arquivo de mídia expirado ou indisponível nos servidores do WhatsApp';
               transcriptionErrors.push({
@@ -3989,22 +4007,22 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             <button
               type="button"
               onClick={() => setShowApiKeyModal(true)}
-              title="Configurar Chaves da IA Gemini e Modo de Transcrição de Áudios"
+              title="Configurar Motor Groq Whisper, Chaves de IA e Modo de Transcrição"
               style={{
                 fontSize: 11.5,
                 fontWeight: 800,
                 padding: '6px 11px',
                 borderRadius: 8,
-                background: customGeminiApiKey ? 'rgba(168, 85, 247, 0.2)' : 'rgba(234, 179, 8, 0.15)',
-                color: customGeminiApiKey ? '#d8b4fe' : '#fef08a',
-                border: `1px solid ${customGeminiApiKey ? 'rgba(168, 85, 247, 0.4)' : 'rgba(234, 179, 8, 0.4)'}`,
+                background: customGroqApiKey ? 'rgba(0, 229, 155, 0.2)' : customGeminiApiKey ? 'rgba(168, 85, 247, 0.2)' : 'rgba(234, 179, 8, 0.15)',
+                color: customGroqApiKey ? '#34d399' : customGeminiApiKey ? '#d8b4fe' : '#fef08a',
+                border: `1px solid ${customGroqApiKey ? 'rgba(0, 229, 155, 0.4)' : customGeminiApiKey ? 'rgba(168, 85, 247, 0.4)' : 'rgba(234, 179, 8, 0.4)'}`,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 4
               }}
             >
-              <span>🔑</span> IA Gemini & Cotas {customGeminiApiKey ? '✓' : ''}
+              <span>{customGroqApiKey ? '⚡' : '🔑'}</span> {customGroqApiKey ? 'Groq Whisper Ativo ✓' : customGeminiApiKey ? 'IA Gemini Ativa ✓' : 'IA & Whisper'}
             </button>
 
             <button
@@ -4509,7 +4527,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           <div className="modal" style={{ maxWidth: 540, width: '92%', padding: 24, display: 'flex', flexDirection: 'column', gap: 16, border: '1px solid rgba(168, 85, 247, 0.4)', boxShadow: '0 10px 40px rgba(168, 85, 247, 0.2)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
               <h3 style={{ fontSize: 16, color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>🔑</span> Configuração de IA Gemini & Gestão de Cotas
+                <span>⚡</span> Transcrição com Groq Whisper & Gestão de Cotas
               </h3>
               <button
                 type="button"
@@ -4522,7 +4540,99 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </div>
 
             <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.5 }}>
-              Para evitar bloqueios de limite diário da cota gratuita padrão, você pode usar uma ou mais chaves próprias do <strong>Google AI Studio</strong> e escolher como os áudios serão periciados.
+              Escolha seu motor de transcrição preferido. Com a <strong>Groq Whisper API (Open Source do GitHub)</strong>, você tem velocidade de <strong>200ms por áudio</strong> e capacidade ilimitada com cota gratuita generosa sem travas!
+            </div>
+
+            {/* SELETOR DE MOTOR DE TRANSCRIÇÃO */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label style={{ fontSize: 11, fontWeight: 800, color: '#00E59B', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Motor de Áudio Principal
+              </label>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div 
+                  onClick={() => {
+                    setAudioTranscriptionEngine('groq');
+                    localStorage.setItem('audio_transcription_engine', 'groq');
+                  }}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    background: audioTranscriptionEngine === 'groq' ? 'rgba(0, 229, 155, 0.15)' : 'rgba(255,255,255,0.03)',
+                    border: `1px solid ${audioTranscriptionEngine === 'groq' ? 'var(--teal)' : 'rgba(255,255,255,0.1)'}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  <input type="radio" name="engine" checked={audioTranscriptionEngine === 'groq'} onChange={() => {}} />
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 800, color: '#fff' }}>⚡ Groq Whisper (GitHub)</div>
+                    <div style={{ fontSize: 10.5, color: 'var(--ink2)' }}>200ms/áudio, altíssima precisão</div>
+                  </div>
+                </div>
+
+                <div 
+                  onClick={() => {
+                    setAudioTranscriptionEngine('gemini');
+                    localStorage.setItem('audio_transcription_engine', 'gemini');
+                  }}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    background: audioTranscriptionEngine === 'gemini' ? 'rgba(168, 85, 247, 0.15)' : 'rgba(255,255,255,0.03)',
+                    border: `1px solid ${audioTranscriptionEngine === 'gemini' ? '#A855F7' : 'rgba(255,255,255,0.1)'}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  <input type="radio" name="engine" checked={audioTranscriptionEngine === 'gemini'} onChange={() => {}} />
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 800, color: '#fff' }}>🤖 Google Gemini</div>
+                    <div style={{ fontSize: 10.5, color: 'var(--ink2)' }}>Flash-Lite Multimodal</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* CAMPO DE CHAVE GROQ API */}
+            <div style={{ background: 'rgba(0, 229, 155, 0.05)', padding: 12, borderRadius: 10, border: '1px solid rgba(0, 229, 155, 0.25)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label style={{ fontSize: 11, fontWeight: 800, color: '#00E59B', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  Chave Groq API (whisper-large-v3-turbo)
+                </label>
+                <a
+                  href="https://console.groq.com/keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ fontSize: 11, color: '#38BDF8', textDecoration: 'underline', fontWeight: 700 }}
+                >
+                  🔗 Obter chave grátis no Groq (30s)
+                </a>
+              </div>
+              <input
+                type="password"
+                placeholder="gsk_..."
+                value={tempGroqKeyInput}
+                onChange={(e) => setTempGroqKeyInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  marginTop: 6,
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  background: 'rgba(0,0,0,0.6)',
+                  border: '1px solid rgba(0, 229, 155, 0.4)',
+                  color: '#fff',
+                  fontSize: 12,
+                  fontFamily: 'monospace'
+                }}
+              />
+              <div style={{ fontSize: 11, color: 'var(--ink3)', marginTop: 4 }}>
+                Criação 100% gratuita no Groq Console com Google ou GitHub sem necessidade de cartão de crédito.
+              </div>
             </div>
 
             {/* MODO DE TRANSCRIÇÃO DE ÁUDIOS */}
@@ -4671,14 +4781,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
             {/* BOTÕES DE AÇÃO */}
             <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
-              {customGeminiApiKey && (
+              {(customGeminiApiKey || customGroqApiKey) && (
                 <button
                   type="button"
                   onClick={() => {
                     setCustomGeminiApiKey('');
                     setTempApiKeyInput('');
+                    setCustomGroqApiKey('');
+                    setTempGroqKeyInput('');
                     localStorage.removeItem('user_gemini_api_key');
-                    alert('Chave removida. O sistema usará a chave padrão do servidor.');
+                    localStorage.removeItem('user_groq_api_key');
+                    alert('Chaves removidas. O sistema usará as configurações padrão.');
                   }}
                   style={{
                     padding: '9px 14px',
@@ -4691,35 +4804,45 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     cursor: 'pointer'
                   }}
                 >
-                  Remover Chave
+                  Limpar Chaves
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => {
-                  const cleaned = tempApiKeyInput.trim();
-                  setCustomGeminiApiKey(cleaned);
-                  if (cleaned) {
-                    localStorage.setItem('user_gemini_api_key', cleaned);
+                  const cleanedGemini = tempApiKeyInput.trim();
+                  setCustomGeminiApiKey(cleanedGemini);
+                  if (cleanedGemini) {
+                    localStorage.setItem('user_gemini_api_key', cleanedGemini);
                   } else {
                     localStorage.removeItem('user_gemini_api_key');
                   }
+
+                  const cleanedGroq = tempGroqKeyInput.trim();
+                  setCustomGroqApiKey(cleanedGroq);
+                  if (cleanedGroq) {
+                    localStorage.setItem('user_groq_api_key', cleanedGroq);
+                  } else {
+                    localStorage.removeItem('user_groq_api_key');
+                  }
+
+                  localStorage.setItem('audio_transcription_engine', audioTranscriptionEngine);
                   setShowApiKeyModal(false);
                 }}
                 style={{
                   flex: 1,
                   padding: '10px 16px',
                   borderRadius: 8,
-                  background: 'linear-gradient(135deg, #A855F7, #7C3AED)',
+                  background: 'linear-gradient(135deg, #00E59B, #00B377)',
                   border: 'none',
-                  color: '#fff',
+                  color: '#081018',
                   fontWeight: 900,
                   fontSize: 13,
                   cursor: 'pointer'
                 }}
               >
-                💾 Salvar Configurações de IA
+                💾 Salvar Configurações (Groq & Gemini)
               </button>
             </div>
           </div>

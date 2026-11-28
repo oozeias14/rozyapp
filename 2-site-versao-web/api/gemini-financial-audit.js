@@ -1,7 +1,7 @@
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key, x-groq-api-key, x-transcription-engine');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -25,6 +25,10 @@ export default async function handler(req, res) {
     apiKeys.push(DEFAULT_KEY);
   }
 
+  const rawGroqKey = req.headers['x-groq-api-key'] || process.env.GROQ_API_KEY || '';
+  const groqKeys = String(rawGroqKey).split(/[,;\n\r]+/).map(k => k.trim()).filter(Boolean);
+  const preferredEngine = req.headers['x-transcription-engine'] || 'groq';
+
   const { action, base64Data, mimeType, payload } = req.body || {};
 
   // Modelos ativos verificados no Google AI Studio (com cotas separadas e alta performance)
@@ -36,6 +40,107 @@ export default async function handler(req, res) {
     'gemini-3.7-flash',
     'gemini-flash-latest'
   ];
+
+  async function callGroqWhisper(cleanAudioBase64, mime, keysList) {
+    const buffer = Buffer.from(cleanAudioBase64, 'base64');
+    let filename = 'audio.ogg';
+    const m = (mime || '').toLowerCase();
+    if (m.includes('mp3')) filename = 'audio.mp3';
+    else if (m.includes('m4a')) filename = 'audio.m4a';
+    else if (m.includes('wav')) filename = 'audio.wav';
+    else if (m.includes('aac')) filename = 'audio.aac';
+    else if (m.includes('webm')) filename = 'audio.webm';
+    else filename = 'audio.ogg';
+
+    const blob = new Blob([buffer], { type: mime || 'audio/ogg' });
+    const groqModels = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+    let lastErr = null;
+
+    for (const key of keysList) {
+      for (const model of groqModels) {
+        try {
+          const formData = new FormData();
+          formData.append('file', blob, filename);
+          formData.append('model', model);
+          formData.append('response_format', 'json');
+          formData.append('language', 'pt');
+          formData.append('temperature', '0.0');
+
+          const resp = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${key}`
+            },
+            body: formData
+          });
+
+          if (!resp.ok) {
+            const errData = await resp.json().catch(() => ({}));
+            lastErr = errData?.error?.message || `HTTP ${resp.status}`;
+            continue;
+          }
+
+          const data = await resp.json();
+          if (data && typeof data.text === 'string') {
+            return { text: data.text, model };
+          }
+        } catch (e) {
+          lastErr = e.message;
+        }
+      }
+    }
+    throw new Error(lastErr || 'Falha ao transcrever com Groq Whisper');
+  }
+
+  function parseFinancialInsights(transcriptionText) {
+    const text = (transcriptionText || '').trim();
+    if (!text) {
+      return {
+        transcricao: '',
+        valores_mencionados: [],
+        taxa_juros_mencionada: '',
+        amortizacao_mencionada: false,
+        resumo_financeiro: ''
+      };
+    }
+
+    // 1. Extração de valores em reais (ex: R$ 1.700,00, 1700, 1500)
+    const valRegex = /(?:R\$\s*|valor(?:\s*de)?\s*|pagar\s*|deve\s*|pix\s*(?:de)?\s*)(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d+(?:[.,]\d{2})?)/gi;
+    const valores = [];
+    let match;
+    while ((match = valRegex.exec(text)) !== null) {
+      const numStr = match[1].replace(/\./g, '').replace(',', '.');
+      const val = parseFloat(numStr);
+      if (!isNaN(val) && val > 0 && !valores.includes(val)) {
+        valores.push(val);
+      }
+    }
+
+    // 2. Extração de taxas de juros (ex: 10%, 10% ao mês, juros de 10)
+    const taxaMatch = text.match(/(\d+(?:[.,]\d+)?\s*%\s*(?:ao\s*m[êe]s|a\.m\.|de\s*juros)?)/i);
+    const taxa = taxaMatch ? taxaMatch[1] : '';
+
+    // 3. Menção a amortização ou abatimento da dívida
+    const isAmort = /(amortiz|abater|abatimento|descontar|quitar\s*principal|abateu|amortizou)/i.test(text);
+
+    // 4. Resumo financeiro
+    let resumo = '';
+    if (valores.length > 0) {
+      resumo = `Diálogo com valores: ${valores.map(v => `R$ ${v.toFixed(2)}`).join(', ')}`;
+      if (taxa) resumo += ` | Taxa citada: ${taxa}`;
+      if (isAmort) resumo += ` | Cita amortização/abatimento`;
+    } else {
+      resumo = text.length > 120 ? `${text.slice(0, 117)}...` : text;
+    }
+
+    return {
+      transcricao: text,
+      valores_mencionados: valores,
+      taxa_juros_mencionada: taxa,
+      amortizacao_mencionada: isAmort,
+      resumo_financeiro: resumo
+    };
+  }
 
   function cleanBase64Data(raw) {
     if (!raw || typeof raw !== 'string') return '';
@@ -92,6 +197,25 @@ export default async function handler(req, res) {
     if (action === 'transcribe_audio') {
       if (!base64Data) {
         return res.status(400).json({ error: 'Nenhum áudio fornecido em base64.' });
+      }
+
+      const cleanAudio = cleanBase64Data(base64Data);
+
+      // Prioridade 1: Groq Whisper API (Nuvem ultrarrápida do modelo GitHub Whisper)
+      if (groqKeys.length > 0 && preferredEngine !== 'gemini') {
+        try {
+          const groqResult = await callGroqWhisper(cleanAudio, mimeType, groqKeys);
+          if (groqResult && groqResult.text) {
+            const insights = parseFinancialInsights(groqResult.text);
+            return res.status(200).json({
+              ...insights,
+              engine: `groq-${groqResult.model}`
+            });
+          }
+        } catch (groqErr) {
+          console.warn('Groq Whisper falhou, aplicando fallback automático com Gemini:', groqErr.message);
+          // Continua para o Gemini abaixo caso o Groq falhe
+        }
       }
 
       const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE: O sistema opera estritamente em MODO LEITURA (READ-ONLY). Você NUNCA deve apagar, sugerir apagar, solicitar a exclusão ou alterar nenhuma mensagem, áudio ou mídia do WhatsApp. Todas as mídias e conversas permanecem 100% intactas.
