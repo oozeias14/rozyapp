@@ -167,7 +167,8 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
         valorEmprestimoInformado = 0,
         taxaJurosMensal = 0,
         nomeCredor = '',
-        nomeDevedor = ''
+        nomeDevedor = '',
+        planilhaFinanceira = null
       } = payload || {};
 
       const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE ABSOLUTA:
@@ -181,6 +182,14 @@ Você recebeu o histórico completo cronológico de uma negociação no WhatsApp
 - Comprovantes de transferências bancárias / PIX / prints de pagamento
 - Taxa informada de juros: ${taxaJurosMensal ? `${taxaJurosMensal}% ao mês` : 'Não informada (analisar pelo histórico)'}
 - Valor inicial aproximado do empréstimo: ${valorEmprestimoInformado ? `R$ ${valorEmprestimoInformado}` : 'Deduzir das primeiras mensagens'}
+${planilhaFinanceira ? `
+PLANILHA FINANCEIRA / LEDGER OFICIAL ENCONTRADO NO BACKUP DO WHATSAPP (${planilhaFinanceira.fileName}):
+- Pago Acumulado Informado: R$ ${planilhaFinanceira.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+- Vencido / Em Atraso Informado: R$ ${planilhaFinanceira.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+- Saldo Total Informado na Planilha: R$ ${planilhaFinanceira.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+Operações e Empréstimos Detalhados na Planilha:
+${(planilhaFinanceira.loans || []).map(l => `• ${l.operation}: Pago R$ ${l.paid} | Vencido R$ ${l.overdue} | A vencer R$ ${l.toMature} | Saldo R$ ${l.balance} ${l.notes ? `(Obs: ${l.notes})` : ''}`).join('\n')}
+` : ''}
 
 DADOS DA NEGOCIAÇÃO:
 IMPORTANTE: Analise minuciosamente TODAS as mensagens trocadas, tanto as enviadas pelo DEVEDOR (${nomeDevedor || 'Devedor'}) quanto as enviadas pelo CREDOR (${nomeCredor || 'Credor'}).

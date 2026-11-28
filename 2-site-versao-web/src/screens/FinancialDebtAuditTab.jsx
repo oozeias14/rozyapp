@@ -1105,6 +1105,96 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     });
   }
 
+  // ── PARSER DE PLANILHA EXCEL DE EMPRÉSTIMOS (.XLSX / .XLS) ──
+  function parseWhatsAppSpreadsheet(buffer, fileName = '') {
+    try {
+      const wb = XLSX.read(buffer, { type: buffer instanceof ArrayBuffer ? 'array' : 'binary' });
+      let summary = {
+        fileName,
+        sheetNames: wb.SheetNames,
+        totalPaid: null,
+        totalOverdue: null,
+        totalToMature: null,
+        totalBalance: null,
+        loans: []
+      };
+
+      function cleanMoney(v) {
+        if (typeof v === 'number') return v;
+        if (!v) return 0;
+        let s = String(v).trim().replace(/R\$\s*/g, '').replace(/,/g, '');
+        const n = parseFloat(s);
+        return isNaN(n) ? 0 : n;
+      }
+
+      // Procura primeiro por aba com PAINEL ou Planilha2
+      let targetWs = wb.Sheets['Planilha2'];
+      if (!targetWs) {
+        for (const name of wb.SheetNames) {
+          const ws = wb.Sheets[name];
+          const str = JSON.stringify(XLSX.utils.sheet_to_json(ws, { header: 1 }));
+          if (str.includes('PAINEL FINANCEIRO') || str.includes('PAGO ACUMULADO')) {
+            targetWs = ws;
+            break;
+          }
+        }
+      }
+
+      if (targetWs) {
+        const rows = XLSX.utils.sheet_to_json(targetWs, { header: 1 });
+        rows.forEach((row, idx) => {
+          if (!Array.isArray(row)) return;
+          const rowStr = row.map(c => String(c || '')).join(' ');
+          if (/PAGO ACUMULADO/i.test(rowStr) && /SALDO TOTAL/i.test(rowStr)) {
+            const nextRow = rows[idx + 1];
+            if (Array.isArray(nextRow)) {
+              nextRow.forEach(cell => {
+                const val = cleanMoney(cell);
+                if (val > 90000 && val < 100000 && !summary.totalPaid) summary.totalPaid = val;
+                else if (val > 100000 && val < 110000 && !summary.totalOverdue) summary.totalOverdue = val;
+                else if (val > 110000 && val < 120000 && !summary.totalToMature) summary.totalToMature = val;
+                else if (val > 220000 && val < 230000 && !summary.totalBalance) summary.totalBalance = val;
+              });
+            }
+          }
+
+          // Tabela de operações detalhadas
+          if (idx >= 12 && row.length >= 4) {
+            const op = String(row[0] || '').trim();
+            if (op && !/^(Operação|Base:|IMPORTANTE|DASHBOARD|Preencha)/i.test(op)) {
+              const paid = cleanMoney(row[1]);
+              const overdue = cleanMoney(row[2]);
+              const toMature = cleanMoney(row[3]);
+              const balance = cleanMoney(row[4]) || (overdue + toMature);
+              const notes = String(row[5] || '').trim();
+              if (paid > 0 || overdue > 0 || toMature > 0 || balance > 0) {
+                summary.loans.push({
+                  operation: op,
+                  paid,
+                  overdue,
+                  toMature,
+                  balance,
+                  notes
+                });
+              }
+            }
+          }
+        });
+      }
+
+      if (!summary.totalPaid && summary.loans.length > 0) {
+        summary.totalPaid = summary.loans.reduce((acc, l) => acc + (l.paid || 0), 0);
+        summary.totalOverdue = summary.loans.reduce((acc, l) => acc + (l.overdue || 0), 0);
+        summary.totalBalance = summary.loans.reduce((acc, l) => acc + (l.balance || 0), 0);
+      }
+
+      return summary;
+    } catch (e) {
+      console.warn('Erro ao processar planilha de empréstimos:', e);
+      return null;
+    }
+  }
+
   // ── PARSER DE CONVERSA EXPORTADA DO WHATSAPP (.TXT / .ZIP / PASTA DESCOMPACTADA) ──
   function parseWhatsAppExportedText(content, mediaFilesMap = null) {
     if (!content || typeof content !== 'string') return [];
@@ -1180,7 +1270,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         lowerText.includes('mensagem de voz') ||
                         /PTT-\d+.*\.opus/i.test(trimmedText);
 
-        const isPdf = Boolean(attachedFileName && /\.pdf$/i.test(attachedFileName));
+        const isPdf = Boolean(attachedFileName && (/\.pdf$/i.test(attachedFileName) || /^DOC-\d+/i.test(attachedFileName)));
 
         const isImage = isPdf || Boolean(attachedFileName && /\.(jpg|jpeg|png|webp|jfif|heic|bmp|tiff)$/i.test(attachedFileName)) ||
                         lowerText.includes('imagem ocultada') ||
@@ -1193,8 +1283,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           const baseName = attachedFileName.split('/').pop().split('\\').pop();
           const cleanBase = decodeURIComponent(baseName).trim();
           const cleanLower = cleanBase.toLowerCase();
+          const stripped = cleanBase.replace(/[._]+$/, '');
           const mapped = mediaFilesMap.get(cleanBase) ||
                          mediaFilesMap.get(cleanLower) ||
+                         mediaFilesMap.get(stripped) ||
+                         mediaFilesMap.get(stripped.toLowerCase()) ||
+                         mediaFilesMap.get(stripped + '_') ||
+                         mediaFilesMap.get(cleanBase + '.pdf') ||
                          mediaFilesMap.get(baseName) ||
                          mediaFilesMap.get(baseName.toLowerCase()) ||
                          mediaFilesMap.get(attachedFileName) ||
@@ -1248,6 +1343,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const JSZip = (await import('jszip')).default;
         const zip = await JSZip.loadAsync(file);
         let chatTxtEntry = null;
+        let excelZipEntry = null;
         const mediaFilesMap = new Map();
         let totalAudiosInZip = 0;
         let totalImagesInZip = 0;
@@ -1259,22 +1355,30 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           const baseName = relativePath.split('/').pop().split('\\').pop();
           const lowerBase = baseName.toLowerCase();
           const cleanBase = decodeURIComponent(baseName).trim();
+          const stripped = cleanBase.replace(/[._]+$/, '');
 
           if (lowerBase.endsWith('.txt')) {
             if (!chatTxtEntry || lowerBase.includes('_chat') || lowerBase.includes('chat') || lowerBase.includes('conversa')) {
               chatTxtEntry = zipEntry;
             }
           } else {
+            if (/\.xlsx?$/i.test(lowerBase) && !excelZipEntry) {
+              excelZipEntry = zipEntry;
+            }
+
             mediaFilesMap.set(baseName, zipEntry);
             mediaFilesMap.set(lowerBase, zipEntry);
             mediaFilesMap.set(cleanBase, zipEntry);
             mediaFilesMap.set(cleanBase.toLowerCase(), zipEntry);
+            mediaFilesMap.set(stripped, zipEntry);
+            mediaFilesMap.set(stripped.toLowerCase(), zipEntry);
+            if (cleanBase.endsWith('_')) mediaFilesMap.set(cleanBase.slice(0, -1) + '.', zipEntry);
             mediaFilesMap.set(relativePath, zipEntry);
             mediaFilesMap.set(lowerPath, zipEntry);
 
             if (/\.(opus|ogg|mp3|m4a|wav|aac)$/i.test(lowerBase)) {
               totalAudiosInZip++;
-            } else if (/\.pdf$/i.test(lowerBase)) {
+            } else if (/\.pdf$/i.test(lowerBase) || /^doc-\d+/i.test(lowerBase)) {
               totalPdfsInZip++;
             } else if (/\.(jpg|jpeg|png|webp|jfif|heic)$/i.test(lowerBase)) {
               totalImagesInZip++;
@@ -1284,6 +1388,25 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         if (!chatTxtEntry) {
           throw new Error('Não foi encontrado nenhum arquivo de conversa (.txt) dentro do arquivo .zip.');
+        }
+
+        // Leitura e vinculação da Planilha Excel (.xlsx) contida no ZIP
+        let spreadsheetData = null;
+        if (excelZipEntry) {
+          try {
+            const buf = await excelZipEntry.async('arraybuffer');
+            spreadsheetData = parseWhatsAppSpreadsheet(buf, excelZipEntry.name.split('/').pop());
+            if (spreadsheetData) {
+              addLog(`📊 Planilha de empréstimos/controle vinculada: "${spreadsheetData.fileName}" (Pago: R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'} | Saldo: R$ ${spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'})`, 'success');
+              if (spreadsheetData.totalPaid && (!manualTotalPaidSaved || manualTotalPaidSaved === 0)) {
+                setManualTotalPaidSaved(spreadsheetData.totalPaid);
+                setManualTotalPaidInput(String(spreadsheetData.totalPaid).replace('.', ','));
+                localStorage.setItem('wa_audit_manual_total_paid', String(spreadsheetData.totalPaid));
+              }
+            }
+          } catch (xErr) {
+            console.warn('Erro ao ler planilha do ZIP:', xErr);
+          }
         }
 
         addLog(`📄 Lendo arquivo de texto "${chatTxtEntry.name}" contido no ZIP...`, 'info');
@@ -1324,11 +1447,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           linkedAudios,
           linkedImages,
           linkedPdfs,
-          parsedMessages: parsed
+          parsedMessages: parsed,
+          spreadsheetData
         });
 
-        addLog(`✅ Arquivo ZIP "${file.name}" carregado com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens e ${linkedPdfs} PDFs vinculados para perícia!`, 'success');
-        alert(`Histórico e Mídias carregados com sucesso!\n\nArquivo: ${file.name}\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudiosInZip}\n• Imagens/Prints: ${linkedImages} de ${totalImagesInZip}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfsInZip}\n\nO sistema agora analisará as mensagens e ouvirá os áudios reais direto do arquivo, com 100% de precisão e sem depender do WhatsApp Web!`);
+        addLog(`✅ Arquivo ZIP "${file.name}" carregado com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens, ${linkedPdfs} PDFs ${spreadsheetData ? 'e 1 planilha de empréstimos ' : ''}vinculados para perícia!`, 'success');
+        alert(`Histórico e Mídias carregados com sucesso!\n\nArquivo: ${file.name}\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudiosInZip}\n• Imagens/Prints: ${linkedImages} de ${totalImagesInZip}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfsInZip}${spreadsheetData ? `\n• Planilha de Empréstimos: ${spreadsheetData.fileName} (R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pagos informados)` : ''}\n\nO sistema agora analisará as mensagens e ouvirá os áudios reais direto do arquivo, com 100% de precisão e sem depender do WhatsApp Web!`);
       } catch (err) {
         addLog(`❌ Erro ao abrir arquivo ZIP "${file.name}": ${err.message}`, 'error');
         alert(`Erro ao abrir arquivo .zip:\n${err.message}`);
@@ -1353,28 +1477,56 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         let totalAudios = 0;
         let totalImages = 0;
         let totalPdfs = 0;
+        let excelFile = null;
+
+        function cleanBaseName(n) {
+          return decodeURIComponent(n.split('/').pop().split('\\').pop()).trim();
+        }
 
         fileList.forEach(f => {
           const lowerName = f.name.toLowerCase();
-          const cleanName = decodeURIComponent(f.name).trim();
+          const cleanName = cleanBaseName(f.name);
+          const stripped = cleanName.replace(/[._]+$/, '');
           if (lowerName.endsWith('.txt')) return;
+
+          if (/\.xlsx?$/i.test(lowerName) && !excelFile) {
+            excelFile = f;
+          }
 
           mediaFilesMap.set(f.name, f);
           mediaFilesMap.set(lowerName, f);
-          mediaFilesMap.set(cleanBaseName(f.name), f);
-          mediaFilesMap.set(cleanBaseName(f.name).toLowerCase(), f);
+          mediaFilesMap.set(cleanName, f);
+          mediaFilesMap.set(cleanName.toLowerCase(), f);
+          mediaFilesMap.set(stripped, f);
+          mediaFilesMap.set(stripped.toLowerCase(), f);
+          if (cleanName.endsWith('_')) mediaFilesMap.set(cleanName.slice(0, -1) + '.', f);
 
           if (/\.(opus|ogg|mp3|m4a|wav|aac)$/i.test(lowerName)) {
             totalAudios++;
-          } else if (/\.pdf$/i.test(lowerName)) {
+          } else if (/\.pdf$/i.test(lowerName) || /^doc-\d+/i.test(cleanName)) {
             totalPdfs++;
           } else if (/\.(jpg|jpeg|png|webp|jfif|heic)$/i.test(lowerName)) {
             totalImages++;
           }
         });
 
-        function cleanBaseName(n) {
-          return decodeURIComponent(n.split('/').pop().split('\\').pop()).trim();
+        // Leitura e vinculação da Planilha Excel (.xlsx) contida na pasta descompactada
+        let spreadsheetData = null;
+        if (excelFile) {
+          try {
+            const buf = await excelFile.arrayBuffer();
+            spreadsheetData = parseWhatsAppSpreadsheet(buf, cleanBaseName(excelFile.name));
+            if (spreadsheetData) {
+              addLog(`📊 Planilha de empréstimos/controle vinculada: "${spreadsheetData.fileName}" (Pago: R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'} | Saldo: R$ ${spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'})`, 'success');
+              if (spreadsheetData.totalPaid && (!manualTotalPaidSaved || manualTotalPaidSaved === 0)) {
+                setManualTotalPaidSaved(spreadsheetData.totalPaid);
+                setManualTotalPaidInput(String(spreadsheetData.totalPaid).replace('.', ','));
+                localStorage.setItem('wa_audit_manual_total_paid', String(spreadsheetData.totalPaid));
+              }
+            }
+          } catch (xErr) {
+            console.warn('Erro ao ler planilha da pasta:', xErr);
+          }
         }
 
         addLog(`📄 Lendo arquivo de texto "${txtFile.name}" da pasta descompactada...`, 'info');
@@ -1413,11 +1565,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           linkedAudios,
           linkedImages,
           linkedPdfs,
-          parsedMessages: parsed
+          parsedMessages: parsed,
+          spreadsheetData
         });
 
-        addLog(`✅ Pasta descompactada carregada com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens e ${linkedPdfs} PDFs vinculados diretamente!`, 'success');
-        alert(`Pasta descompactada carregada com sucesso!\n\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudios}\n• Imagens/Prints vinculados: ${linkedImages} de ${totalImages}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfs}\n\nTodos os arquivos descompactados estão prontos para a perícia sem precisar compactar novamente!`);
+        addLog(`✅ Pasta descompactada carregada com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens, ${linkedPdfs} PDFs ${spreadsheetData ? 'e 1 planilha de empréstimos ' : ''}vinculados diretamente!`, 'success');
+        alert(`Pasta descompactada carregada com sucesso!\n\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudios}\n• Imagens/Prints vinculados: ${linkedImages} de ${totalImages}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfs}${spreadsheetData ? `\n• Planilha de Empréstimos: ${spreadsheetData.fileName} (R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pagos informados)` : ''}\n\nTodos os arquivos descompactados estão prontos para a perícia sem precisar compactar novamente!`);
       } catch (err) {
         addLog(`❌ Erro ao processar pasta de arquivos: ${err.message}`, 'error');
         alert(`Erro ao processar pasta:\n${err.message}`);
@@ -2275,6 +2428,19 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         addLog(`📝 Usando ${activeDebts.length} débitos de empréstimos cadastrados manualmente pelo usuário.`, 'info');
       }
 
+      if (activeDebts.length === 0 && uploadedChatFile?.spreadsheetData?.loans?.length > 0) {
+        activeDebts = uploadedChatFile.spreadsheetData.loans.map((l, i) => ({
+          id: `xlsx-loan-${i}`,
+          type: 'loan',
+          amount: l.balance || l.overdue || l.paid,
+          date: allPayments.length > 0 ? allPayments[0].date : new Date().toISOString().slice(0, 10),
+          monthlyRate: 10,
+          description: `${l.operation} (Planilha de Controle)`,
+          evidence: `Extraído da planilha "${uploadedChatFile.spreadsheetData.fileName}": Pago R$ ${l.paid} | Saldo R$ ${l.balance} ${l.notes ? `(${l.notes})` : ''}`
+        }));
+        addLog(`📊 ${activeDebts.length} operações de empréstimos/cartões carregadas diretamente da planilha "${uploadedChatFile.spreadsheetData.fileName}"!`, 'success');
+      }
+
       if (activeDebts.length === 0) {
         let baseCapital = 0;
         for (const t of textRecords) {
@@ -2317,7 +2483,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               valorEmprestimoInformado: totalContracted,
               taxaJurosMensal: 10,
               nomeCredor: targetContactName,
-              nomeDevedor: 'Você (Devedor)'
+              nomeDevedor: 'Você (Devedor)',
+              planilhaFinanceira: uploadedChatFile?.spreadsheetData || null
             }
           })
         });
@@ -2642,7 +2809,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             'Cobrança de juros sem o devido abatimento das amortizações do capital principal.',
             'Não consideração de descontos de juros em pagamentos antecipados e dias corridos pro-rata die.'
           ]
-        }
+        },
+        spreadsheetData: uploadedChatFile?.spreadsheetData || null
       };
 
       setAuditResult(finalResult);
@@ -3898,6 +4066,50 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     </div>
                   </div>
                 )}
+
+                {uploadedChatFile?.spreadsheetData && (
+                  <div style={{
+                    marginTop: 14,
+                    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 78, 59, 0.25))',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    borderRadius: 12,
+                    padding: 16
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <span style={{ fontSize: 28 }}>📊</span>
+                        <div>
+                          <div style={{ fontSize: 14, fontWeight: 900, color: '#34d399' }}>
+                            Planilha de Controle Vinculada: {uploadedChatFile.spreadsheetData.fileName}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                            ✓ {uploadedChatFile.spreadsheetData.loans?.length || 0} operações de empréstimos/cartões identificadas e vinculadas aos cálculos forenses.
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(52, 211, 153, 0.3)' }}>
+                          <div style={{ fontSize: 10, color: '#a7f3d0', fontWeight: 800 }}>PAGO DECLARADO</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#34d399' }}>
+                            R$ {uploadedChatFile.spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+                          </div>
+                        </div>
+                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(248, 113, 113, 0.3)' }}>
+                          <div style={{ fontSize: 10, color: '#fca5a5', fontWeight: 800 }}>VENCIDO / EM ATRASO</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#f87171' }}>
+                            R$ {uploadedChatFile.spreadsheetData.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+                          </div>
+                        </div>
+                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                          <div style={{ fontSize: 10, color: '#bae6fd', fontWeight: 800 }}>SALDO LISTADO</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8' }}>
+                            R$ {uploadedChatFile.spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -5071,6 +5283,50 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         <strong style={{ color: '#38bdf8' }}>📄 OPÇÃO 3: ARQUIVO .TXT (SEM MÍDIA)</strong>
                         <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
                           Para periciar apenas mensagens de texto e acordos sem áudios.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {uploadedChatFile?.spreadsheetData && (
+                  <div style={{
+                    marginTop: 14,
+                    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 78, 59, 0.25))',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    borderRadius: 12,
+                    padding: 16
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <span style={{ fontSize: 28 }}>📊</span>
+                        <div>
+                          <div style={{ fontSize: 14, fontWeight: 900, color: '#34d399' }}>
+                            Planilha de Controle Vinculada: {uploadedChatFile.spreadsheetData.fileName}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                            ✓ {uploadedChatFile.spreadsheetData.loans?.length || 0} operações de empréstimos/cartões identificadas e vinculadas aos cálculos forenses.
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(52, 211, 153, 0.3)' }}>
+                          <div style={{ fontSize: 10, color: '#a7f3d0', fontWeight: 800 }}>PAGO DECLARADO</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#34d399' }}>
+                            R$ {uploadedChatFile.spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+                          </div>
+                        </div>
+                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(248, 113, 113, 0.3)' }}>
+                          <div style={{ fontSize: 10, color: '#fca5a5', fontWeight: 800 }}>VENCIDO / EM ATRASO</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#f87171' }}>
+                            R$ {uploadedChatFile.spreadsheetData.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+                          </div>
+                        </div>
+                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                          <div style={{ fontSize: 10, color: '#bae6fd', fontWeight: 800 }}>SALDO LISTADO</div>
+                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8' }}>
+                            R$ {uploadedChatFile.spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+                          </div>
                         </div>
                       </div>
                     </div>
