@@ -174,58 +174,47 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
       const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE ABSOLUTA:
 O sistema e a IA operam estritamente em MODO LEITURA (READ-ONLY). Você jamais deve apagar, sugerir apagar ou requerer exclusão de qualquer mensagem, áudio, print ou mídia do WhatsApp. Tudo deve ser mantido 100% intacto. Sua função é puramente pericial contábil e de cálculo: ler textos, ouvir áudios transcritos, ver prints/comprovantes e calcular com exatidão matemática.
 
-Você é um Perito Contábil e Financeiro Judicial especializado em auditoria de contratos verbais, empréstimos, cobrança de juros e amortizações (Código Civil Brasileiro art. 354: a imputação do pagamento faz-se primeiro nos juros vencidos e, se sobrar saldo, no capital principal amortizado imediatamente).
+VOCÊ É O PERITO JUDICIAL CONTÁBIL E FORENSE DESIGNADO PARA DESCONSTITUIR COBRANÇAS ABUSIVAS, AGIO TAGEM E FRAUDES ("GATOS FINANCEIROS").
+O DEVEDOR (${nomeDevedor || 'Rozi / Devedora'}) AFIRMA QUE A CREDORA (${nomeCredor || 'Estela 22'}) ESTÁ COBRANDO VALORES COMPLETAMENTE ERRADOS, COM DIVERSOS "GATOS FINANCEIROS", INCLUINDO:
+1. ALTERAÇÃO UNILATERAL E ARBITRÁRIA DA QUANTIDADE DE PARCELAS: A devedora combinou nos áudios/mensagens uma quantidade X de parcelas (ex: 9x de R$ 1.700,00 ou 5x de R$ 1.700,00), mas na hora de cobrar ou na planilha a credora Estela 22 passou e exigiu 12x de R$ 1.700,00, inserindo 3 parcelas fictícias e cobrando milhares de reais a mais indevidamente!
+2. SUPRESSÃO DE AMORTIZAÇÕES (VIOLAÇÃO FRAGRANTE DO ART. 354 DO CÓDIGO CIVIL): A devedora quitou ou fez pagamentos substanciais, mas Estela 22 tratou como se fosse apenas "juros / rolagem", continuando a cobrar juros cheios sobre saldos principais que já deveriam estar total ou parcialmente amortizados.
+3. COBRANÇA DE DÍVIDAS JÁ DECLARADAS QUITADAS: Em 25/03/2025 Estela 22 declarou expressamente no WhatsApp "12998+17002=30.000 Tudo pago", mas na planilha que enviou cobrou "Capital de terceiros: R$ 30.000 a vencer + R$ 12.863 vencido = R$ 42.863", admitindo no rodapé da própria planilha que os números não foram auditados e tinham inconsistências.
+4. COBRANÇA EM DUPLICIDADE E JUROS SOBRE JUROS (ANATOCISMO).
 
-Você recebeu o histórico completo cronológico de uma negociação no WhatsApp contendo:
-- Mensagens de texto trocadas entre credor (${nomeCredor || 'Credor'}) e devedor (${nomeDevedor || 'Devedor'})
-- Transcrições fiéis de áudios
-- Comprovantes de transferências bancárias / PIX / prints de pagamento
-- Taxa informada de juros: ${taxaJurosMensal ? `${taxaJurosMensal}% ao mês` : 'Não informada (analisar pelo histórico)'}
-- Valor inicial aproximado do empréstimo: ${valorEmprestimoInformado ? `R$ ${valorEmprestimoInformado}` : 'Deduzir das primeiras mensagens'}
 ${planilhaFinanceira ? `
-PLANILHA FINANCEIRA / LEDGER OFICIAL ENCONTRADO NO BACKUP DO WHATSAPP (${planilhaFinanceira.fileName}):
-- Pago Acumulado Informado: R$ ${planilhaFinanceira.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-- Vencido / Em Atraso Informado: R$ ${planilhaFinanceira.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-- Saldo Total Informado na Planilha: R$ ${planilhaFinanceira.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-Operações e Empréstimos Detalhados na Planilha:
+⚠️ ATENÇÃO MÁXIMA — PLANILHA DE COBRANÇA UNILATERAL ENVIADA POR ESTELA 22 (${planilhaFinanceira.fileName}):
+Esta planilha NÃO foi feita pela devedora; foi elaborada por ESTELA 22 para tentar justificar a cobrança extorsiva de R$ 224.419,59:
+- Total Pago Reconhecido pela Credora: R$ ${planilhaFinanceira.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+- Total Vencido Alegado por Estela 22: R$ ${planilhaFinanceira.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+- Saldo Total Alegado por Estela 22: R$ ${planilhaFinanceira.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+Operações Lançadas por Estela 22 na Planilha:
 ${(planilhaFinanceira.loans || []).map(l => `• ${l.operation}: Pago R$ ${l.paid} | Vencido R$ ${l.overdue} | A vencer R$ ${l.toMature} | Saldo R$ ${l.balance} ${l.notes ? `(Obs: ${l.notes})` : ''}`).join('\n')}
+
+SUA TAREFA PERICIAL É COMPARAR CADA UMA DESSAS OPERAÇÕES CONTRA O QUE REALMENTE CONSTA NAS MENSAGENS E ÁUDIOS, DESMASCARANDO OS "GATOS FINANCEIROS", AS PARCELAS AUMENTADAS INDEVIDAMENTE E AS AMORTIZAÇÕES IGNORADAS!
 ` : ''}
 
-DADOS DA NEGOCIAÇÃO:
-IMPORTANTE: Analise minuciosamente TODAS as mensagens trocadas, tanto as enviadas pelo DEVEDOR (${nomeDevedor || 'Devedor'}) quanto as enviadas pelo CREDOR (${nomeCredor || 'Credor'}).
-MENSAGENS E ÁUDIOS RELEVANTES:
+DADOS HISTÓRICOS EXTRAÍDOS DO WHATSAPP (MENSAGENS, ÁUDIOS E COMPROVANTES):
+MENSAGENS E ÁUDIOS:
 ${JSON.stringify([...mensagensTexto, ...audiosTranscritos], null, 2)}
 
 COMPROVANTES DE PAGAMENTO IDENTIFICADOS:
 ${JSON.stringify(comprovantesPagamento, null, 2)}
 
-INSTRUÇÕES RIGOROSAS DE CÁLCULO E ANÁLISE PERICIAL:
-1. Reconstitua linha do tempo da dívida: Empréstimo original (data e valor), todos os pagamentos e comprovantes.
-2. Calcule para cada pagamento:
-   - Juros proporcionais acumulados desde o último evento.
-   - Parcela do pagamento que quitou os juros.
-   - Parcela excedente que efetivamente AMORTIZOU o principal.
-   - Novo saldo devedor recalculado após a amortização (com abatimento imediato).
-3. Identifique irregularidades cometidas pelo credor:
-   - O credor cobrou juros como se o capital nunca tivesse sido amortizado?
-   - Houve cobrança de juros sobre juros (anatocismo / agiotagem abusiva)?
-   - O devedor fez pagamentos antecipados que não foram abatidos?
-   - Cobranças sem comprovante ou duplicadas?
-4. Identifique TODAS AS NEGOCIAÇÕES E RENEGOCIAÇÕES COM DATAS:
-   - Mapeie a data de cada negociação inicial e de cada renegociação/repactuação ocorrida na conversa.
-   - Extraia valores negociados, quantidade de parcelas negociadas, datas pactuadas para os pagamentos e o valor total acordado.
-5. Identifique TODAS AS AMORTIZAÇÕES NÃO FEITAS PELO CREDOR:
-   - Pelo Código Civil art. 354, todo pagamento que supera os juros vencidos da data abate obrigatoriamente o capital principal.
-   - Aponte quais empréstimos tinham direito a amortização que o credor NÃO concedeu (tratando o pagamento como "apenas juros/rolagem" e continuando a cobrar a taxa sobre o saldo cheio anterior).
-   - Indique os valores exatos de cada amortização sonegada pelo credor e o prejuízo gerado ao devedor.
-6. Mapeie a QUANTIDADE DE PARCELAS COBRADAS POR CADA EMPRÉSTIMO COM DATAS:
-   - Quantas vezes e em quais datas o credor cobrou parcelas ou juros para cada empréstimo, com datas e valores cobrados.
-7. Emita o veredito final:
-   - Total original emprestado
-   - Total comprovadamente pago pelo devedor
-   - Total devido segundo a matemática financeira correta
-   - Saldo final: O devedor ainda deve alguma quantia ou JÁ QUITOU E TEM SALDO CREDOR (pagou a mais)?
-   - Se pagou a mais, qual o valor exato a ser restituído?
+INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
+1. Reconstitua cronologicamente a evolução da dívida:
+   - Empréstimos pactuados originalmente (data, valor e quantidade REAL de parcelas acordadas no WhatsApp).
+   - Pagamentos efetuados e comprovados.
+   - Aplicação estrita do Código Civil art. 354: cada pagamento abate primeiro os juros e o excedente AMORTIZA IMEDIATAMENTE O CAPITAL PRINCIPAL.
+2. Identifique e detalhe TODOS OS "GATOS FINANCEIROS" cometidos por Estela 22:
+   - Casos onde ela alterou o número de parcelas (ex: de 9x para 12x de 1.700 no Sofisa/consignado, ou qualquer outro empréstimo).
+   - Casos onde empréstimos foram quitados ou amortizados e ela continuou cobrando ou esticou parcelas na planilha.
+   - Lançamentos duplicados ou valores fictícios incluídos no "Capital de terceiros" ou cartões.
+3. Confronto Oficial: Planilha da Credora vs. Realidade Apurada:
+   - Monte um comparativo para cada operação: Valor cobrado na planilha vs. Valor real devido/quitado vs. Diferença indevida (Gato).
+4. Veredito final:
+   - Total real emprestado vs. Total comprovadamente pago.
+   - Saldo final recalculado sem os gatos financeiros.
+   - Demonstração se a devedora já quitou e tem direito à repetição de indébito (restituição de valores pagos a mais).
 
 Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
 {
@@ -238,26 +227,82 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
   "status_quitacao": "QUITADO_PAGO_A_MAIS" | "QUITADO_EXATO" | "SALDO_DEVEDOR_RESTANTE",
   "valor_pago_a_mais_a_restituir": 0.00,
   "valor_restante_a_pagar": 0.00,
+  "total_gatos_financeiros_expurgados": 0.00,
   "taxa_juros_efetiva_mensal": 0.00,
-  "diagnostico_pericial": "Parecer detalhado explicando as cobranças indevidas, onde o credor errou nos cálculos e o direito do devedor...",
+  "diagnostico_pericial": "Parecer forense minucioso expondo os gatos financeiros, parcelas alteradas e a desconstituição da planilha de cobrança de Estela 22...",
+  "gatos_financeiros_detectados": [
+    {
+      "titulo": "Nome do Gato Financeiro / Irregularidade",
+      "categoria": "ALTERACAO_PARCELAS" | "SUPRESSAO_AMORTIZACAO" | "COBRANCA_DIVIDA_QUITADA" | "ANATOCISMO_JUROS_ABUSIVOS",
+      "pactuado_conversa": "O que foi realmente acordado nas mensagens e áudios",
+      "cobrado_pela_credora": "O que Estela 22 exigiu ou lançou na planilha",
+      "valor_indevido_expurgado": 0.00,
+      "detalhes": "Explicação técnica pericial de como o gato foi executado",
+      "evidencia": "Citação exata de data, mensagem ou áudio"
+    }
+  ],
+  "confronto_planilha_vs_real": [
+    {
+      "operacao": "Nome da operação (ex: Sofisa, Capital de Terceiros, Banco do Brasil)",
+      "valor_cobrado_estela": 0.00,
+      "valor_real_justo": 0.00,
+      "diferenca_gato_financeiro": 0.00,
+      "parecer": "Motivo da divergência"
+    }
+  ],
   "irregularidades_detectadas": [
-    "Descrição de cada erro ou cobrança abusiva encontrada"
+    "Descrição resumida de cada irregularidade"
   ],
   "negociacoes_com_datas": [
     {
       "data_negociacao": "AAAA-MM-DD",
       "tipo": "NEGOCIACAO" | "RENEGOCIACAO",
       "valor_negociado": 0.00,
-      "quantidade_parcelas": "Ex: 4 parcelas",
+      "quantidade_parcelas": "Ex: 9 parcelas de 1.700",
       "datas_pagamentos": ["AAAA-MM-DD"],
       "valor_total": 0.00,
-      "descricao": "Resumo do que foi acordado",
-      "evidencia": "Trecho da mensagem ou áudio"
+      "descricao": "Resumo",
+      "evidencia": "..."
     }
   ],
   "amortizacoes_nao_feitas": [
     {
       "data_pagamento": "AAAA-MM-DD",
+      "emprestimo_referencia": "...",
+      "valor_pago": 0.00,
+      "juros_devidos_na_data": 0.00,
+      "valor_direito_amortizacao": 0.00,
+      "prejuizo_ou_irregularidade": "...",
+      "evidencia": "..."
+    }
+  ],
+  "parcelas_cobradas_por_emprestimo": [
+    {
+      "emprestimo": "...",
+      "data_emprestimo": "AAAA-MM-DD",
+      "quantidade_parcelas_cobradas": 0,
+      "historico_cobrancas": [
+        {
+          "data": "AAAA-MM-DD",
+          "valor_cobrado": 0.00,
+          "descricao": "...",
+          "evidencia": "..."
+        }
+      ]
+    }
+  ],
+  "extrato_cronologico": [
+    {
+      "data": "AAAA-MM-DD",
+      "tipo_evento": "EMPRESTIMO" | "PAGAMENTO_JUROS" | "AMORTIZACAO" | "PAGAMENTO_ANTECIPADO",
+      "descricao": "...",
+      "valor_evento": 0.00,
+      "juros_periodo": 0.00,
+      "amortizacao_capital": 0.00,
+      "saldo_devedor_recalculado": 0.00
+    }
+  ]
+}
       "emprestimo_referencia": "Nome ou data do empréstimo afetado",
       "valor_pago": 0.00,
       "juros_devidos_na_data": 0.00,
