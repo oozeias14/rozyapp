@@ -365,6 +365,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   // ── BACKUP / CONVERSA EXPORTADA (ARQUIVO .TXT OU .ZIP COM MÍDIA) ──
   const [uploadedChatFile, setUploadedChatFile] = useState(null);
+  // ── TRANSCRIÇÕES PRÉ-PROCESSADAS EM SEGUNDO PLANO (.JSON) ──
+  const [importedTranscriptsMeta, setImportedTranscriptsMeta] = useState(() => {
+    try {
+      const raw = localStorage.getItem('wa_audit_imported_transcripts_meta');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [isUnzippingChatFile, setIsUnzippingChatFile] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -1587,6 +1596,70 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   }
 
   // Upload de Conversa Exportada do WhatsApp (.zip, pasta descompactada ou .txt)
+  // ── IMPORTADOR DE TRANSCRIÇÕES PRÉ-PROCESSADAS FORA DO NAVEGADOR ──
+  async function handleImportTranscriptsJson(e) {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+
+    try {
+      addLog(`📥 Importando arquivo de transcrições pré-processadas "${file.name}"...`, 'info');
+      const text = await file.text();
+      const map = JSON.parse(text);
+
+      if (!map || typeof map !== 'object') {
+        throw new Error('Arquivo JSON inválido ou vazio.');
+      }
+
+      const entries = Object.entries(map);
+      let count = 0;
+      let firstDate = null;
+      let lastDate = null;
+      let financialCount = 0;
+
+      for (const [key, val] of entries) {
+        if (val && typeof val === 'object') {
+          await saveCachedAudio(key, val);
+          await saveCachedAudio(key.toLowerCase(), val);
+          count++;
+
+          const d = val.dateBr || val.date;
+          if (d) {
+            if (!firstDate) firstDate = d;
+            lastDate = d;
+          }
+          if (val.valores_mencionados?.length > 0 || val.amortizacao_mencionada) {
+            financialCount++;
+          }
+        }
+      }
+
+      const meta = {
+        fileName: file.name,
+        count,
+        firstDate: firstDate || '2020',
+        lastDate: lastDate || '2026',
+        financialCount,
+        importedAt: Date.now(),
+        importedAtFormatted: new Date().toLocaleString('pt-BR')
+      };
+
+      localStorage.setItem('wa_audit_imported_transcripts_meta', JSON.stringify(meta));
+      setImportedTranscriptsMeta(meta);
+
+      addLog(`✅ SUCESSO! ${count} áudios pré-processados salvos no banco local!`, 'success');
+      addLog(`📅 Período cronológico preservado: de ${meta.firstDate} até ${meta.lastDate}`, 'success');
+      addLog(`💰 ${financialCount} áudios contêm valores e termos financeiros vinculados aos cálculos contábeis.`, 'info');
+
+      alert(`✅ Transcrições Importadas com Sucesso!\n\nArquivo: ${file.name}\n• Total de Áudios: ${count}\n• Período Histórico: ${meta.firstDate} até ${meta.lastDate}\n• Áudios com dados financeiros: ${financialCount}\n\nTodos os áudios foram salvos com datas, horários e remetentes no banco local. Ao iniciar a perícia, o sistema utilizará 100% dessas transcrições com 0ms de espera e sem travar o navegador!`);
+    } catch (err) {
+      console.error('Erro ao importar JSON de transcrições:', err);
+      addLog(`❌ Falha ao importar JSON de transcrições: ${err.message}`, 'error');
+      alert(`Erro ao importar arquivo JSON:\n${err.message}`);
+    } finally {
+      if (e.target) e.target.value = '';
+    }
+  }
+
   async function handleChatFileUpload(e) {
     const rawFiles = e.target?.files || e.dataTransfer?.files || [];
     if (!rawFiles || rawFiles.length === 0) return;
@@ -2850,6 +2923,29 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   });
                 }
               }
+            }
+          }
+        });
+
+        // Reconhecimento de pagamentos citados em áudios de voz (com data e hora exatas)
+        audioTranscripts.forEach(a => {
+          if (a.isFromMe && a.valores && a.valores.length > 0) {
+            const isPaymentAudio = /(paguei|mandei|transferi|enviei|pix|quitei|dep[oó]sit)/i.test(a.transcription);
+            if (isPaymentAudio) {
+              a.valores.forEach(val => {
+                if (val > 0 && val < 500000) {
+                  const alreadyExists = allPayments.some(p => p.date === a.date && Math.abs(p.amount - val) < 1);
+                  if (!alreadyExists) {
+                    allPayments.push({
+                      date: a.date,
+                      amount: val,
+                      origin: '🎙️ Áudio de Voz (Transcrição de Pagamento)',
+                      evidence: `Áudio em ${a.date} às ${a.time || ''} (${a.sender}): "${(a.transcription || '').slice(0, 100)}"`,
+                      authId: `AUDIO-${a.date}-${val}`
+                    });
+                  }
+                }
+              });
             }
           }
         });
@@ -6079,6 +6175,28 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         onChange={handleChatFileUpload}
                       />
                     </label>
+
+                    <label style={{
+                      background: importedTranscriptsMeta ? 'rgba(0, 229, 155, 0.18)' : 'linear-gradient(135deg, rgba(2, 132, 199, 0.25), rgba(3, 105, 161, 0.35))',
+                      border: importedTranscriptsMeta ? '1px solid var(--teal)' : '1px solid rgba(56, 189, 248, 0.45)',
+                      color: importedTranscriptsMeta ? 'var(--teal)' : '#38BDF8',
+                      borderRadius: 8,
+                      padding: '8px 14px',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}>
+                      🎙️ {importedTranscriptsMeta ? `✓ ${importedTranscriptsMeta.count} Áudios Carregados` : 'Importar Transcrições (.json)'}
+                      <input
+                        type="file"
+                        accept=".json"
+                        style={{ display: 'none' }}
+                        onChange={handleImportTranscriptsJson}
+                      />
+                    </label>
                   </div>
                 </div>
 
@@ -7295,6 +7413,56 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </div>
             </div>
           </div>
+
+          {/* STATUS DE TRANSCRIÇÕES PRÉ-PROCESSADAS IMPORTADAS */}
+          {importedTranscriptsMeta && (
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.12), rgba(15, 23, 42, 0.95))',
+              border: '1.5px solid rgba(56, 189, 248, 0.4)',
+              borderRadius: 14,
+              padding: '14px 18px',
+              marginBottom: 16,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 24 }}>⚡</span>
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    ${importedTranscriptsMeta.count} Áudios de Voz Vinculados
+                    <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(0, 229, 155, 0.2)', color: 'var(--teal)', fontWeight: 800 }}>
+                      0ms Espera / Sem Cota
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                    Período histórico: <strong style={{ color: '#fff' }}>${importedTranscriptsMeta.firstDate}</strong> até <strong style={{ color: '#fff' }}>${importedTranscriptsMeta.lastDate}</strong> (${importedTranscriptsMeta.fileName})
+                  </div>
+                </div>
+              </div>
+
+              <label style={{
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                color: '#fff',
+                borderRadius: 8,
+                padding: '6px 12px',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}>
+                🔄 Atualizar JSON
+                <input
+                  type="file"
+                  accept=".json"
+                  style={{ display: 'none' }}
+                  onChange={handleImportTranscriptsJson}
+                />
+              </label>
+            </div>
+          )}
 
           {/* CARD DE RECUPERAÇÃO DE BACKUP AUTOMÁTICO CASO EXISTA */}
           {checkpointMeta && !isAuditing && (

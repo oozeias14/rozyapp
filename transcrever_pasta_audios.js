@@ -1,83 +1,212 @@
 // ==============================================================================
-// SCRIPT DE TRANSCRIÇÃO EM SEGUNDO PLANO DOS ÁUDIOS COM GROQ WHISPER
+// SISTEMA DE TRANSCRIÇÃO DE ÁUDIOS EM SEGUNDO PLANO (GROQ WHISPER NATIVO)
+// COM MAPEAMENTO CRONOLÓGICO DE DATAS, HORÁRIOS E REMETENTES DO WHATSAPP
 // ==============================================================================
-// Roda diretamente no terminal do computador, sem sobrecarregar a memória do navegador.
-// Salva cada áudio transcrito em "transcricoes_groq.json" imediatamente.
-// Se parar ou fechar, retoma exatamente de onde parou sem perder nada!
+// Executa fora do navegador, no terminal do Windows, sem travar nem consumir RAM do navegador.
+// Vincula cada áudio ao seu momento exato na conversa (2020 a 2026) para perícia financeira.
+// Salva progressivamente em "transcricoes_groq.json" a cada áudio transcrito.
+// Se a cota de 2 horas por hora da Groq acabar, aguarda a virada da hora e continua sozinho.
 // ==============================================================================
 
 const fs = require('fs');
 const path = require('path');
+const readline = require('readline');
 
-// 1. Identificar a pasta da conversa
-const possibleDirs = [
+// ── 1. LOCALIZAÇÃO DA PASTA DA CONVERSA ──
+const defaultDirs = [
+  'C:\\Users\\oozeias\\Downloads\\Conversa do WhatsApp com Estela 22',
   path.resolve('Conversa do WhatsApp com Estela 22'),
   path.resolve('../Conversa do WhatsApp com Estela 22'),
   path.resolve('.')
 ];
 
-let targetDir = possibleDirs.find(d => fs.existsSync(d) && fs.readdirSync(d).some(f => f.endsWith('.opus') || f.endsWith('.txt')));
+let targetDir = process.argv[3] || defaultDirs.find(d => fs.existsSync(d) && fs.readdirSync(d).some(f => f.endsWith('.opus') || f.endsWith('.txt')));
 
-if (!targetDir) {
-  console.error('❌ Não foi encontrada a pasta "Conversa do WhatsApp com Estela 22".');
+if (!targetDir || !fs.existsSync(targetDir)) {
+  console.error('\n❌ Pasta de áudios não encontrada.');
+  console.error('Use: node transcrever_pasta_audios.js [SUA_CHAVE_GROQ] "C:\\caminho\\para\\pasta"\n');
   process.exit(1);
 }
 
-console.log(`📁 Pasta localizada: "${targetDir}"`);
+console.log('==============================================================================');
+console.log('🎙️  ÓRBITA FORENSE — TRANSCRIÇÃO NATIVA EM SEGUNDO PLANO (GROQ WHISPER)');
+console.log('==============================================================================');
+console.log(`📁 Pasta Alvo: "${targetDir}"`);
 
-// 2. Chave Groq API (obtém de variável de ambiente, argumento ou solicita)
-let GROQ_KEY = process.env.GROQ_API_KEY || process.argv[2] || '';
-
-if (!GROQ_KEY) {
-  // Tenta ler do .env.local se existir
-  try {
-    const envPath = path.resolve('2-site-versao-web/.env.local');
-    if (fs.existsSync(envPath)) {
-      const envContent = fs.readFileSync(envPath, 'utf8');
-      const m = envContent.match(/GROQ_API_KEY=([^\r\n]+)/);
-      if (m) GROQ_KEY = m[1].trim();
-    }
-  } catch (e) {}
-}
-
-if (!GROQ_KEY) {
-  console.log('\n🔑 Para transcrever, forneça sua chave da Groq API (gsk_...).');
-  console.log('Exemplo de uso: node transcrever_pasta_audios.js gsk_suaChaveAqui');
-  console.log('Obtenha sua chave gratuita em: https://console.groq.com/keys\n');
-  process.exit(1);
-}
-
-// 3. Arquivo de cache JSON
-const cacheFile = path.join(targetDir, 'transcricoes_groq.json');
-let cacheMap = {};
-
-if (fs.existsSync(cacheFile)) {
-  try {
-    cacheMap = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-    console.log(`💾 Cache existente carregado: ${Object.keys(cacheMap).length} áudios já foram transcritos anteriormente.`);
-  } catch (e) {
-    console.warn('Aviso: Criando novo arquivo de cache.');
-    cacheMap = {};
+// ── 2. OBTENÇÃO DA CHAVE GROQ API ──
+async function getGroqKey() {
+  if (process.argv[2] && process.argv[2].startsWith('gsk_')) {
+    return process.argv[2].trim();
   }
+  if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.startsWith('gsk_')) {
+    return process.env.GROQ_API_KEY.trim();
+  }
+
+  // Tenta ler de arquivos .env
+  const envFiles = [
+    path.resolve('.env'),
+    path.resolve('.env.local'),
+    path.resolve('2-site-versao-web/.env'),
+    path.resolve('2-site-versao-web/.env.local')
+  ];
+
+  for (const envPath of envFiles) {
+    if (fs.existsSync(envPath)) {
+      try {
+        const content = fs.readFileSync(envPath, 'utf8');
+        const match = content.match(/GROQ_API_KEY=([^\r\n]+)/);
+        if (match && match[1].trim().startsWith('gsk_')) {
+          return match[1].trim();
+        }
+      } catch (e) {}
+    }
+  }
+
+  // Se não encontrou, solicita interativamente no terminal
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout
+    });
+
+    console.log('\n🔑 Nenhuma chave Groq API detectada automaticamente.');
+    console.log('   Obtenha gratuitamente sua chave em: https://console.groq.com/keys');
+    rl.question('\n👉 Cole sua chave Groq API (gsk_...): ', (answer) => {
+      rl.close();
+      const key = answer.trim();
+      if (!key) {
+        console.error('❌ Chave não informada. Encerrando.');
+        process.exit(1);
+      }
+      resolve(key);
+    });
+  });
 }
 
-// 4. Listar arquivos de áudio
-const allFiles = fs.readdirSync(targetDir);
-const audioFiles = allFiles.filter(f => /\.(opus|ogg|mp3|m4a|wav|aac)$/i.test(f));
+// ── 3. MAPEAMENTO CRONOLÓGICO DO HISTÓRICO (.TXT) ──
+function parseChatMetadata(dir) {
+  const allFiles = fs.readdirSync(dir);
+  const txtFile = allFiles.find(f => f.toLowerCase().endsWith('.txt') && (f.toLowerCase().includes('conversa') || f.toLowerCase().includes('chat') || f.toLowerCase().includes('estela'))) || allFiles.find(f => f.toLowerCase().endsWith('.txt'));
 
-console.log(`🎙️ Total de áudios encontrados na pasta: ${audioFiles.length}`);
+  const metaMap = new Map();
 
-const pendingFiles = audioFiles.filter(f => !cacheMap[f] && !cacheMap[f.toLowerCase()]);
-console.log(`⏳ Áudios pendentes de transcrição: ${pendingFiles.length}`);
+  if (!txtFile) {
+    console.log('⚠️ Arquivo .txt da conversa não encontrado na pasta. Metadados serão inferidos dos nomes dos arquivos.');
+    return metaMap;
+  }
 
-if (pendingFiles.length === 0) {
-  console.log('\n✅ Todos os áudios já foram transcritos e estão salvos em "transcricoes_groq.json"!');
-  console.log('Você pode iniciar a perícia no navegador e tudo será carregado instantaneamente.\n');
-  process.exit(0);
+  const fullTxtPath = path.join(dir, txtFile);
+  console.log(`📄 Lendo histórico cronológico de "${txtFile}"...`);
+  const content = fs.readFileSync(fullTxtPath, 'utf8').replace(/^\uFEFF/, '');
+  const lines = content.split(/\r?\n/);
+
+  const regexAndroid = /^(\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{2,4})(?:[,\s]+)?(?:às\s+)?(\d{1,2}:\d{2}(?::\d{2})?)\s*(?:[APap][Mm])?\s*-\s*([^:]+):\s*(.*)$/;
+  const regexIOS = /^\[(\d{1,2}[\/\.\-]\d{1,2}[\/\.\-]\d{2,4})[,\s]+(\d{1,2}:\d{2}(?::\d{2})?)(?:\s*([APap][Mm]))?\]\s*([^:]+):\s*(.*)$/;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/[\u200e\u200f\u202a-\u202e\u00a0\u202f]/g, ' ').trim();
+    const mA = line.match(regexAndroid);
+    const mI = line.match(regexIOS);
+    if (mA || mI) {
+      const rawDate = mA ? mA[1] : mI[1];
+      const rawTime = mA ? mA[2] : mI[2];
+      const sender = (mA ? mA[3] : mI[4]).trim();
+      const text = (mA ? mA[4] : mI[5]).trim();
+
+      const mPtt = text.match(/(PTT-\d+[^.\s]*\.(?:opus|ogg|mp3)|AUD-\d+[^.\s]*\.(?:opus|ogg|mp3|m4a)|\d+-(?:AUDIO)[^.\s]*\.(?:opus))/i);
+      if (mPtt) {
+        const audioName = mPtt[1].trim();
+        const parts = rawDate.split(/[\/\.\-]/);
+        const d = parts[0].padStart(2, '0');
+        const m = parts[1].padStart(2, '0');
+        let y = parts[2] || '';
+        if (y.length === 2) y = '20' + y;
+        const isoDate = `${y}-${m}-${d}`;
+        const timePart = rawTime.slice(0, 5);
+
+        const isMe = /^(você|you|rozy)/i.test(sender) || !/estela/i.test(sender);
+
+        const ts = new Date(`${isoDate}T${timePart}:00`).getTime() || 0;
+
+        const info = {
+          filename: audioName,
+          date: isoDate,
+          dateBr: `${d}/${m}/${y}`,
+          time: timePart,
+          timestamp: ts > 0 ? Math.floor(ts / 1000) : 0,
+          sender: sender,
+          isFromMe: isMe,
+          lineIndex: i + 1
+        };
+
+        metaMap.set(audioName, info);
+        metaMap.set(audioName.toLowerCase(), info);
+      }
+    }
+  }
+
+  console.log(`✅ ${metaMap.size / 2} áudios mapeados com data, hora e remetente diretamente do arquivo de texto!`);
+  return metaMap;
 }
 
-// 5. Função para enviar áudio à Groq Whisper API
-async function transcribeWithGroq(filePath, filename) {
+// ── 4. DETECÇÃO E ORDENAÇÃO CRONOLÓGICA DE ÁUDIOS ──
+function buildChronologicalAudioList(dir, metaMap) {
+  const allFiles = fs.readdirSync(dir);
+  const audioFiles = allFiles.filter(f => /\.(opus|ogg|mp3|m4a|wav|aac)$/i.test(f));
+
+  const list = [];
+
+  for (const filename of audioFiles) {
+    const fullPath = path.join(dir, filename);
+    let meta = metaMap.get(filename) || metaMap.get(filename.toLowerCase());
+
+    if (!meta) {
+      // Infere data pelo nome do arquivo (ex: PTT-20220315-WA0012.opus)
+      const dateMatch = filename.match(/(?:PTT|AUD)-(\d{4})(\d{2})(\d{2})-/i);
+      let isoDate = '2020-01-01';
+      let dateBr = '01/01/2020';
+      if (dateMatch) {
+        isoDate = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
+        dateBr = `${dateMatch[3]}/${dateMatch[2]}/${dateMatch[1]}`;
+      } else {
+        try {
+          const stat = fs.statSync(fullPath);
+          isoDate = stat.mtime.toISOString().slice(0, 10);
+          dateBr = isoDate.split('-').reverse().join('/');
+        } catch (e) {}
+      }
+
+      meta = {
+        filename,
+        date: isoDate,
+        dateBr,
+        time: '12:00',
+        timestamp: new Date(`${isoDate}T12:00:00`).getTime() / 1000,
+        sender: 'Áudio WhatsApp',
+        isFromMe: false,
+        lineIndex: 999999
+      };
+    }
+
+    list.push({
+      ...meta,
+      filename,
+      fullPath
+    });
+  }
+
+  // Ordenação cronológica estrita: do áudio mais antigo (2020) para o mais recente (2026)
+  list.sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    if (a.time !== b.time) return a.time.localeCompare(b.time);
+    return (a.lineIndex || 0) - (b.lineIndex || 0);
+  });
+
+  return list;
+}
+
+// ── 5. TRANSCRIÇÃO VIA GROQ WHISPER ──
+async function transcribeAudio(groqKey, filePath, filename) {
   const buffer = fs.readFileSync(filePath);
   let mime = 'audio/ogg';
   const lower = filename.toLowerCase();
@@ -96,7 +225,7 @@ async function transcribeWithGroq(filePath, filename) {
   const resp = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${GROQ_KEY}`
+      'Authorization': `Bearer ${groqKey}`
     },
     body: formData
   });
@@ -115,8 +244,8 @@ async function transcribeWithGroq(filePath, filename) {
   return data?.text || '';
 }
 
-// Extrator simples de valores e juros para o laudo
-function extractInsights(text) {
+// Extrator de dados financeiros da fala transcrita
+function extractFinancialInsights(text) {
   const valRegex = /(?:R\$\s*|valor(?:\s*de)?\s*|pagar\s*|deve\s*|pix\s*(?:de)?\s*)(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d+(?:[.,]\d{2})?)/gi;
   const valores = [];
   let match;
@@ -124,72 +253,142 @@ function extractInsights(text) {
     const num = parseFloat(match[1].replace(/\./g, '').replace(',', '.'));
     if (!isNaN(num) && num > 0 && !valores.includes(num)) valores.push(num);
   }
+
   const taxaMatch = text.match(/(\d+(?:[.,]\d+)?\s*%\s*(?:ao\s*m[êe]s|a\.m\.|de\s*juros)?)/i);
-  const isAmort = /(amortiz|abater|abatimento|descontar|quitar\s*principal)/i.test(text);
+  const isAmort = /(amortiz|abater|abatimento|descontar|quitar\s*principal|abate\s*da\s*d[íi]vida)/i.test(text);
 
   return {
     transcricao: text,
     valores_mencionados: valores,
     taxa_juros_mencionada: taxaMatch ? taxaMatch[1] : '',
     amortizacao_mencionada: isAmort,
-    resumo_financeiro: text.length > 100 ? `${text.slice(0, 97)}...` : text,
-    engine: 'groq-whisper-cli'
+    resumo_financeiro: text.length > 120 ? `${text.slice(0, 117)}...` : text,
+    engine: 'groq-whisper'
   };
 }
 
-// 6. Loop de transcrição seguro e resiliente
-async function runBatch() {
-  console.log('\n🚀 Iniciando transcrição sequencial com Groq Whisper...\n');
-  let doneCount = audioFiles.length - pendingFiles.length;
+// ── 6. EXECUÇÃO PRINCIPAL ──
+async function main() {
+  const groqKey = await getGroqKey();
+  const metaMap = parseChatMetadata(targetDir);
+  const audioList = buildChronologicalAudioList(targetDir, metaMap);
 
-  for (let i = 0; i < pendingFiles.length; i++) {
-    const file = pendingFiles[i];
-    const fullPath = path.join(targetDir, file);
-    doneCount++;
+  console.log(`🎙️ Total de áudios localizados: ${audioList.length}`);
+  if (audioList.length > 0) {
+    console.log(`📅 Período identificado: de ${audioList[0].dateBr} até ${audioList[audioList.length - 1].dateBr}`);
+  }
 
+  // Arquivos de saída
+  const outputFiles = [
+    path.join(targetDir, 'transcricoes_groq.json'),
+    path.resolve('transcricoes_groq.json')
+  ];
+
+  let cacheMap = {};
+  if (fs.existsSync(outputFiles[0])) {
+    try {
+      cacheMap = JSON.parse(fs.readFileSync(outputFiles[0], 'utf8'));
+      console.log(`💾 Cache existente carregado: ${Object.keys(cacheMap).length} áudios já haviam sido transcritos.`);
+    } catch (e) {
+      cacheMap = {};
+    }
+  }
+
+  const pendingList = audioList.filter(item => !cacheMap[item.filename] && !cacheMap[item.filename.toLowerCase()]);
+  console.log(`⏳ Áudios pendentes de transcrição: ${pendingList.length}`);
+
+  if (pendingList.length === 0) {
+    console.log('\n🎉 Todos os áudios já estão 100% transcritos em "transcricoes_groq.json"!');
+    console.log('Agora abra o aplicativo web, clique em "Importar Transcrições Prontas" e inicie a perícia.\n');
+    return;
+  }
+
+  console.log('\n🚀 INICIANDO TRANSCRIÇÃO EM SEGUNDO PLANO...');
+  console.log('   Pressione Ctrl+C a qualquer momento para pausar. O progresso é salvo instantaneamente!\n');
+
+  let processedCount = audioList.length - pendingList.length;
+
+  for (let i = 0; i < pendingList.length; i++) {
+    const item = pendingList[i];
+    processedCount++;
+
+    const progressPct = ((processedCount / audioList.length) * 100).toFixed(1);
     let success = false;
+
     while (!success) {
       try {
-        const text = await transcribeWithGroq(fullPath, file);
-        const insights = extractInsights(text);
+        const text = await transcribeAudio(groqKey, item.fullPath, item.filename);
+        const insights = extractFinancialInsights(text);
 
-        // Salva imediatamente no mapa
-        cacheMap[file] = insights;
-        cacheMap[file.toLowerCase()] = insights;
+        const record = {
+          filename: item.filename,
+          date: item.date,
+          dateBr: item.dateBr,
+          time: item.time,
+          timestamp: item.timestamp,
+          sender: item.sender,
+          isFromMe: item.isFromMe,
+          lineIndex: item.lineIndex,
+          ...insights,
+          updatedAt: new Date().toISOString()
+        };
+
+        // Salva por nome exato e minúsculo para busca infalível
+        cacheMap[item.filename] = record;
+        cacheMap[item.filename.toLowerCase()] = record;
 
         // Grava no disco
-        fs.writeFileSync(cacheFile, JSON.stringify(cacheMap, null, 2), 'utf8');
+        const jsonStr = JSON.stringify(cacheMap, null, 2);
+        for (const outPath of outputFiles) {
+          try {
+            fs.writeFileSync(outPath, jsonStr, 'utf8');
+          } catch (e) {}
+        }
 
-        const preview = (insights.transcricao || '').trim().slice(0, 75).replace(/[\r\n]+/g, ' ');
-        console.log(`[${doneCount}/${audioFiles.length}] ✓ ${file}: "${preview}..."`);
+        const preview = (insights.transcricao || '').trim().replace(/[\r\n]+/g, ' ');
+        const previewCut = preview.length > 70 ? `${preview.slice(0, 67)}...` : preview;
+
+        console.log(`[${processedCount}/${audioList.length}] (${progressPct}%) 📅 ${item.dateBr} ${item.time} [${item.sender}]`);
+        console.log(`   ↳ "${previewCut || '[Áudio sem fala identificável]'}"`);
 
         success = true;
-        // Pausa de 700ms solicitada
+        // Intervalo de segurança de 700ms solicitado pelo usuário
         await new Promise(r => setTimeout(r, 700));
+
       } catch (err) {
-        if (err.status === 429 || /rate[_\s]limit|audio\s*seconds|try\s*again/i.test(err.message)) {
+        const isRateLimit = err.status === 429 || /rate[_\s]limit|audio\s*seconds|try\s*again/i.test(err.message);
+
+        if (isRateLimit) {
           let waitSec = err.retryAfter || 60;
           const mMatch = err.message.match(/(\d+)\s*m(?:in)?/i);
           const sMatch = err.message.match(/(\d+(?:\.\d+)?)\s*s/i);
           if (mMatch) waitSec = parseInt(mMatch[1], 10) * 60 + (sMatch ? Math.ceil(parseFloat(sMatch[1])) : 0) + 5;
 
-          console.log(`\n⏳ [Limite de 2h atingido] Aguardando ${Math.ceil(waitSec / 60)} min para virar a hora da Groq...`);
+          console.log(`\n⏳ [Limite de 2h/hora atingido] Aguardando renovação da cota da Groq (~ ${Math.ceil(waitSec / 60)} min)...`);
           for (let w = waitSec; w > 0; w--) {
-            process.stdout.write(`\r   Renovando cota em ${Math.floor(w / 60)}m ${w % 60}s...   `);
+            const min = Math.floor(w / 60);
+            const sec = w % 60;
+            process.stdout.write(`\r   Renovando cota em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
             await new Promise(r => setTimeout(r, 1000));
           }
-          console.log('\n🔄 Cota renovada! Retomando transcrição...\n');
+          console.log('\n🔄 Cota renovada! Retomando transcrição do áudio...\n');
         } else {
-          console.warn(`\n⚠️ Erro transitório em ${file}: ${err.message}. Retentando em 5s...`);
+          console.warn(`\n⚠️ Erro transitório em ${item.filename}: ${err.message}. Retentando em 5 segundos...`);
           await new Promise(r => setTimeout(r, 5000));
         }
       }
     }
   }
 
-  console.log('\n🎉 PARABÉNS! Todos os 4.560 áudios foram transcritos com sucesso!');
-  console.log(`📁 Arquivo salvo em: ${cacheFile}`);
-  console.log('Agora abra o aplicativo web e inicie a perícia: tudo carregará instantaneamente!\n');
+  console.log('\n==============================================================================');
+  console.log('🎉 PARABÉNS! TODOS OS ÁUDIOS FORAM 100% TRANSCRITOS COM SUCESSO!');
+  console.log('==============================================================================');
+  console.log(`📁 Arquivo gerado: "${outputFiles[0]}"`);
+  console.log('Todas as datas, horários e remetentes estão preservados.');
+  console.log('Agora abra o aplicativo web e clique em "Importar Transcrições Prontas" para rodar a perícia!\n');
 }
 
-runBatch();
+main().catch(err => {
+  console.error('\n❌ Erro fatal:', err);
+  process.exit(1);
+});
