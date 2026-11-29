@@ -290,12 +290,11 @@ async function main() {
   }
 
   // Intervalo inteligente entre requisições:
-  // A Groq gratuita limita a 20 requisições por minuto (RPM).
-  // Com 1 chave: 3.100ms de intervalo (+ ~0.8s rede = ~3.9s/áudio = 15 áudios/min).
-  // Isso NUNCA atinge o limite de 20/min, garantindo fluxo contínuo e sem travar 2 minutos a cada 20 áudios!
-  // Com 2 ou mais chaves: intervalo reduzido proporcionalmente!
-  const baseDelayMs = Math.max(700, Math.ceil(3100 / groqKeys.length));
-  console.log(`⏱️ Intervalo inteligente entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (evita pausas de espera da API)`);
+  // A Groq gratuita limita a 20 requisições por minuto por organização.
+  // Com 3.200ms de intervalo (+ ~0.8s da rede = ~4.0s/áudio = ~15 áudios/min),
+  // o sistema NUNCA atinge o teto de 20/min, garantindo fluxo contínuo e sem travar!
+  const baseDelayMs = 3200;
+  console.log(`⏱️ Intervalo inteligente de segurança: ${(baseDelayMs / 1000).toFixed(1)}s (evita pausas e bloqueios de velocidade da API)`);
 
   const metaMap = parseChatMetadata(targetDir);
   const audioList = buildChronologicalAudioList(targetDir, metaMap);
@@ -341,12 +340,14 @@ async function main() {
 
     const progressPct = ((processedCount / audioList.length) * 100).toFixed(1);
     let success = false;
+    let keyAttemptsForThisAudio = 0;
 
     while (!success) {
       const currentKey = groqKeys[keyIndex % groqKeys.length];
 
       try {
         const text = await transcribeAudio(currentKey, item.fullPath, item.filename);
+        keyAttemptsForThisAudio = 0;
         keyIndex++; // Próximo áudio usa a próxima chave se houver múltiplas
         const insights = extractFinancialInsights(text);
 
@@ -382,44 +383,50 @@ async function main() {
         console.log(`   ↳ "${previewCut || '[Áudio sem fala identificável]'}"`);
 
         success = true;
-        // Intervalo cadenciado inteligente para não estourar 20 requisições por minuto
+        // Intervalo de segurança cadenciado (3.2s) para manter ~15 req/min e NUNCA estourar o limite de 20/min
         await new Promise(r => setTimeout(r, baseDelayMs));
 
       } catch (err) {
         const isRateLimit = err.status === 429 || /rate[_\s]limit|audio\s*seconds|try\s*again/i.test(err.message);
 
         if (isRateLimit) {
-          // Se houver mais de uma chave configurada, tenta a próxima chave sem esperar!
-          if (groqKeys.length > 1) {
+          keyAttemptsForThisAudio++;
+
+          // Se temos mais de 1 chave e AINDA NÃO testamos as outras chaves para este mesmo áudio:
+          if (groqKeys.length > 1 && keyAttemptsForThisAudio < groqKeys.length) {
             keyIndex++;
             const nextKey = groqKeys[keyIndex % groqKeys.length];
-            console.log(`\n🔀 Limite atingido na chave atual. Alternando imediatamente para outra chave (${nextKey.slice(0, 10)}...)...`);
+            console.log(`\n🔀 Limite na chave atual. Testando Chave #${(keyIndex % groqKeys.length) + 1} (${nextKey.slice(0, 10)}...)...`);
             await new Promise(r => setTimeout(r, 1000));
             continue;
           }
 
-          let waitSec = err.retryAfter || 60;
+          // Se todas as chaves configuradas atingiram o limite (ou compartilham a mesma conta):
+          keyAttemptsForThisAudio = 0; // reseta para nova tentativa após o tempo de espera
+
+          let waitSec = err.retryAfter || 45;
           const mMatch = err.message.match(/(\d+)\s*m(?:in)?/i);
           const sMatch = err.message.match(/(\d+(?:\.\d+)?)\s*s/i);
-          if (mMatch) waitSec = parseInt(mMatch[1], 10) * 60 + (sMatch ? Math.ceil(parseFloat(sMatch[1])) : 0) + 5;
+          if (mMatch) {
+            waitSec = parseInt(mMatch[1], 10) * 60 + (sMatch ? Math.ceil(parseFloat(sMatch[1])) : 0) + 2;
+          } else if (sMatch) {
+            waitSec = Math.ceil(parseFloat(sMatch[1])) + 2;
+          }
 
           const isHourlyLimit = /audio\s*seconds\s*per\s*hour/i.test(err.message) || waitSec > 240;
           const label = isHourlyLimit
             ? 'Cota Horária de 2 Horas de Áudio Atingida'
-            : 'Limite de Velocidade por Minuto (máx 20 áudios/minuto)';
+            : 'Janela de Velocidade por Minuto da Groq';
 
-          console.log(`\n⏳ [${label}] Aguardando renovação (~ ${Math.ceil(waitSec / 60)} min / ${waitSec}s)...`);
-          if (!isHourlyLimit) {
-            console.log(`💡 Dica: Você pode criar outra chave grátis em https://console.groq.com/keys e colocá-las juntas no .bat separadas por vírgula para não esperar!`);
-          }
+          console.log(`\n⏳ [${label}] Aguardando ${waitSec}s para liberar novas requisições...`);
 
           for (let w = waitSec; w > 0; w--) {
             const min = Math.floor(w / 60);
             const sec = w % 60;
-            process.stdout.write(`\r   Renovando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
+            process.stdout.write(`\r   Liberando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
             await new Promise(r => setTimeout(r, 1000));
           }
-          console.log('\n🔄 Renovado com sucesso! Retomando transcrição do áudio...\n');
+          console.log('\n🔄 Janela liberada! Retomando transcrição do áudio...\n');
         } else {
           console.warn(`\n⚠️ Erro transitório em ${item.filename}: ${err.message}. Retentando em 5 segundos...`);
           await new Promise(r => setTimeout(r, 5000));
