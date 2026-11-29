@@ -290,10 +290,11 @@ async function main() {
   }
 
   // Intervalo inteligente entre requisições:
-  // Com blocos de 15 áudios por chave, um intervalo de 1.8s mantém cada conta em ~11 requisições/minuto (muito abaixo do teto de 20 RPM).
-  // Enquanto uma conta processa 15 áudios (~39s), a outra conta descansa por 39s, zerando qualquer janela!
-  const baseDelayMs = groqKeys.length > 1 ? 1800 : 3200;
-  console.log(`⏱️ Intervalo entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (15 áudios por chave com descanso alternado)`);
+  // Com 3.1s de intervalo (+ ~0.8s da rede = ~3.9s por áudio), um lote de 15 áudios leva ~58 segundos (~15.4 req/min).
+  // Isso NUNCA ultrapassa o limite de 20 RPM da Groq.
+  // Ao término dos 15 áudios, a outra chave assume por mais ~58s, permitindo que a primeira descanse completamente!
+  const baseDelayMs = 3100;
+  console.log(`⏱️ Intervalo entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (15 áudios por chave com descanso alternado contínuo)`);
 
   const metaMap = parseChatMetadata(targetDir);
   const audioList = buildChronologicalAudioList(targetDir, metaMap);
@@ -344,10 +345,12 @@ async function main() {
     const progressPct = ((processedCount / audioList.length) * 100).toFixed(1);
     let success = false;
 
-    // Se completou o lote de 10 áudios na chave atual, passa a vez para a próxima chave
+    // Se completou o lote de 15 áudios na chave atual, passa a vez para a próxima chave
     if (groqKeys.length > 1 && audiosOnCurrentKey >= BATCH_SIZE) {
+      const prevKeyIdx = currentKeyIdx;
       currentKeyIdx = (currentKeyIdx + 1) % groqKeys.length;
       audiosOnCurrentKey = 0;
+      console.log(`\n🔄 [Lote de ${BATCH_SIZE} Áudios Concluído] Alternando da Chave #${prevKeyIdx + 1} para a Chave #${currentKeyIdx + 1}...\n`);
     }
 
     while (!success) {
@@ -364,6 +367,7 @@ async function main() {
         }
 
         if (altIdx !== -1) {
+          console.log(`\n🔀 [Chave #${currentKeyIdx + 1} em pausa] Alternando para a Chave #${altIdx + 1}...\n`);
           currentKeyIdx = altIdx;
           audiosOnCurrentKey = 0;
         } else {
@@ -372,7 +376,7 @@ async function main() {
           const waitMs = Math.max(1000, earliestTime - Date.now());
           const waitSec = Math.ceil(waitMs / 1000);
 
-          console.log(`\n⏳ [Limite de Velocidade] Aguardando ${waitSec}s para liberar requisições...`);
+          console.log(`\n⏳ [Todas as Chaves em Limite] Aguardando ${waitSec}s para liberar requisições...`);
           for (let w = waitSec; w > 0; w--) {
             const min = Math.floor(w / 60);
             const sec = w % 60;
@@ -419,7 +423,7 @@ async function main() {
         const preview = (insights.transcricao || '').trim().replace(/[\r\n]+/g, ' ');
         const previewCut = preview.length > 70 ? `${preview.slice(0, 67)}...` : preview;
 
-        console.log(`[${processedCount}/${audioList.length}] (${progressPct}%) 📅 ${item.dateBr} ${item.time} [${item.sender}]`);
+        console.log(`[Chave #${currentKeyIdx + 1} - ${audiosOnCurrentKey}/${BATCH_SIZE}] [${processedCount}/${audioList.length}] (${progressPct}%) 📅 ${item.dateBr} ${item.time} [${item.sender}]`);
         console.log(`   ↳ "${previewCut || '[Áudio sem fala identificável]'}"`);
 
         success = true;
@@ -444,9 +448,11 @@ async function main() {
 
           // Se temos mais de 1 chave, passa a vez imediatamente para a outra chave
           if (groqKeys.length > 1) {
+            const failedIdx = currentKeyIdx;
             currentKeyIdx = (currentKeyIdx + 1) % groqKeys.length;
             audiosOnCurrentKey = 0;
-            await new Promise(r => setTimeout(r, 500));
+            console.log(`\n⚠️ [Chave #${failedIdx + 1} atingiu limite da API] Alternando imediatamente para a Chave #${currentKeyIdx + 1}...\n`);
+            await new Promise(r => setTimeout(r, 600));
             continue;
           }
 
