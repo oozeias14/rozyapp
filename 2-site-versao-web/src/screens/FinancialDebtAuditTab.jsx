@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { 
   getEvolutionConfig,
@@ -26,19 +26,23 @@ import {
   resolveTargetContactChat
 } from '../lib/evolutionApi';
 
-// ── BANCO INDEXEDDB PERSISTENTE PARA CACHE DE TRANSCRIÇÕES DE ÁUDIOS ──
-const AUDIT_DB_NAME = 'OrbitaAuditDB_v1';
+// ── BANCO INDEXEDDB PERSISTENTE PARA CACHE DE TRANSCRIÇÕES & CHECKPOINTS DE PERÍCIA ──
+const AUDIT_DB_NAME = 'OrbitaAuditDB_v2';
 const AUDIT_STORE_NAME = 'audio_transcriptions';
+const AUDIT_CHECKPOINT_STORE = 'audit_checkpoints';
 
 function openAuditDB() {
   return new Promise((resolve) => {
     if (typeof window === 'undefined' || !window.indexedDB) return resolve(null);
     try {
-      const req = window.indexedDB.open(AUDIT_DB_NAME, 1);
+      const req = window.indexedDB.open(AUDIT_DB_NAME, 2);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains(AUDIT_STORE_NAME)) {
           db.createObjectStore(AUDIT_STORE_NAME, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(AUDIT_CHECKPOINT_STORE)) {
+          db.createObjectStore(AUDIT_CHECKPOINT_STORE, { keyPath: 'id' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -79,23 +83,113 @@ async function saveCachedAudio(audioKey, data) {
   }
 }
 
-// Componente isolado para cronômetro sem re-renderizar a tela inteira a cada segundo
-function AuditElapsedTimeDisplay({ isRunning }) {
-  const [seconds, setSeconds] = useState(0);
+async function saveAuditCheckpoint(checkpointData) {
+  try {
+    const db = await openAuditDB();
+    if (db) {
+      const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
+      const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
+      store.put({ id: 'active_session', ...checkpointData });
+    }
+    // Salva metadados leves no localStorage para detecção instantânea na UI
+    const meta = {
+      savedAt: checkpointData.savedAt || Date.now(),
+      savedAtFormatted: new Date(checkpointData.savedAt || Date.now()).toLocaleString('pt-BR'),
+      processedCount: (checkpointData.lastIndex || 0) + 1,
+      totalMessages: checkpointData.totalMessages || 0,
+      percentage: checkpointData.percentage || 0,
+      lastMessageDate: checkpointData.lastMessageDate || '',
+      audioCount: checkpointData.audioCount || 0,
+      elapsedSecondsSoFar: checkpointData.elapsedSecondsSoFar || 0,
+      elapsedTimeFormatted: formatSecondsToTime(checkpointData.elapsedSecondsSoFar || 0)
+    };
+    localStorage.setItem('wa_audit_checkpoint_meta', JSON.stringify(meta));
+  } catch (e) {
+    console.warn('Erro ao salvar checkpoint no IndexedDB:', e);
+  }
+}
+
+async function getAuditCheckpoint() {
+  try {
+    const db = await openAuditDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
+      const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
+      const req = store.get('active_session');
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function clearAuditCheckpoint() {
+  try {
+    localStorage.removeItem('wa_audit_checkpoint_meta');
+    const db = await openAuditDB();
+    if (!db) return;
+    const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
+    const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
+    store.delete('active_session');
+  } catch (e) {
+    console.warn('Erro ao limpar checkpoint:', e);
+  }
+}
+
+function formatSecondsToTime(totalSec) {
+  if (!totalSec || totalSec <= 0) return '00:00';
+  const hours = Math.floor(totalSec / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
+  }
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function formatSleekDate(dateStr) {
+  if (!dateStr || dateStr === 'Data Indefinida') return '';
+  if (typeof dateStr !== 'string') return '';
+  const mIso = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mIso) {
+    return `${mIso[3]}/${mIso[2]}/${mIso[1]}`;
+  }
+  const mBr = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (mBr) {
+    return `${mBr[1].padStart(2, '0')}/${mBr[2].padStart(2, '0')}/${mBr[3]}`;
+  }
+  return dateStr;
+}
+
+// Componente isolado para cronômetro com tempo decorrido real baseado em relógio de parede
+function AuditElapsedTimeDisplay({ isRunning, startTime, initialElapsedSeconds = 0 }) {
+  const [elapsed, setElapsed] = useState(() => formatSecondsToTime(initialElapsedSeconds));
+
   useEffect(() => {
     if (!isRunning) {
-      setSeconds(0);
+      if (initialElapsedSeconds > 0) {
+        setElapsed(formatSecondsToTime(initialElapsedSeconds));
+      } else {
+        setElapsed('00:00');
+      }
       return;
     }
-    const timer = setInterval(() => {
-      setSeconds(s => s + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isRunning]);
 
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return <span>{`${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`}</span>;
+    const update = () => {
+      const start = startTime || Date.now();
+      const currentSessionSec = Math.max(0, Math.floor((Date.now() - start) / 1000));
+      const totalSec = currentSessionSec + (initialElapsedSeconds || 0);
+      setElapsed(formatSecondsToTime(totalSec));
+    };
+
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [isRunning, startTime, initialElapsedSeconds]);
+
+  return <span>{elapsed}</span>;
 }
 
 export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
@@ -280,6 +374,38 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [auditLogs, setAuditLogs] = useState([]);
   const abortAuditRef = useRef(false);
   const logEndRef = useRef(null);
+  const [auditStartTimestamp, setAuditStartTimestamp] = useState(null);
+  const [auditPriorElapsedSeconds, setAuditPriorElapsedSeconds] = useState(0);
+  const [checkpointMeta, setCheckpointMeta] = useState(() => {
+    try {
+      const raw = localStorage.getItem('wa_audit_checkpoint_meta');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const refreshCheckpointMeta = useCallback(() => {
+    try {
+      const raw = localStorage.getItem('wa_audit_checkpoint_meta');
+      setCheckpointMeta(raw ? JSON.parse(raw) : null);
+    } catch {
+      setCheckpointMeta(null);
+    }
+  }, []);
+
+  const handleClearCheckpoint = async () => {
+    if (window.confirm('Deseja realmente descartar o backup salvo e iniciar do zero na próxima perícia?')) {
+      await clearAuditCheckpoint();
+      refreshCheckpointMeta();
+    }
+  };
+
+  useEffect(() => {
+    if (wizardStep === 4) {
+      refreshCheckpointMeta();
+    }
+  }, [wizardStep, refreshCheckpointMeta]);
 
   // ── RESULTADOS E LAUDO PERICIAL ──
   const [auditResult, setAuditResult] = useState(null);
@@ -1937,7 +2063,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   }
 
   // ── MOTOR PERICIAL PRINCIPAL (COM SUPORTE A MODO MANUAL E AUTOMÁTICO) ──
-  async function runFullDebtForensicAudit() {
+  async function runFullDebtForensicAudit(resumeFromCheckpoint = false) {
     if (!selectedContact && !uploadedChatFile) {
       alert('Por favor, selecione um contato conectado no WhatsApp ou anexe o arquivo de conversa exportada.');
       return;
@@ -1950,6 +2076,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     setShowAuditProgressModal(true);
     setCountdownSeconds(180);
     setWizardStep(4);
+    const auditSessionStart = Date.now();
+    setAuditStartTimestamp(auditSessionStart);
 
     const targetContactPhone = selectedContact?.phone || (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) || DEFAULT_AUDIT_CONTACT.phone;
     const targetContactName = selectedContact?.name || DEFAULT_AUDIT_CONTACT.name;
@@ -2048,19 +2176,52 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       }
 
       // ── FASE 2: TRANSCRIÇÃO DE ÁUDIOS, OCR DE PRINTS E LEITURA DE TEXTOS ─────────────
-      setAuditProgress({ current: 40, total: 100, stepLabel: 'Fase 2/4: Lendo mensagens, ouvindo áudios e periciando prints...' });
+      let savedCheckpoint = null;
+      if (resumeFromCheckpoint) {
+        addLog('💾 Carregando progresso salvo do último backup local...', 'info');
+        savedCheckpoint = await getAuditCheckpoint();
+        if (!savedCheckpoint) {
+          addLog('⚠️ Nenhum backup encontrado no armazenamento local. Iniciando perícia completa do início.', 'warn');
+        }
+      }
 
-      const textRecords = [];
-      const audioTranscripts = [];
-      const whatsappImageReceipts = [];
-      const fullConversationDialog = [];
-      const transcriptionErrors = [];
-      const messageErrors = [];
+      let startIndex = 0;
+      let priorElapsedSeconds = 0;
+      let textRecords = [];
+      let audioTranscripts = [];
+      let whatsappImageReceipts = [];
+      let fullConversationDialog = [];
+      let transcriptionErrors = [];
+      let messageErrors = [];
       let textCount = 0;
       let audioCount = 0;
       let imageCount = 0;
 
-      for (let i = 0; i < rawMessages.length; i++) {
+      if (savedCheckpoint && savedCheckpoint.lastIndex !== undefined) {
+        startIndex = Math.min(rawMessages.length, savedCheckpoint.lastIndex + 1);
+        priorElapsedSeconds = savedCheckpoint.elapsedSecondsSoFar || 0;
+        textRecords = savedCheckpoint.textRecords || [];
+        audioTranscripts = savedCheckpoint.audioTranscripts || [];
+        whatsappImageReceipts = savedCheckpoint.whatsappImageReceipts || [];
+        fullConversationDialog = savedCheckpoint.fullConversationDialog || [];
+        transcriptionErrors = savedCheckpoint.transcriptionErrors || [];
+        messageErrors = savedCheckpoint.messageErrors || [];
+        textCount = savedCheckpoint.textCount || textRecords.length;
+        audioCount = savedCheckpoint.audioCount || audioTranscripts.length;
+        imageCount = savedCheckpoint.imageCount || whatsappImageReceipts.length;
+
+        addLog('🔄 BACKUP RESTAURADO COM SUCESSO!', 'success');
+        addLog(`   📍 Retomando da mensagem #${startIndex + 1} de ${rawMessages.length} (${savedCheckpoint.percentage || 15}%)`, 'success');
+        addLog(`   🎙️ Áudios já transcritos preservados: ${audioTranscripts.length}`, 'success');
+        addLog(`   ⏱️ Tempo decorrido anterior preservado: ${formatSecondsToTime(priorElapsedSeconds)}`, 'success');
+      }
+
+      setAuditPriorElapsedSeconds(priorElapsedSeconds);
+
+      let lastCheckpointTime = Date.now();
+      let lastCheckpointIndex = startIndex;
+
+      for (let i = startIndex; i < rawMessages.length; i++) {
         if (abortAuditRef.current) break;
         const msg = rawMessages[i];
         const isFromMe = msg.key?.fromMe ?? false;
@@ -2070,6 +2231,40 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const dateStr = msg.isoDate || (tsSec ? new Date(tsSec * 1000).toISOString().slice(0, 10) : 'Data Indefinida');
         const timeStr = msg.rawTime || (tsSec ? new Date(tsSec * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
         const dateTimeDisplay = `${dateStr} ${timeStr}`.trim();
+        const formattedSleekDate = formatSleekDate(dateStr);
+
+        // Atualização da porcentagem real dinâmica baseada na posição exata da mensagem (15% a 85%)
+        const currentPct = Math.min(85, Math.max(15, Math.floor(15 + ((i + 1) / rawMessages.length) * 70)));
+        setAuditProgress({
+          current: currentPct,
+          total: 100,
+          stepLabel: `Fase 2/4: Analisando mensagem ${i + 1} de ${rawMessages.length} (${currentPct}%) — ${formattedSleekDate || dateStr}`
+        });
+
+        // Auto-save do checkpoint a cada 60 segundos ou a cada 25 mensagens
+        const nowLoop = Date.now();
+        if (nowLoop - lastCheckpointTime >= 60000 || (i - lastCheckpointIndex >= 25)) {
+          lastCheckpointTime = nowLoop;
+          lastCheckpointIndex = i;
+          const currentElapsedSec = Math.floor((nowLoop - auditSessionStart) / 1000) + priorElapsedSeconds;
+          saveAuditCheckpoint({
+            lastIndex: i,
+            totalMessages: rawMessages.length,
+            percentage: currentPct,
+            lastMessageDate: formattedSleekDate || dateStr,
+            textRecords,
+            audioTranscripts,
+            whatsappImageReceipts,
+            fullConversationDialog,
+            transcriptionErrors,
+            messageErrors,
+            textCount,
+            audioCount,
+            imageCount,
+            elapsedSecondsSoFar: currentElapsedSec,
+            savedAt: nowLoop
+          }).then(() => refreshCheckpointMeta()).catch(() => {});
+        }
 
         let textContent = msg.text ||
           msg.message?.conversation ||
@@ -2129,6 +2324,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               isFromMe,
               type: 'TEXT',
               time: timeStr || dateStr,
+              dateDisplay: formattedSleekDate,
               text: textContent,
               status: 'done'
             }
@@ -2155,6 +2351,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 isFromMe,
                 type: 'AUDIO',
                 time: timeStr || dateStr,
+                dateDisplay: formattedSleekDate,
                 status: 'done',
                 transcription: '[🎙️ Áudio Preservado — Modo Rápido (sem transcrição)]'
               }
@@ -2174,6 +2371,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   isFromMe,
                   type: 'AUDIO',
                   time: timeStr || dateStr,
+                  dateDisplay: formattedSleekDate,
                   status: 'done',
                   transcription: '[🎙️ Áudio Cotidiano Preservado — Diálogo fora de contexto financeiro]'
                 }
@@ -2191,6 +2389,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               isFromMe,
               type: 'AUDIO',
               time: timeStr || dateStr,
+              dateDisplay: formattedSleekDate,
               status: 'transcribing',
               transcription: ''
             }
@@ -2282,6 +2481,27 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     const waitSec = parseRateLimitWaitSeconds(lastApiError, errJson?.retryAfter);
                     const waitMin = Math.ceil(waitSec / 60);
                     addLog(`⏳ Limite de 2 horas por hora da Groq atingido. Aguardando renovação da cota da próxima hora (~ ${waitMin} min)... O sistema retomará automaticamente sem perder nada!`, 'warn');
+
+                    // Salva backup automático imediatamente antes de pausar para espera da cota
+                    const currentElapsedSec = Math.floor((Date.now() - auditSessionStart) / 1000) + priorElapsedSeconds;
+                    await saveAuditCheckpoint({
+                      lastIndex: Math.max(0, i - 1),
+                      totalMessages: rawMessages.length,
+                      percentage: currentPct,
+                      lastMessageDate: formattedSleekDate || dateStr,
+                      textRecords,
+                      audioTranscripts,
+                      whatsappImageReceipts,
+                      fullConversationDialog,
+                      transcriptionErrors,
+                      messageErrors,
+                      textCount,
+                      audioCount,
+                      imageCount,
+                      elapsedSecondsSoFar: currentElapsedSec,
+                      savedAt: Date.now()
+                    });
+                    refreshCheckpointMeta();
 
                     // Contagem regressiva ao vivo exibida no feed da conversa
                     for (let w = waitSec; w > 0; w--) {
@@ -2439,6 +2659,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               isFromMe,
               type: 'IMAGE',
               time: timeStr || dateStr,
+              dateDisplay: formattedSleekDate,
               status: 'analyzing',
               ocrResult: ''
             }
@@ -3152,6 +3373,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       setAuditResult(finalResult);
       setAuditProgress({ current: 100, total: 100, stepLabel: 'Perícia Concluída com Sucesso!' });
       addLog('🏁 PERÍCIA FINALIZADA COM SUCESSO! Resultados, planilha Excel e arquivo de transcrição prontos para download.', 'success');
+
+      // Limpa checkpoint pois a perícia foi concluída com sucesso total
+      await clearAuditCheckpoint();
+      refreshCheckpointMeta();
 
     } catch (err) {
       addLog(`❌ Erro durante a perícia: ${err.message}`, 'error');
@@ -4958,7 +5183,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     color: 'var(--teal)',
                     lineHeight: 1.1
                   }}>
-                    <AuditElapsedTimeDisplay isRunning={isAuditing} />
+                    <AuditElapsedTimeDisplay isRunning={isAuditing} startTime={auditStartTimestamp} initialElapsedSeconds={auditPriorElapsedSeconds} />
                   </div>
                 </div>
 
@@ -5116,8 +5341,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
                         }}
                       >
-                        {/* Nome do Remetente e Horário */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                        {/* Nome do Remetente, Data/Ano e Horário */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                           <span style={{
                             fontSize: 11.5,
                             fontWeight: 900,
@@ -5125,9 +5350,25 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           }}>
                             {item.sender}:
                           </span>
-                          <span style={{ fontSize: 10, color: 'var(--ink3)' }}>
-                            {item.time}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            {item.dateDisplay && (
+                              <span style={{
+                                fontSize: 9.5,
+                                padding: '1px 6px',
+                                borderRadius: 4,
+                                background: 'rgba(255, 255, 255, 0.08)',
+                                border: '1px solid rgba(255, 255, 255, 0.15)',
+                                color: '#94A3B8',
+                                fontWeight: 700,
+                                letterSpacing: '0.2px'
+                              }}>
+                                📅 {item.dateDisplay}
+                              </span>
+                            )}
+                            <span style={{ fontSize: 10, color: 'var(--ink3)' }}>
+                              {item.time}
+                            </span>
+                          </div>
                         </div>
 
                         {/* Corpo da Mensagem */}
@@ -7055,28 +7296,168 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </div>
           </div>
 
+          {/* CARD DE RECUPERAÇÃO DE BACKUP AUTOMÁTICO CASO EXISTA */}
+          {checkpointMeta && !isAuditing && (
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98))',
+              border: '2px solid rgba(0, 229, 155, 0.45)',
+              borderRadius: 16,
+              padding: '20px 24px',
+              marginBottom: 24,
+              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    background: 'rgba(0, 229, 155, 0.15)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 22,
+                    border: '1px solid rgba(0, 229, 155, 0.3)'
+                  }}>
+                    💾
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 900, color: '#00E59B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      Deseja continuar do último backup?
+                      <span style={{
+                        fontSize: 11,
+                        padding: '2px 8px',
+                        borderRadius: 20,
+                        background: 'rgba(0, 229, 155, 0.2)',
+                        color: '#00E59B',
+                        fontWeight: 800
+                      }}>
+                        {checkpointMeta.percentage}% Concluído
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 2 }}>
+                      Backup salvo automaticamente em: <strong style={{ color: '#fff' }}>{checkpointMeta.savedAtFormatted}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleClearCheckpoint}
+                  style={{
+                    background: 'transparent',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    color: '#F87171',
+                    borderRadius: 8,
+                    padding: '6px 12px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  🗑️ Descartar Backup
+                </button>
+              </div>
+
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                gap: 10,
+                background: 'rgba(0, 0, 0, 0.35)',
+                padding: '12px 16px',
+                borderRadius: 10,
+                border: '1px solid rgba(255, 255, 255, 0.06)'
+              }}>
+                <div>
+                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Ponto Onde Parou</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#fff' }}>Msg #{checkpointMeta.processedCount} de {checkpointMeta.totalMessages}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Data na Conversa</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#38BDF8' }}>📅 {checkpointMeta.lastMessageDate || 'N/A'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Áudios Transcritos</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#F59E0B' }}>🎙️ {checkpointMeta.audioCount || 0} áudios</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Tempo Anterior</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--teal)' }}>⏱️ {checkpointMeta.elapsedTimeFormatted || 'N/A'}</div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => runFullDebtForensicAudit(true)}
+                  style={{
+                    flex: 1,
+                    minWidth: 240,
+                    padding: '14px 24px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #00E59B, #00B377)',
+                    color: '#081018',
+                    fontSize: 14.5,
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 15px rgba(0, 229, 155, 0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8
+                  }}
+                >
+                  <span>▶️</span> Continuar do Último Backup ({checkpointMeta.percentage}%)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => runFullDebtForensicAudit(false)}
+                  style={{
+                    padding: '14px 20px',
+                    borderRadius: 10,
+                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    color: '#fff',
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  🔄 Iniciar do Zero
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* BOTÃO PRINCIPAL DE AÇÃO: EXECUTAR PERÍCIA */}
-          <div style={{ textAlign: 'center' }}>
-        <button
-          type="button"
-          onClick={runFullDebtForensicAudit}
-          disabled={isAuditing || (!selectedContact && !uploadedChatFile)}
-          style={{
-            padding: '18px 36px',
-            borderRadius: 14,
-            border: 'none',
-            background: isAuditing ? 'rgba(255,255,255,0.2)' : 'linear-gradient(135deg, #00E59B, #00B377)',
-            color: '#081018',
-            fontSize: 16,
-            fontWeight: 900,
-            cursor: isAuditing ? 'not-allowed' : 'pointer',
-            boxShadow: '0 4px 25px rgba(0, 229, 155, 0.4)',
-            transition: 'all 0.25s ease'
-          }}
-        >
-          {isAuditing ? '⏳ Executando Perícia Minuciosa...' : `🚀 Iniciar Perícia Completa (Modo: ${step2Mode === 'auto' ? 'Automático por IA' : 'Manual'})`}
-        </button>
-      </div>
+          {(!checkpointMeta || isAuditing) && (
+            <div style={{ textAlign: 'center' }}>
+              <button
+                type="button"
+                onClick={() => runFullDebtForensicAudit(false)}
+                disabled={isAuditing || (!selectedContact && !uploadedChatFile)}
+                style={{
+                  padding: '18px 36px',
+                  borderRadius: 14,
+                  border: 'none',
+                  background: isAuditing ? 'rgba(255,255,255,0.2)' : 'linear-gradient(135deg, #00E59B, #00B377)',
+                  color: '#081018',
+                  fontSize: 16,
+                  fontWeight: 900,
+                  cursor: isAuditing ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 4px 25px rgba(0, 229, 155, 0.4)',
+                  transition: 'all 0.25s ease'
+                }}
+              >
+                {isAuditing ? '⏳ Executando Perícia Minuciosa...' : `🚀 Iniciar Perícia Completa (Modo: ${step2Mode === 'auto' ? 'Automático por IA' : 'Manual'})`}
+              </button>
+            </div>
+          )}
 
       {/* PAINEL DE PROGRESSO E LOGS AO VIVO */}
       {(isAuditing || auditLogs.length > 0) && (
