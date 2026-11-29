@@ -239,7 +239,6 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
   "resumo_financeiro": "..."
 }`;
 
-      const cleanAudio = cleanBase64Data(base64Data);
       const raw = await callGemini([
         { text: prompt },
         {
