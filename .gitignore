@@ -40,3 +40,5 @@ logs/
 Conversa do WhatsApp*/
 *.opus
 *.zip
+
+iniciar_transcricao.bat
