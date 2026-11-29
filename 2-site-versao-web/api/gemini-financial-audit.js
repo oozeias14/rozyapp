@@ -77,6 +77,10 @@ export default async function handler(req, res) {
           if (!resp.ok) {
             const errData = await resp.json().catch(() => ({}));
             lastErr = errData?.error?.message || `HTTP ${resp.status}`;
+            const retryHeader = resp.headers.get('retry-after');
+            if (resp.status === 429) {
+              lastErr = `RATE_LIMIT_429: ${lastErr} ${retryHeader ? `(Retry-After: ${retryHeader}s)` : ''}`;
+            }
             continue;
           }
 
@@ -206,17 +210,27 @@ export default async function handler(req, res) {
       }
 
       const cleanAudio = cleanBase64Data(base64Data);
-      const groqResult = await callGroqWhisper(cleanAudio, mimeType, groqKeys);
+      try {
+        const groqResult = await callGroqWhisper(cleanAudio, mimeType, groqKeys);
 
-      if (!groqResult || !groqResult.text) {
-        throw new Error('Groq Whisper não identificou palavras faladas no áudio (ruído ou áudio inaudível).');
+        if (!groqResult || !groqResult.text) {
+          throw new Error('Groq Whisper não identificou palavras faladas no áudio (ruído ou áudio inaudível).');
+        }
+
+        const insights = parseFinancialInsights(groqResult.text);
+        return res.status(200).json({
+          ...insights,
+          engine: `groq-${groqResult.model}`
+        });
+      } catch (err) {
+        if (/RATE_LIMIT_429|rate[_s]limit|audios*seconds|trys*again/i.test(err.message)) {
+          return res.status(429).json({
+            error: err.message,
+            isRateLimit: true
+          });
+        }
+        throw err;
       }
-
-      const insights = parseFinancialInsights(groqResult.text);
-      return res.status(200).json({
-        ...insights,
-        engine: `groq-${groqResult.model}`
-      });
     }
 
     // ── 2. OCR DE COMPROVANTE / PRINT DE PAGAMENTO OU COBRANÇA (IMAGEM OU PDF) ────────

@@ -261,6 +261,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   const FINANCIAL_REGEX = /(emprest|emprést|juro|amortiz|abat|pag|quit|pix|ted|doc|banco|agencia|agência|conta|parcel|deposit|depósit|cobran|deved|devend|devia|devo|dívida|divida|saldo|extrato|comprov|sofis|pan|itau|itaú|bradesco|santand|nubank|inter|caixa|\bbb\b|valor|1700|1\.700|reais|r\$|\b\d{2,}(?:[\.,]\d{2})?\b)/i;
 
+  function parseRateLimitWaitSeconds(errMsg, retryAfterHeader) {
+    if (retryAfterHeader && !isNaN(Number(retryAfterHeader))) {
+      return Math.max(15, Number(retryAfterHeader));
+    }
+    if (!errMsg) return 60;
+    let totalSec = 0;
+    const mMatch = errMsg.match(/(\d+)\s*m(?:in)?/i);
+    const sMatch = errMsg.match(/(\d+(?:\.\d+)?)\s*s/i);
+    if (mMatch) totalSec += parseInt(mMatch[1], 10) * 60;
+    if (sMatch) totalSec += Math.ceil(parseFloat(sMatch[1]));
+    if (totalSec > 0) return totalSec + 4; // +4s de margem de folga para virar a hora perfeitamente
+    return 60;
+  }
+
   function isNearFinancialDialogue(messagesList, index, currentText) {
     if (currentText && FINANCIAL_REGEX.test(currentText)) return true;
     const start = Math.max(0, index - 4);
@@ -2140,28 +2154,71 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             if (base64Audio) {
               let audData = null;
               let lastApiError = null;
-              // Até 3 tentativas com pausas espaçadas de 5s, 10s e 15s para total estabilidade sem limite 429
-              for (let att = 1; att <= 3; att++) {
+              let retryAttempt = 0;
+              const maxAttempts = 5;
+
+              while (!audData && retryAttempt < maxAttempts && !abortAuditRef.current) {
+                retryAttempt++;
                 try {
                   const resp = await fetch('/api/gemini-financial-audit', {
-                method: 'POST',
-                headers: getGeminiHeaders(),
+                    method: 'POST',
+                    headers: getGeminiHeaders(),
                     body: JSON.stringify({
                       action: 'transcribe_audio',
                       base64Data: base64Audio,
                       mimeType: audioMime
                     })
                   });
+
                   if (resp.ok) {
                     audData = await resp.json();
                     break;
                   }
+
                   const errJson = await resp.json().catch(() => ({}));
                   lastApiError = errJson?.error || `HTTP ${resp.status}`;
-                  if (att < 3) await new Promise(r => setTimeout(r, 5000 * att));
+
+                  // Verificação inteligente de Limite de Cota da Groq (Rate Limit / 7200 segundos por hora)
+                  const isRateLimit = resp.status === 429 ||
+                    errJson?.isRateLimit ||
+                    /RATE_LIMIT_429|rate[_s]limit|audios*seconds|trys*agains*in|limit:s*7200/i.test(lastApiError);
+
+                  if (isRateLimit) {
+                    const waitSec = parseRateLimitWaitSeconds(lastApiError, errJson?.retryAfter);
+                    const waitMin = Math.ceil(waitSec / 60);
+                    addLog(`⏳ Limite de 2 horas por hora da Groq atingido. Aguardando renovação da cota da próxima hora (~ ${waitMin} min)... O sistema retomará automaticamente sem perder nada!`, 'warn');
+
+                    // Contagem regressiva ao vivo exibida no feed da conversa
+                    for (let w = waitSec; w > 0; w--) {
+                      if (abortAuditRef.current) break;
+                      const minLeft = Math.floor(w / 60);
+                      const secLeft = w % 60;
+                      const timeDisplay = `${minLeft}m ${secLeft < 10 ? '0' : ''}${secLeft}s`;
+
+                      setLiveDialogueFeed(prev => prev.map(item => item.id === audioLiveId ? {
+                        ...item,
+                        status: 'transcribing',
+                        transcription: `⏳ Limite de 2h/hora do Groq atingido. Renovando cota em ${timeDisplay}... O robô retomará a transcrição automaticamente!`
+                      } : item));
+
+                      await new Promise(r => setTimeout(r, 1000));
+                    }
+
+                    if (abortAuditRef.current) break;
+                    addLog(`🔄 Cota de 2 horas renovada pela Groq! Retomando transcrição do áudio #${audioCount}...`, 'success');
+                    retryAttempt = 0; // Reseta tentativas pois a cota foi renovada
+                    continue; // Tenta transcrever o mesmo áudio novamente
+                  } else {
+                    // Erro passageiro de rede: aguarda brevemente antes de retentar
+                    if (retryAttempt < maxAttempts) {
+                      await new Promise(r => setTimeout(r, 2500 * retryAttempt));
+                    }
+                  }
                 } catch (e) {
                   lastApiError = e.message;
-                  if (att < 3) await new Promise(r => setTimeout(r, 5000 * att));
+                  if (retryAttempt < maxAttempts) {
+                    await new Promise(r => setTimeout(r, 2500 * retryAttempt));
+                  }
                 }
               }
 
@@ -2228,8 +2285,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 } : item));
               }
 
-              // Pausa ultrarrápida de 300ms para o Groq Whisper
-              await new Promise(r => setTimeout(r, 300));
+              // Pausa de segurança de 700ms entre cada áudio (solicitada pelo usuário para máxima estabilidade e evitar erros)
+              await new Promise(r => setTimeout(r, 700));
             } else {
               const mediaReason = msg.fromFile ? 'Áudio citado no histórico exportado do WhatsApp (som não anexado no arquivo .txt)' : 'Arquivo de mídia expirado ou indisponível nos servidores do WhatsApp';
               transcriptionErrors.push({
