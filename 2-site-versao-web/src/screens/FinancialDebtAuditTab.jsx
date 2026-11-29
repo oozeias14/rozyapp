@@ -4568,21 +4568,28 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           <div style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
-            padding: '8px 14px',
-            borderRadius: 12,
-            background: connStatus?.connected ? 'rgba(0, 229, 155, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-            border: `1px solid ${connStatus?.connected ? 'var(--teal)' : 'rgba(239, 68, 68, 0.4)'}`
+            gap: 8,
+            flexWrap: 'wrap'
           }}>
             <div style={{
-              width: 10,
-              height: 10,
-              borderRadius: '50%',
-              background: connStatus?.connected ? 'var(--teal)' : '#EF4444',
-              boxShadow: connStatus?.connected ? '0 0 8px var(--teal)' : '0 0 8px #EF4444'
-            }} />
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#fff' }}>
-              {connStatus?.connected ? 'WhatsApp Web Conectado' : 'WhatsApp Desconectado'}
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '7px 12px',
+              borderRadius: 10,
+              background: connStatus?.connected ? 'rgba(0, 229, 155, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+              border: `1px solid ${connStatus?.connected ? 'var(--teal)' : 'rgba(239, 68, 68, 0.4)'}`
+            }}>
+              <div style={{
+                width: 9,
+                height: 9,
+                borderRadius: '50%',
+                background: connStatus?.connected ? 'var(--teal)' : '#EF4444',
+                boxShadow: connStatus?.connected ? '0 0 8px var(--teal)' : '0 0 8px #EF4444'
+              }} />
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#fff' }}>
+                {connStatus?.connected ? 'WhatsApp Conectado' : 'WhatsApp Desconectado'}
+              </div>
             </div>
             
             <button
@@ -4590,44 +4597,46 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               onClick={handleOpenConnectModal}
               style={{
                 fontSize: 11.5,
-                fontWeight: 900,
-                padding: '6px 12px',
-                borderRadius: 8,
+                fontWeight: 800,
+                padding: '7px 12px',
+                borderRadius: 10,
                 background: connStatus?.connected ? 'rgba(255,255,255,0.08)' : 'var(--teal)',
                 color: connStatus?.connected ? '#fff' : '#081018',
                 border: connStatus?.connected ? '1px solid var(--line)' : 'none',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 4
+                gap: 5
               }}
             >
-              <span>📱</span> {connStatus?.connected ? 'Reconectar / QR Code' : 'Conectar Agora'}
+              <span>📱</span> {connStatus?.connected ? 'Reconectar / QR' : 'Conectar Agora'}
             </button>
 
             {/* Botão de Desconectar WhatsApp Solicitado pelo Usuário */}
-            <button
-              type="button"
-              onClick={handleDisconnectWhatsApp}
-              disabled={disconnecting}
-              title="Desconectar do WhatsApp e forçar limpeza de sessão"
-              style={{
-                fontSize: 11.5,
-                fontWeight: 800,
-                padding: '6px 12px',
-                borderRadius: 8,
-                background: 'rgba(239, 68, 68, 0.15)',
-                color: '#EF4444',
-                border: '1px solid rgba(239, 68, 68, 0.4)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                transition: 'all 0.2s ease'
-              }}
-            >
-              <span>🔌</span> {disconnecting ? 'Desconectando...' : 'Desconectar WhatsApp'}
-            </button>
+            {connStatus?.connected && (
+              <button
+                type="button"
+                onClick={handleDisconnectWhatsApp}
+                disabled={disconnecting}
+                title="Desconectar do WhatsApp e forçar limpeza de sessão"
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  padding: '7px 12px',
+                  borderRadius: 10,
+                  background: 'rgba(239, 68, 68, 0.15)',
+                  color: '#EF4444',
+                  border: '1px solid rgba(239, 68, 68, 0.4)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <span>🔌</span> {disconnecting ? 'Desconectando...' : 'Desconectar'}
+              </button>
+            )}
 
             <button
               type="button"
@@ -4636,8 +4645,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               style={{
                 fontSize: 11.5,
                 fontWeight: 800,
-                padding: '6px 12px',
-                borderRadius: 8,
+                padding: '7px 12px',
+                borderRadius: 10,
                 background: customGroqApiKey ? 'rgba(0, 229, 155, 0.2)' : 'rgba(234, 179, 8, 0.18)',
                 color: customGroqApiKey ? '#34d399' : '#fef08a',
                 border: `1px solid ${customGroqApiKey ? 'rgba(0, 229, 155, 0.4)' : 'rgba(234, 179, 8, 0.4)'}`,
@@ -4647,7 +4656,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 gap: 5
               }}
             >
-              <span>⚡</span> {customGroqApiKey ? 'Groq Whisper Ativo ✓' : 'Ativar Groq Whisper'}
+              <span>⚡</span> {customGroqApiKey ? 'Groq Whisper Ativo ✓' : 'Groq Whisper'}
             </button>
 
             <button
@@ -4657,36 +4666,19 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               style={{
                 fontSize: 11.5,
                 fontWeight: 800,
-                padding: '6px 11px',
-                borderRadius: 8,
+                padding: '7px 12px',
+                borderRadius: 10,
                 background: 'rgba(255,255,255,0.08)',
                 color: '#fff',
                 border: '1px solid var(--line)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 4
+                gap: 5
               }}
             >
               <span>⚙️</span> Servidor API
             </button>
-          </div>
-        </div>
-
-        {/* GARANTIA DE RESTRIÇÃO / SEGURANÇA: MODO 100% LEITURA (READ-ONLY) */}
-        <div style={{
-          marginTop: 16,
-          padding: '12px 16px',
-          borderRadius: 12,
-          background: 'rgba(56, 189, 248, 0.08)',
-          border: '1px solid rgba(56, 189, 248, 0.3)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12
-        }}>
-          <span style={{ fontSize: 22 }}>🔒</span>
-          <div style={{ fontSize: 12.5, lineHeight: 1.5, color: '#E0F2FE' }}>
-            <strong style={{ color: '#38BDF8', fontWeight: 900 }}>Restrição de Segurança Ativa — Modo Somente Leitura (Read-Only):</strong> O sistema foi programado estritamente para <strong>ler mensagens, ouvir áudios, analisar prints</strong> e <strong>fazer os cálculos financeiros</strong>. É <u>terminantemente bloqueado</u> apagar, excluir ou alterar qualquer mensagem, áudio ou imagem do seu WhatsApp. Seus arquivos originais permanecem 100% intactos e preservados.
           </div>
         </div>
       </div>
@@ -5152,7 +5144,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           <div className="modal" style={{ maxWidth: 540, width: '92%', padding: 24, display: 'flex', flexDirection: 'column', gap: 16, border: '1px solid rgba(0, 229, 155, 0.4)', boxShadow: '0 10px 40px rgba(0, 229, 155, 0.2)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
               <h3 style={{ fontSize: 16, color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>⚡</span> Transcrição com Groq Whisper (Open Source do GitHub)
+                <span>⚡</span> Transcrição com Groq Whisper
               </h3>
               <button
                 type="button"
@@ -5165,7 +5157,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </div>
 
             <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.5 }}>
-              O sistema utiliza a <strong>Groq Whisper API</strong> (modelo <code>whisper-large-v3-turbo</code> do GitHub). Transcreve áudios em <strong>200ms</strong> com altíssima fidelidade ao português falado e cota de <strong>2 horas de fala por hora</strong> sem bloqueios diários!
+              O sistema utiliza a <strong>Groq Whisper API</strong> (modelo <code>whisper-large-v3-turbo</code>). Transcreve áudios em <strong>200ms</strong> com altíssima fidelidade ao português falado e cota de <strong>2 horas de fala por hora</strong> sem bloqueios diários!
             </div>
 
             {/* CAMPO DE CHAVE GROQ API */}
@@ -5926,286 +5918,39 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           flexDirection: 'column',
           gap: 16
         }}>
-          <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>👤</span> Etapa 1: Credor & Conversa Selecionada para a Perícia
-          </div>
-
-          {/* GUIA PASSO A PASSO ETAPA 1 */}
           <div style={{
-            padding: '12px 16px',
-            borderRadius: 12,
-            background: 'rgba(0, 229, 155, 0.08)',
-            border: '1px solid rgba(0, 229, 155, 0.3)',
             display: 'flex',
-            flexDirection: 'column',
-            gap: 6
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+            paddingBottom: 4
           }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>📌</span> Contato Padrão Definido com Sucesso:
+            <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>👤</span> Etapa 1: Credor & Arquivos da Perícia
             </div>
-            <div style={{ fontSize: 12, color: '#fff', lineHeight: 1.6 }}>
-              O sistema está configurado exclusivamente para auditar o contato <strong>Estela 22</strong> com o número oficial <strong>(61) 99320-9444</strong>.<br />
-              Nenhuma conversa ou contato de terceiros será listado ou misturado à perícia.
-            </div>
-          </div>
-
-          {/* CARD PRINCIPAL DO CONTATO PADRÃO: ESTELA 22 */}
-          {selectedContact ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {selectedContact && (
               <div style={{
-                padding: '16px 20px',
-                borderRadius: 14,
-                background: 'linear-gradient(135deg, rgba(0, 229, 155, 0.18), rgba(56, 189, 248, 0.12))',
-                border: '1.5px solid var(--teal)',
+                fontSize: 12,
+                color: 'var(--ink1)',
+                background: 'rgba(0, 229, 155, 0.1)',
+                border: '1px solid rgba(0, 229, 155, 0.3)',
+                padding: '4px 12px',
+                borderRadius: 8,
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 14,
-                boxShadow: '0 4px 18px rgba(0, 229, 155, 0.15)'
+                gap: 6
               }}>
-                <div>
-                  <div style={{ fontSize: 11, color: 'var(--teal)', fontWeight: 900, textTransform: 'uppercase', letterSpacing: 0.8 }}>
-                    ✓ CREDOR / CONTATO PADRÃO ATIVO:
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-                    <div style={{ fontSize: 17, fontWeight: 900, color: '#fff' }}>
-                      {selectedContact.name}
-                    </div>
-                    <div style={{ 
-                      fontSize: 13.5, 
-                      fontWeight: 800, 
-                      color: '#00e59b',
-                      background: 'rgba(0, 229, 155, 0.22)',
-                      padding: '3px 12px',
-                      borderRadius: 8,
-                      border: '1px solid rgba(0, 229, 155, 0.5)',
-                      fontFamily: 'monospace'
-                    }}>
-                      📞 {selectedContact.displayPhone || formatPhoneBR(selectedContact.phone) || selectedContact.phone}
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span>Identificador WhatsApp:</span>
-                    <code style={{ color: '#38bdf8', background: 'rgba(56, 189, 248, 0.12)', padding: '2px 6px', borderRadius: 4 }}>
-                      {(selectedContact.jid && selectedContact.jid.includes('@')) 
-                        ? selectedContact.jid 
-                        : (selectedContact.lid && selectedContact.lid.includes('@')) 
-                          ? selectedContact.lid 
-                          : `${selectedContact.phone || '5561993209444'}@s.whatsapp.net`}
-                    </code>
-                    <span style={{ color: 'var(--teal)', fontWeight: 700 }}>• 🔒 Protocolo Forense Read-Only</span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowManualInput(prev => !prev)}
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: 8,
-                      border: '1px solid rgba(56, 189, 248, 0.4)',
-                      background: 'rgba(56, 189, 248, 0.15)',
-                      color: '#38bdf8',
-                      fontSize: 12,
-                      fontWeight: 800,
-                      cursor: 'pointer'
-                    }}
-                    title="Clique para alterar ou testar outro número de credor"
-                  >
-                    ✏️ Alterar Número
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedContact(null);
-                      setManualPhone('');
-                    }}
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: 8,
-                      border: '1px solid rgba(239, 68, 68, 0.4)',
-                      background: 'rgba(239, 68, 68, 0.15)',
-                      color: '#ff6b6b',
-                      fontSize: 12,
-                      fontWeight: 800,
-                      cursor: 'pointer'
-                    }}
-                    title="Clique para desmarcar este contato"
-                  >
-                    ✕ Desmarcar
-                  </button>
-                </div>
+                <span style={{ color: 'var(--teal)', fontWeight: 800 }}>Credor Selecionado:</span>
+                <strong>{selectedContact.name || 'Estela 22'}</strong>
+                <span style={{ color: 'var(--ink2)', fontFamily: 'monospace' }}>({selectedContact.displayPhone || '(61) 99320-9444'})</span>
               </div>
+            )}
+          </div>
 
-              {/* OPÇÃO EXPANDÍVEL PARA ALTERAR NÚMERO */}
-              {showManualInput && (
-                <div style={{
-                  padding: 14,
-                  borderRadius: 12,
-                  background: 'rgba(0, 0, 0, 0.4)',
-                  border: '1px dashed rgba(56, 189, 248, 0.4)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10
-                }}>
-                  <div style={{ fontSize: 12.5, color: '#fff', fontWeight: 700 }}>
-                    Digite outro número de credor com DDD para periciar (ou restaure o padrão Estela 22):
-                  </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      type="text"
-                      placeholder="Ex: 61 9320-9444 ou 61993209444"
-                      value={manualPhone}
-                      onChange={(e) => setManualPhone(e.target.value)}
-                      style={{
-                        flex: 1,
-                        padding: '10px 14px',
-                        borderRadius: 10,
-                        border: '1px solid var(--teal)',
-                        background: 'rgba(0,0,0,0.6)',
-                        color: '#fff',
-                        fontSize: 13
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSetManualPhone();
-                        setShowManualInput(false);
-                      }}
-                      style={{
-                        padding: '10px 18px',
-                        borderRadius: 10,
-                        border: 'none',
-                        background: 'var(--teal)',
-                        color: '#081018',
-                        fontWeight: 900,
-                        fontSize: 12.5,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Definir e Selecionar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedContact({ ...DEFAULT_AUDIT_CONTACT });
-                        setManualPhone('');
-                        setShowManualInput(false);
-                        loadChats();
-                      }}
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: 10,
-                        border: '1px solid var(--teal)',
-                        background: 'rgba(0, 229, 155, 0.15)',
-                        color: 'var(--teal)',
-                        fontWeight: 800,
-                        fontSize: 12,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      ↺ Restaurar Estela 22
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* PAINEL DE CONFIRMAÇÃO DAS ÚLTIMAS MENSAGENS TROCADAS */}
-              <div style={{
-                padding: '14px 18px',
-                borderRadius: 12,
-                background: 'rgba(0, 0, 0, 0.55)',
-                border: '1px solid rgba(0, 229, 155, 0.35)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 900, color: 'var(--teal)', letterSpacing: 0.5, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    💬 CONFIRMAÇÃO DE CONTATO (ÚLTIMAS MENSAGENS DE TEXTO TROCADAS):
-                  </span>
-                  {loadingPreview ? (
-                    <span style={{ fontSize: 11, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      ⏳ Carregando mensagens de texto do WhatsApp...
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoadingPreview(true);
-                        fetchLastChatExchange(selectedContact, chats).then(setPreviewExchange).finally(() => setLoadingPreview(false));
-                      }}
-                      style={{
-                        background: 'rgba(56, 189, 248, 0.15)',
-                        border: '1px solid rgba(56, 189, 248, 0.4)',
-                        borderRadius: 6,
-                        color: '#38bdf8',
-                        fontSize: 11,
-                        cursor: 'pointer',
-                        fontWeight: 800,
-                        padding: '4px 10px'
-                      }}
-                      title="Recarregar últimas mensagens de texto trocadas para confirmar contato"
-                    >
-                      🔄 Atualizar Prévia (Texto)
-                    </button>
-                  )}
-                </div>
-
-                <div style={{ fontSize: 11, color: 'var(--ink2)', lineHeight: 1.4 }}>
-                  Esta confirmação exibe exclusivamente as últimas mensagens digitadas em <strong>texto</strong> com <strong>{selectedContact.name}</strong> (ignorando áudios) para você comprovar que o robô está acessando a conversa certa:
-                </div>
-
-                {/* estela 22: ultima msg de texto */}
-                <div style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'rgba(56, 189, 248, 0.09)',
-                  borderLeft: '4px solid #38bdf8',
-                  fontSize: 12.5
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                    <strong style={{ color: '#38bdf8', fontSize: 12.5 }}>
-                      {selectedContact.name || 'Estela 22'} (Mensagem de Texto):
-                    </strong>
-                    {previewExchange.lastFromCredor?.dateTime && (
-                      <span style={{ fontSize: 10.5, color: 'var(--ink2)', fontFamily: 'monospace' }}>
-                        🕒 {previewExchange.lastFromCredor.dateTime}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ color: '#fff', wordBreak: 'break-word', fontSize: 13, fontStyle: previewExchange.lastFromCredor ? 'normal' : 'italic' }}>
-                    {previewExchange.lastFromCredor?.text || (loadingPreview ? 'Buscando última mensagem de texto recebida de Estela 22...' : '(Nenhuma mensagem de texto recente encontrada)')}
-                  </div>
-                </div>
-
-                {/* eu : ultima msg de texto */}
-                <div style={{
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  background: 'rgba(0, 229, 155, 0.09)',
-                  borderLeft: '4px solid var(--teal)',
-                  fontSize: 12.5
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                    <strong style={{ color: 'var(--teal)', fontSize: 12.5 }}>
-                      Eu (Mensagem de Texto):
-                    </strong>
-                    {previewExchange.lastFromMe?.dateTime && (
-                      <span style={{ fontSize: 10.5, color: 'var(--ink2)', fontFamily: 'monospace' }}>
-                        🕒 {previewExchange.lastFromMe.dateTime}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ color: '#fff', wordBreak: 'break-word', fontSize: 13, fontStyle: previewExchange.lastFromMe ? 'normal' : 'italic' }}>
-                    {previewExchange.lastFromMe?.text || (loadingPreview ? 'Buscando última mensagem de texto enviada para Estela 22...' : '(Nenhuma mensagem de texto recente encontrada)')}
-                  </div>
-                </div>
-              </div>
-
+          {/* ARQUIVOS DA PERÍCIA FORENSE */}
+          {selectedContact ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* 📁 HISTÓRICO COMPLETO DO WHATSAPP DESDE 2020 (ARQUIVO .ZIP COM MÍDIA OU .TXT) */}
               <div
                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragOver(true); }}
@@ -7230,150 +6975,6 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               onChange={handleChatFileUpload}
             />
           </label>
-        </div>
-
-        {/* ESCOLHA DO PERÍODO DAS MENSAGENS PARA A PERÍCIA */}
-        <div style={{
-          background: 'rgba(0, 0, 0, 0.45)',
-          border: '1px solid rgba(0, 229, 155, 0.35)',
-          borderRadius: 14,
-          padding: 18,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 24 }}>📅</span>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--teal)' }}>
-                  Período das Mensagens para Perícia Financeira
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 2 }}>
-                  Escolha se deseja auditar toda a conversa histórica ou delimitar datas específicas.
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => setAuditPeriodMode('full')}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 8,
-                  border: auditPeriodMode === 'full' ? '1px solid var(--teal)' : '1px solid var(--line)',
-                  background: auditPeriodMode === 'full' ? 'rgba(0, 229, 155, 0.2)' : 'rgba(255,255,255,0.05)',
-                  color: auditPeriodMode === 'full' ? 'var(--teal)' : 'var(--ink1)',
-                  fontSize: 12,
-                  fontWeight: 900,
-                  cursor: 'pointer'
-                }}
-              >
-                🌐 Histórico Completo (1ª à Última Mensagem)
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuditPeriodMode('custom')}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 8,
-                  border: auditPeriodMode === 'custom' ? '1px solid var(--teal)' : '1px solid var(--line)',
-                  background: auditPeriodMode === 'custom' ? 'rgba(0, 229, 155, 0.2)' : 'rgba(255,255,255,0.05)',
-                  color: auditPeriodMode === 'custom' ? 'var(--teal)' : 'var(--ink1)',
-                  fontSize: 12,
-                  fontWeight: 900,
-                  cursor: 'pointer'
-                }}
-              >
-                📆 Período Específico por Data
-              </button>
-            </div>
-          </div>
-
-          {auditPeriodMode === 'full' ? (
-            <div style={{
-              padding: '10px 14px',
-              borderRadius: 8,
-              background: 'rgba(0, 229, 155, 0.08)',
-              border: '1px solid rgba(0, 229, 155, 0.2)',
-              fontSize: 12,
-              color: '#A7F3D0',
-              lineHeight: 1.5
-            }}>
-              ✓ <strong>Modo Minucioso Irrestrito Ativo:</strong> A IA analisará todas as mensagens da primeira até a última trocada com este contato no WhatsApp, transcrevendo todos os áudios e periciando todos os prints/comprovantes sem pular nada.
-            </div>
-          ) : (
-            <div style={{
-              display: 'flex',
-              gap: 12,
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              padding: '12px 14px',
-              borderRadius: 8,
-              background: 'rgba(0,0,0,0.3)',
-              border: '1px solid var(--line)'
-            }}>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink2)', display: 'block', marginBottom: 4 }}>
-                  Data Inicial:
-                </label>
-                <input
-                  type="date"
-                  value={auditDateStart}
-                  onChange={(e) => setAuditDateStart(e.target.value)}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    background: 'rgba(0,0,0,0.5)',
-                    border: '1px solid var(--line)',
-                    color: '#fff',
-                    fontSize: 12
-                  }}
-                />
-              </div>
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink2)', display: 'block', marginBottom: 4 }}>
-                  Data Final:
-                </label>
-                <input
-                  type="date"
-                  value={auditDateEnd}
-                  onChange={(e) => setAuditDateEnd(e.target.value)}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    background: 'rgba(0,0,0,0.5)',
-                    border: '1px solid var(--line)',
-                    color: '#fff',
-                    fontSize: 12
-                  }}
-                />
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--ink2)', maxWidth: 300, alignSelf: 'flex-end', paddingBottom: 6 }}>
-                Mensagens fora desse intervalo de datas serão desconsideradas da reconstituição pericial.
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* BANNER DE SEGURANÇA E PROTOCOLO READ-ONLY */}
-        <div style={{
-          padding: '14px 18px',
-          borderRadius: 14,
-          background: 'rgba(16, 185, 129, 0.08)',
-          border: '1px solid rgba(16, 185, 129, 0.35)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14
-        }}>
-          <span style={{ fontSize: 26 }}>🛡️</span>
-          <div style={{ fontSize: 12, color: '#E2E8F0', lineHeight: 1.5 }}>
-            <strong style={{ color: '#10B981', display: 'block', fontSize: 13, marginBottom: 2 }}>
-              TRAVA DE SEGURANÇA FORENSE ATIVA: 100% SOMENTE LEITURA (READ-ONLY)
-            </strong>
-            O sistema opera sob rigorosa proteção de integridade: <strong>é terminantemente proibido enviar qualquer mensagem</strong> para o contato selecionado (zero risco de alertar ou perturbar o credor) e <strong>é impossível apagar ou modificar qualquer dado</strong> do WhatsApp. A perícia apenas lê passivamente os diálogos, transcreve áudios e analisa imagens com precisão.
-          </div>
         </div>
 
         {/* Navegação da Etapa 3 */}
