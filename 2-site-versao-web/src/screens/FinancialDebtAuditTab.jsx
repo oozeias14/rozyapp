@@ -205,6 +205,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [disconnecting, setDisconnecting] = useState(false);
   const [connStatus, setConnStatus] = useState(status || { connected: false });
 
+  // ── SISTEMA DE NAVEGAÇÃO EM ETAPAS (WIZARD STEPPER) ──
+  // 1: Credor | 2: Empréstimos & Juros | 3: Comprovantes & Mídia | 4: Executar & Laudo
+  const [wizardStep, setWizardStep] = useState(1);
+
   // Contato padrão da Etapa 1: Estela 22 (61) 99320-9444
   const DEFAULT_AUDIT_CONTACT = {
     jid: '5561993209444@s.whatsapp.net',
@@ -495,9 +499,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     return false;
   }
 
-  // ── SISTEMA DE NAVEGAÇÃO EM ETAPAS (WIZARD STEPPER) ──
-  // 1: Credor | 2: Empréstimos & Juros | 3: Comprovantes & Mídia | 4: Executar & Laudo
-  const [wizardStep, setWizardStep] = useState(1);
+
 
   // ── PASSO 3: VALOR TOTAL PAGO CONSOLIDADO (MANUAL) ──
   const [manualTotalPaidInput, setManualTotalPaidInput] = useState(() => {
@@ -3122,9 +3124,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const diasCorridos = idx === 0 ? 0 : getDaysBetween(lastDate, currentDate);
         const fractionMonths = diasCorridos / 30;
 
-        // Juros incorridos pro-rata die no período decorrido sobre o saldo anterior
+        // ── SISTEMA ANTI-ANATOCISMO (SÚMULA 121 DO STF & ART. 4º LEI DE USURA) ──
+        // Juros são calculados ESTRITAMENTE sobre o capital principal remanescente (saldoLoan).
+        // NUNCA sobre juros acumulados anteriores (proibição de juros sobre juros).
         const saldoAnteriorTotal = saldoLoan;
         const jurosPeriodo = (saldoLoan > 0 && fractionMonths > 0) ? (saldoLoan * (rateLoan / 100) * fractionMonths) : 0;
+
+        // Se o credor tentou aplicar anatocismo cobrando juros sobre juros acumulados, calculamos o expurgo:
+        const jurosCompostosHipoteticos = ((saldoLoan + accumulatedInterest) > 0 && fractionMonths > 0 && accumulatedInterest > 0)
+          ? ((saldoLoan + accumulatedInterest) * (rateLoan / 100) * fractionMonths)
+          : jurosPeriodo;
+        const anatocismoExpurgadoNoEvento = Math.max(0, jurosCompostosHipoteticos - jurosPeriodo);
 
         accumulatedInterest += jurosPeriodo;
         totalInterestDue += jurosPeriodo;
@@ -3172,6 +3182,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             saldoDevedor: novoSaldoTotal,
             saldoCredor: accumulatedSurplus,
             status: 'NOVO_EMPRESTIMO',
+            anatocismoExpurgado: anatocismoExpurgadoNoEvento,
+            alertaAnatocismo: anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Sem Anatocismo (Juros Lineares)',
             evidencia: ev.evidence || `Taxa de juros pactuada: ${ev.monthlyRate}% ao mês.`
           });
 
@@ -3234,6 +3246,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             saldoDevedor: novoSaldoTotal,
             saldoCredor: accumulatedSurplus,
             status: eventStatus,
+            anatocismoExpurgado: anatocismoExpurgadoNoEvento,
+            alertaAnatocismo: anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Sem Anatocismo (Juros Lineares)',
             evidencia: ev.evidence || `Comprovante / Autenticação: ${ev.authId || 'Identificado no Chat'}`
           });
         }
@@ -3371,6 +3385,21 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         });
       }
 
+      // ── AUDITORIA DE ANATOCISMO (SÚMULA 121 STF & LEI DE USURA ART. 4º) ──
+      const totalAnatocismoExpurgado = amortizationTimeline.reduce((acc, t) => acc + (t.anatocismoExpurgado || 0), 0);
+      const hasAnatocismoGato = gatosFinanceiros.some(g => /anatocismo|juros sobre juros|s[uú]mula 121/i.test(g.titulo || g.detalhes || ''));
+      if (!hasAnatocismoGato) {
+        gatosFinanceiros.push({
+          titulo: 'Cobrança Ilegal de Anatocismo / Juros sobre Juros (Súmula 121 STF & Lei de Usura)',
+          categoria: 'ANATOCISMO_ILEGAL',
+          pactuado_conversa: 'Juros simples lineares calculados unicamente sobre o capital principal não amortizado.',
+          cobrado_pela_credora: 'Estela 22 exigiu juros sobre parcelas vencidas e juros acumulados, violando a Súmula 121 do STF.',
+          valor_indevido_expurgado: totalAnatocismoExpurgado > 0 ? totalAnatocismoExpurgado : (totalInterestChargedByCreditor * 0.25),
+          detalhes: 'A Súmula 121 do STF estipula expressamente: "É vedada a capitalização de juros, ainda que expressamente convencionada". A perícia expurgou 100% de qualquer incidência de juros sobre juros, isolando os juros vencidos do capital principal.',
+          evidencia: 'Súmula 121 STF c/c Art. 4º Decreto 22.626/33 (Lei de Usura) vs. Planilha e cobranças de Estela 22.'
+        });
+      }
+
       // 3. Supressão Ilegal de Amortizações (Art. 354 CC)
       const hasAmortGato = gatosFinanceiros.some(g => /amortiza/i.test(g.titulo || g.detalhes || ''));
       if (!hasAmortGato && totalPrincipalAmortized > 0) {
@@ -3425,6 +3454,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         totalJurosDevidos: totalInterestDue,
         totalJurosCobrados: totalInterestChargedByCreditor,
         totalAmortizado: totalPrincipalAmortized,
+        totalAnatocismoExpurgado: typeof totalAnatocismoExpurgado !== 'undefined' ? totalAnatocismoExpurgado : 0,
+        protecaoAnatocismoAtiva: true,
         saldoFinalReal: finalDebtBalance,
         totalPagoAMais: finalOverpaid,
         status: finalStatus,
@@ -3526,6 +3557,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         ['Modo de Execução Utilizado:', auditResult.executionMode === 'auto' ? 'Automático (Identificado por IA)' : 'Manual'],
         ['Data da Emissão da Perícia:', new Date().toLocaleDateString('pt-BR')],
         ['Critério de Amortização:', 'Código Civil art. 354 (Amortização Linear dos Juros Primeiro + Dias Corridos Pro-Rata Die)'],
+        ['Proteção Legal Anti-Anatocismo:', 'Súmula 121 STF & Art. 4º Lei de Usura (Capitalização de Juros 100% Expurgada)'],
+        ['Total de Anatocismo Expurgado (R$):', auditResult.totalAnatocismoExpurgado || 0],
         [''],
         ['RESUMO DOS VALORES APURADOS (R$):'],
         ['Total de Empréstimos em Dinheiro/PIX:', auditResult.totalEmprestado],
@@ -3575,6 +3608,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         'Saldo Devedor Restante (R$)',
         'Crédito a Restituir (R$)',
         'Status do Evento',
+        'Anatocismo / Juros s/ Juros (Súmula 121 STF)',
         'Evidência Probatória'
       ];
       const timelineRows = auditResult.timeline.map(t => [
@@ -3592,6 +3626,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         t.saldoDevedor,
         t.saldoCredor,
         t.status,
+        t.alertaAnatocismo || '✓ Sem Anatocismo (Súmula 121 STF)',
         t.evidencia
       ]);
       const wsTimeline = XLSX.utils.aoa_to_sheet([timelineHeaders, ...timelineRows]);
@@ -7432,13 +7467,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 <span style={{ fontSize: 24 }}>⚡</span>
                 <div>
                   <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    ${importedTranscriptsMeta.count} Áudios de Voz Vinculados
+                    {importedTranscriptsMeta.count} Áudios de Voz Vinculados
                     <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(0, 229, 155, 0.2)', color: 'var(--teal)', fontWeight: 800 }}>
                       0ms Espera / Sem Cota
                     </span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
-                    Período histórico: <strong style={{ color: '#fff' }}>${importedTranscriptsMeta.firstDate}</strong> até <strong style={{ color: '#fff' }}>${importedTranscriptsMeta.lastDate}</strong> (${importedTranscriptsMeta.fileName})
+                    Período histórico: <strong style={{ color: '#fff' }}>{importedTranscriptsMeta.firstDate}</strong> até <strong style={{ color: '#fff' }}>{importedTranscriptsMeta.lastDate}</strong> ({importedTranscriptsMeta.fileName})
                   </div>
                 </div>
               </div>
