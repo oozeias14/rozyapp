@@ -286,14 +286,14 @@ async function main() {
 
   console.log(`🔑 Chaves Groq ativas: ${groqKeys.length} chave(s) configurada(s).`);
   if (groqKeys.length > 1) {
-    console.log(`⚡ Modo 10 Áudios por Chave: Cada chave processa 10 áudios consecutivos e depois passa para a outra chave descansar!`);
+    console.log(`⚡ Modo 15 Áudios por Chave: Cada chave processa 15 áudios consecutivos e depois passa para a outra chave descansar!`);
   }
 
   // Intervalo inteligente entre requisições:
-  // Com blocos de 10 áudios por chave, um intervalo de 1.8s mantém cada conta em ~11 requisições/minuto (muito abaixo do teto de 20 RPM).
-  // Enquanto uma conta processa 10 áudios (~26s), a outra conta descansa por 26s, zerando qualquer janela!
+  // Com blocos de 15 áudios por chave, um intervalo de 1.8s mantém cada conta em ~11 requisições/minuto (muito abaixo do teto de 20 RPM).
+  // Enquanto uma conta processa 15 áudios (~39s), a outra conta descansa por 39s, zerando qualquer janela!
   const baseDelayMs = groqKeys.length > 1 ? 1800 : 3200;
-  console.log(`⏱️ Intervalo entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (10 áudios por chave com descanso alternado)`);
+  console.log(`⏱️ Intervalo entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (15 áudios por chave com descanso alternado)`);
 
   const metaMap = parseChatMetadata(targetDir);
   const audioList = buildChronologicalAudioList(targetDir, metaMap);
@@ -333,7 +333,7 @@ async function main() {
 
   let processedCount = audioList.length - pendingList.length;
   const keyCooldownUntil = new Array(groqKeys.length).fill(0);
-  const BATCH_SIZE = 10;
+  const BATCH_SIZE = 15;
   let currentKeyIdx = 0;
   let audiosOnCurrentKey = 0;
 
