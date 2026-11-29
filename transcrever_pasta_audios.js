@@ -33,13 +33,23 @@ console.log('🎙️  ÓRBITA FORENSE — TRANSCRIÇÃO NATIVA EM SEGUNDO PLANO 
 console.log('==============================================================================');
 console.log(`📁 Pasta Alvo: "${targetDir}"`);
 
-// ── 2. OBTENÇÃO DA CHAVE GROQ API ──
-async function getGroqKey() {
-  if (process.argv[2] && process.argv[2].startsWith('gsk_')) {
-    return process.argv[2].trim();
+// ── 2. OBTENÇÃO DA CHAVE GROQ API (COM SUPORTE A MÚLTIPLAS CHAVES / ROTAÇÃO) ──
+function extractKeysFromString(str) {
+  if (!str) return [];
+  return str
+    .split(/[,;\s]+/)
+    .map(k => k.trim())
+    .filter(k => k.startsWith('gsk_'));
+}
+
+async function getGroqKeys() {
+  if (process.argv[2]) {
+    const keys = extractKeysFromString(process.argv[2]);
+    if (keys.length > 0) return keys;
   }
-  if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.startsWith('gsk_')) {
-    return process.env.GROQ_API_KEY.trim();
+  if (process.env.GROQ_API_KEY) {
+    const keys = extractKeysFromString(process.env.GROQ_API_KEY);
+    if (keys.length > 0) return keys;
   }
 
   // Tenta ler de arquivos .env
@@ -55,8 +65,9 @@ async function getGroqKey() {
       try {
         const content = fs.readFileSync(envPath, 'utf8');
         const match = content.match(/GROQ_API_KEY=([^\r\n]+)/);
-        if (match && match[1].trim().startsWith('gsk_')) {
-          return match[1].trim();
+        if (match) {
+          const keys = extractKeysFromString(match[1]);
+          if (keys.length > 0) return keys;
         }
       } catch (e) {}
     }
@@ -71,14 +82,15 @@ async function getGroqKey() {
 
     console.log('\n🔑 Nenhuma chave Groq API detectada automaticamente.');
     console.log('   Obtenha gratuitamente sua chave em: https://console.groq.com/keys');
+    console.log('   💡 Dica: Você pode colar várias chaves separadas por vírgula para rotação sem esperas!');
     rl.question('\n👉 Cole sua chave Groq API (gsk_...): ', (answer) => {
       rl.close();
-      const key = answer.trim();
-      if (!key) {
-        console.error('❌ Chave não informada. Encerrando.');
+      const keys = extractKeysFromString(answer);
+      if (keys.length === 0) {
+        console.error('❌ Chave não informada ou inválida. Encerrando.');
         process.exit(1);
       }
-      resolve(key);
+      resolve(keys);
     });
   });
 }
@@ -269,7 +281,22 @@ function extractFinancialInsights(text) {
 
 // ── 6. EXECUÇÃO PRINCIPAL ──
 async function main() {
-  const groqKey = await getGroqKey();
+  const groqKeys = await getGroqKeys();
+  let keyIndex = 0;
+
+  console.log(`🔑 Chaves Groq ativas: ${groqKeys.length} chave(s) configurada(s).`);
+  if (groqKeys.length > 1) {
+    console.log(`⚡ Modo Multi-Chave Ativo: Rotação contínua entre as chaves a cada áudio para evitar pausas!`);
+  }
+
+  // Intervalo inteligente entre requisições:
+  // A Groq gratuita limita a 20 requisições por minuto (RPM).
+  // Com 1 chave: 3.100ms de intervalo (+ ~0.8s rede = ~3.9s/áudio = 15 áudios/min).
+  // Isso NUNCA atinge o limite de 20/min, garantindo fluxo contínuo e sem travar 2 minutos a cada 20 áudios!
+  // Com 2 ou mais chaves: intervalo reduzido proporcionalmente!
+  const baseDelayMs = Math.max(700, Math.ceil(3100 / groqKeys.length));
+  console.log(`⏱️ Intervalo inteligente entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (evita pausas de espera da API)`);
+
   const metaMap = parseChatMetadata(targetDir);
   const audioList = buildChronologicalAudioList(targetDir, metaMap);
 
@@ -316,8 +343,11 @@ async function main() {
     let success = false;
 
     while (!success) {
+      const currentKey = groqKeys[keyIndex % groqKeys.length];
+
       try {
-        const text = await transcribeAudio(groqKey, item.fullPath, item.filename);
+        const text = await transcribeAudio(currentKey, item.fullPath, item.filename);
+        keyIndex++; // Próximo áudio usa a próxima chave se houver múltiplas
         const insights = extractFinancialInsights(text);
 
         const record = {
@@ -352,26 +382,44 @@ async function main() {
         console.log(`   ↳ "${previewCut || '[Áudio sem fala identificável]'}"`);
 
         success = true;
-        // Intervalo de segurança de 700ms solicitado pelo usuário
-        await new Promise(r => setTimeout(r, 700));
+        // Intervalo cadenciado inteligente para não estourar 20 requisições por minuto
+        await new Promise(r => setTimeout(r, baseDelayMs));
 
       } catch (err) {
         const isRateLimit = err.status === 429 || /rate[_\s]limit|audio\s*seconds|try\s*again/i.test(err.message);
 
         if (isRateLimit) {
+          // Se houver mais de uma chave configurada, tenta a próxima chave sem esperar!
+          if (groqKeys.length > 1) {
+            keyIndex++;
+            const nextKey = groqKeys[keyIndex % groqKeys.length];
+            console.log(`\n🔀 Limite atingido na chave atual. Alternando imediatamente para outra chave (${nextKey.slice(0, 10)}...)...`);
+            await new Promise(r => setTimeout(r, 1000));
+            continue;
+          }
+
           let waitSec = err.retryAfter || 60;
           const mMatch = err.message.match(/(\d+)\s*m(?:in)?/i);
           const sMatch = err.message.match(/(\d+(?:\.\d+)?)\s*s/i);
           if (mMatch) waitSec = parseInt(mMatch[1], 10) * 60 + (sMatch ? Math.ceil(parseFloat(sMatch[1])) : 0) + 5;
 
-          console.log(`\n⏳ [Limite de 2h/hora atingido] Aguardando renovação da cota da Groq (~ ${Math.ceil(waitSec / 60)} min)...`);
+          const isHourlyLimit = /audio\s*seconds\s*per\s*hour/i.test(err.message) || waitSec > 240;
+          const label = isHourlyLimit
+            ? 'Cota Horária de 2 Horas de Áudio Atingida'
+            : 'Limite de Velocidade por Minuto (máx 20 áudios/minuto)';
+
+          console.log(`\n⏳ [${label}] Aguardando renovação (~ ${Math.ceil(waitSec / 60)} min / ${waitSec}s)...`);
+          if (!isHourlyLimit) {
+            console.log(`💡 Dica: Você pode criar outra chave grátis em https://console.groq.com/keys e colocá-las juntas no .bat separadas por vírgula para não esperar!`);
+          }
+
           for (let w = waitSec; w > 0; w--) {
             const min = Math.floor(w / 60);
             const sec = w % 60;
-            process.stdout.write(`\r   Renovando cota em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
+            process.stdout.write(`\r   Renovando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
             await new Promise(r => setTimeout(r, 1000));
           }
-          console.log('\n🔄 Cota renovada! Retomando transcrição do áudio...\n');
+          console.log('\n🔄 Renovado com sucesso! Retomando transcrição do áudio...\n');
         } else {
           console.warn(`\n⚠️ Erro transitório em ${item.filename}: ${err.message}. Retentando em 5 segundos...`);
           await new Promise(r => setTimeout(r, 5000));

@@ -2604,7 +2604,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   if (isRateLimit) {
                     const waitSec = parseRateLimitWaitSeconds(lastApiError, errJson?.retryAfter);
                     const waitMin = Math.ceil(waitSec / 60);
-                    addLog(`⏳ Limite de 2 horas por hora da Groq atingido. Aguardando renovação da cota da próxima hora (~ ${waitMin} min)... O sistema retomará automaticamente sem perder nada!`, 'warn');
+                    const isHourlyLimit = /audio\s*seconds\s*per\s*hour/i.test(lastApiError) || waitSec > 240;
+                    if (isHourlyLimit) {
+                      addLog(`⏳ Cota de 2 horas de áudio por hora da Groq atingida. Aguardando virada da hora (~ ${waitMin} min)... O sistema retomará automaticamente sem perder nada!`, 'warn');
+                    } else {
+                      addLog(`⏳ Limite de velocidade por minuto da Groq (máx 20 áudios/min). Aguardando ${waitSec}s para liberar a janela... O sistema retomará automaticamente!`, 'warn');
+                    }
 
                     // Salva backup automático imediatamente antes de pausar para espera da cota
                     const currentElapsedSec = Math.floor((Date.now() - auditSessionStart) / 1000) + priorElapsedSeconds;
@@ -2637,14 +2642,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       setLiveDialogueFeed(prev => prev.map(item => item.id === audioLiveId ? {
                         ...item,
                         status: 'transcribing',
-                        transcription: `⏳ Limite de 2h/hora do Groq atingido. Renovando cota em ${timeDisplay}... O robô retomará a transcrição automaticamente!`
+                        transcription: `⏳ Limite da Groq atingido. Renovando em ${timeDisplay}... O robô retomará a transcrição automaticamente!`
                       } : item));
 
                       await new Promise(r => setTimeout(r, 1000));
                     }
 
                     if (abortAuditRef.current) break;
-                    addLog(`🔄 Cota de 2 horas renovada pela Groq! Retomando transcrição do áudio #${audioCount}...`, 'success');
+                    addLog(`🔄 Limite renovado pela Groq! Retomando transcrição do áudio #${audioCount}...`, 'success');
                     retryAttempt = 0; // Reseta tentativas pois a cota foi renovada
                     continue; // Tenta transcrever o mesmo áudio novamente
                   } else {
