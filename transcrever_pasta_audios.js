@@ -286,15 +286,14 @@ async function main() {
 
   console.log(`🔑 Chaves Groq ativas: ${groqKeys.length} chave(s) configurada(s).`);
   if (groqKeys.length > 1) {
-    console.log(`⚡ Modo 15 Áudios por Chave: Cada chave processa 15 áudios consecutivos e depois passa para a outra chave descansar!`);
+    console.log(`⚡ Modo Multi-Chave Ativo: Rotação a cada ${BATCH_SIZE} áudios por chave!`);
   }
 
   // Intervalo inteligente entre requisições:
-  // Com 3.1s de intervalo (+ ~0.8s da rede = ~3.9s por áudio), um lote de 15 áudios leva ~58 segundos (~15.4 req/min).
-  // Isso NUNCA ultrapassa o limite de 20 RPM da Groq.
-  // Ao término dos 15 áudios, a outra chave assume por mais ~58s, permitindo que a primeira descanse completamente!
-  const baseDelayMs = 3100;
-  console.log(`⏱️ Intervalo entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (15 áudios por chave com descanso alternado contínuo)`);
+  // Com 3.2s de intervalo (+ ~0.8s da rede = ~4.0s por áudio), o sistema processa exatamente 15 áudios por minuto (15 RPM).
+  // Como o teto da Groq é de 20 RPM, 15 por minuto NUNCA estoura o limite de velocidade, rodando 100% contínuo e sem travar!
+  const baseDelayMs = 3200;
+  console.log(`⏱️ Intervalo entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (Cadência contínua de 15 áudios por minuto)`);
 
   const metaMap = parseChatMetadata(targetDir);
   const audioList = buildChronologicalAudioList(targetDir, metaMap);
@@ -423,7 +422,8 @@ async function main() {
         const preview = (insights.transcricao || '').trim().replace(/[\r\n]+/g, ' ');
         const previewCut = preview.length > 70 ? `${preview.slice(0, 67)}...` : preview;
 
-        console.log(`[Chave #${currentKeyIdx + 1} - ${audiosOnCurrentKey}/${BATCH_SIZE}] [${processedCount}/${audioList.length}] (${progressPct}%) 📅 ${item.dateBr} ${item.time} [${item.sender}]`);
+        const keyLabel = groqKeys.length > 1 ? `[Chave #${currentKeyIdx + 1} - ${audiosOnCurrentKey}/${BATCH_SIZE}] ` : '';
+        console.log(`${keyLabel}[${processedCount}/${audioList.length}] (${progressPct}%) 📅 ${item.dateBr} ${item.time} [${item.sender}]`);
         console.log(`   ↳ "${previewCut || '[Áudio sem fala identificável]'}"`);
 
         success = true;
