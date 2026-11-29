@@ -437,27 +437,40 @@ async function main() {
           let waitSec = err.retryAfter || 45;
           const mMatch = err.message.match(/(\d+)\s*m(?:in)?/i);
           const sMatch = err.message.match(/(\d+(?:\.\d+)?)\s*s/i);
-          if (mMatch) {
+          const hMatch = err.message.match(/(\d+)\s*h(?:our)?/i);
+
+          if (hMatch) {
+            waitSec = parseInt(hMatch[1], 10) * 3600 + (mMatch ? parseInt(mMatch[1], 10) * 60 : 0);
+          } else if (mMatch) {
             waitSec = parseInt(mMatch[1], 10) * 60 + (sMatch ? Math.ceil(parseFloat(sMatch[1])) : 0) + 2;
           } else if (sMatch) {
             waitSec = Math.ceil(parseFloat(sMatch[1])) + 2;
           }
 
+          const isDailyLimit = /requests\s*per\s*day|RPD/i.test(err.message);
+          const isHourlyLimit = /seconds\s*of\s*audio\s*per\s*hour|ASPH/i.test(err.message);
+
           // Marca esta chave específica em cooldown temporário
           keyCooldownUntil[currentKeyIdx] = Date.now() + (waitSec * 1000);
+
+          const reasonMsg = isDailyLimit
+            ? 'esgotou a cota diária de 2.000 requisições da conta'
+            : isHourlyLimit
+              ? `esgotou o limite de 2h de áudio/hora (reseta em ${Math.ceil(waitSec / 60)} min)`
+              : `atingiu limite momentâneo de velocidade (pausa de ${waitSec}s)`;
 
           // Se temos mais de 1 chave, passa a vez imediatamente para a outra chave
           if (groqKeys.length > 1) {
             const failedIdx = currentKeyIdx;
             currentKeyIdx = (currentKeyIdx + 1) % groqKeys.length;
             audiosOnCurrentKey = 0;
-            console.log(`\n⚠️ [Chave #${failedIdx + 1} atingiu limite da API] Alternando imediatamente para a Chave #${currentKeyIdx + 1}...\n`);
+            console.log(`\n⚠️ [Chave #${failedIdx + 1} ${reasonMsg}] Alternando imediatamente para a Chave #${currentKeyIdx + 1}...\n`);
             await new Promise(r => setTimeout(r, 600));
             continue;
           }
 
           // Se só há 1 chave, aguarda
-          console.log(`\n⏳ [Limite da Groq] Aguardando ${waitSec}s para liberar novas requisições...`);
+          console.log(`\n⏳ [Chave #1 ${reasonMsg}] Aguardando ${waitSec}s para liberar...`);
           for (let w = waitSec; w > 0; w--) {
             const min = Math.floor(w / 60);
             const sec = w % 60;
