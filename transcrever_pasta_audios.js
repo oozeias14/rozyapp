@@ -290,11 +290,10 @@ async function main() {
   }
 
   // Intervalo inteligente entre requisições:
-  // A Groq gratuita limita a 20 requisições por minuto por organização.
-  // Com 3.200ms de intervalo (+ ~0.8s da rede = ~4.0s/áudio = ~15 áudios/min),
-  // o sistema NUNCA atinge o teto de 20/min, garantindo fluxo contínuo e sem travar!
-  const baseDelayMs = 3200;
-  console.log(`⏱️ Intervalo inteligente de segurança: ${(baseDelayMs / 1000).toFixed(1)}s (evita pausas e bloqueios de velocidade da API)`);
+  // Para 1 chave: 3.200ms mantém ~15 áudios/min (abaixo do teto de 20 RPM).
+  // Para 2 ou mais contas distintas: a carga é dividida entre as contas, permitindo acelerar para 1.6s por áudio!
+  const baseDelayMs = Math.max(800, Math.ceil(3200 / groqKeys.length));
+  console.log(`⏱️ Intervalo inteligente: ${(baseDelayMs / 1000).toFixed(1)}s por áudio (Alternando entre ${groqKeys.length} chave(s)/conta(s))`);
 
   const metaMap = parseChatMetadata(targetDir);
   const audioList = buildChronologicalAudioList(targetDir, metaMap);
