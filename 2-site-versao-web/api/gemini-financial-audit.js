@@ -193,63 +193,30 @@ export default async function handler(req, res) {
   }
 
   try {
-    // ── 1. TRANSCREVER ÁUDIO DO WHATSAPP ───────────────────────────────
+    // ── 1. TRANSCREVER ÁUDIO DO WHATSAPP (EXCLUSIVAMENTE GROQ WHISPER - GITHUB OPEN SOURCE) ──
     if (action === 'transcribe_audio') {
       if (!base64Data) {
         return res.status(400).json({ error: 'Nenhum áudio fornecido em base64.' });
       }
 
-      const cleanAudio = cleanBase64Data(base64Data);
-
-      // Prioridade 1: Groq Whisper API (Nuvem ultrarrápida do modelo GitHub Whisper)
-      if (groqKeys.length > 0 && preferredEngine !== 'gemini') {
-        try {
-          const groqResult = await callGroqWhisper(cleanAudio, mimeType, groqKeys);
-          if (groqResult && groqResult.text) {
-            const insights = parseFinancialInsights(groqResult.text);
-            return res.status(200).json({
-              ...insights,
-              engine: `groq-${groqResult.model}`
-            });
-          }
-        } catch (groqErr) {
-          console.warn('Groq Whisper falhou, aplicando fallback automático com Gemini:', groqErr.message);
-          // Continua para o Gemini abaixo caso o Groq falhe
-        }
+      if (groqKeys.length === 0) {
+        return res.status(400).json({ 
+          error: 'Chave da Groq API não configurada. Clique no botão "⚡ Groq Whisper" no topo e insira sua chave gratuita (console.groq.com/keys) para transcrever os áudios.' 
+        });
       }
 
-      const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE: O sistema opera estritamente em MODO LEITURA (READ-ONLY). Você NUNCA deve apagar, sugerir apagar, solicitar a exclusão ou alterar nenhuma mensagem, áudio ou mídia do WhatsApp. Todas as mídias e conversas permanecem 100% intactas.
-Você é um auditor financeiro e perito judicial forense.
-Ouça com extrema atenção este áudio gravado no WhatsApp em uma negociação de cobrança/empréstimo de dinheiro a juros.
-Transcreva o áudio fielmente para o português e identifique minuciosamente:
-1. transcricao: transcrição completa e fidedigna das palavras faladas.
-2. valores_mencionados: lista de valores em Reais (ex: 500, 1500.50) citados como cobrança, pagamento, dívida ou saldo.
-3. taxa_juros_mencionada: qualquer porcentagem ou valor de juro citado (ex: "10% ao mês", "R$ 300 de juro").
-4. amortizacao_mencionada: boolean (true se fala sobre abater do valor principal, adiantar parcelas, pagar parte da dívida original).
-5. data_mencionada: alguma data citada para pagamento ou vencimento.
-6. resumo_financeiro: explicação curta de 1 a 2 frases do que foi negociado ou exigido no áudio.
+      const cleanAudio = cleanBase64Data(base64Data);
+      const groqResult = await callGroqWhisper(cleanAudio, mimeType, groqKeys);
 
-Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
-{
-  "transcricao": "...",
-  "valores_mencionados": [1000.00],
-  "taxa_juros_mencionada": "...",
-  "amortizacao_mencionada": false,
-  "data_mencionada": "...",
-  "resumo_financeiro": "..."
-}`;
+      if (!groqResult || !groqResult.text) {
+        throw new Error('Groq Whisper não identificou palavras faladas no áudio (ruído ou áudio inaudível).');
+      }
 
-      const raw = await callGemini([
-        { text: prompt },
-        {
-          inlineData: {
-            mimeType: mimeType || 'audio/ogg',
-            data: cleanAudio
-          }
-        }
-      ], true);
-
-      return res.status(200).json(JSON.parse(raw));
+      const insights = parseFinancialInsights(groqResult.text);
+      return res.status(200).json({
+        ...insights,
+        engine: `groq-${groqResult.model}`
+      });
     }
 
     // ── 2. OCR DE COMPROVANTE / PRINT DE PAGAMENTO OU COBRANÇA (IMAGEM OU PDF) ────────
