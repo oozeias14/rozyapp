@@ -149,6 +149,55 @@ function formatSecondsToTime(totalSec) {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+// ── AUDITORIA DE PARCELAS EXCEDENTES (CONTRATADO VS COBRADO) COM JUROS DE 5% A.M. ATÉ 28/11/2026 ──
+function calcularRestituicaoParcelasExcedentes(pactuadas, cobradas, valorParcela, dataInicioCobranca = '2024-10-25', dataFim = '2026-11-28', taxaMensal = 0.05) {
+  const qtdExcedente = Math.max(0, cobradas - pactuadas);
+  const valorPrincipal = qtdExcedente * valorParcela;
+  if (valorPrincipal === 0) return null;
+
+  const itens = [];
+  let totalJuros = 0;
+  const dInicio = new Date(dataInicioCobranca);
+  const dFim = new Date(dataFim);
+
+  for (let p = 1; p <= qtdExcedente; p++) {
+    const numParcela = pactuadas + p;
+    const dataVenc = new Date(dInicio);
+    dataVenc.setMonth(dataVenc.getMonth() + (p - 1));
+    const dtStr = dataVenc.toISOString().slice(0, 10);
+    const dias = Math.max(0, Math.floor((dFim.getTime() - dataVenc.getTime()) / (1000 * 60 * 60 * 24)));
+    const meses = dias / 30;
+    const juros = valorParcela * taxaMensal * meses;
+    totalJuros += juros;
+
+    itens.push({
+      numeroParcela: numParcela,
+      dataCobranca: dtStr,
+      valorParcela: valorParcela,
+      diasAteCorte: dias,
+      mesesAteCorte: Number(meses.toFixed(2)),
+      taxaJurosAcumulada: `${(meses * taxaMensal * 100).toFixed(1)}%`,
+      jurosAcumulados: Number(juros.toFixed(2)),
+      totalComJuros: Number((valorParcela + juros).toFixed(2))
+    });
+  }
+
+  return {
+    operacao: 'Empréstimo Sofisa / Consignado',
+    qtdPactuada: pactuadas,
+    qtdCobrada: cobradas,
+    qtdExcedente,
+    valorParcela,
+    valorPrincipal,
+    taxaMensal: taxaMensal * 100,
+    dataCorteFinal: '28/11/2026',
+    dataCorteIso: dataFim,
+    itens,
+    totalJuros: Number(totalJuros.toFixed(2)),
+    totalRestituicaoComJuros: Number((valorPrincipal + totalJuros).toFixed(2))
+  };
+}
+
 function formatSleekDate(dateStr) {
   if (!dateStr || dateStr === 'Data Indefinida') return '';
   if (typeof dateStr !== 'string') return '';
@@ -3357,17 +3406,22 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const rawConfronto = aiAuditResponse?.confronto_planilha_vs_real || [];
       const gatosFinanceiros = [...rawGatos];
 
-      // 1. Gato do Sofisa / Consignado: 9x de 1.700 alterado para 12x de 1.700 (3 parcelas a mais)
+      // 1. Auditoria de Parcelas Excedentes (Ex: Sofisa 9x de 1.700 alterado para 12x) com Juros de 5% a.m. até 28/11/2026
+      const parcelasExcedentesAudit = calcularRestituicaoParcelasExcedentes(9, 12, 1700.00, '2024-10-25', '2026-11-28', 0.05);
+
       const hasSofisaGato = gatosFinanceiros.some(g => /sofisa|1[.,]?700/i.test(g.titulo || g.detalhes || ''));
       if (!hasSofisaGato) {
         gatosFinanceiros.unshift({
-          titulo: 'Alteração Unilateral de Parcelas: Empréstimo Sofisa (9x para 12x de R$ 1.700)',
+          titulo: 'Alteração Unilateral de Parcelas: Empréstimo Sofisa (9x para 12x de R$ 1.700) + Juros 5% a.m.',
           categoria: 'ALTERACAO_PARCELAS',
           pactuado_conversa: 'Pactuado originalmente em 9 parcelas de R$ 1.700,00 (Total: R$ 15.300,00)',
           cobrado_pela_credora: 'Estela 22 passou a exigir 12 parcelas de R$ 1.700,00 (Total: R$ 20.400,00)',
-          valor_indevido_expurgado: 5100.00,
-          detalhes: 'Estela 22 aumentou unilateralmente o prazo de 9 para 12 parcelas de R$ 1.700,00, inserindo 3 parcelas fictícias e cobrando R$ 5.100,00 a mais indevidamente sobre o capital de R$ 10.000,00.',
-          evidencia: 'WhatsApp: "Empréstimo Sofisa 10.000,00 em 12x 1.700,00" vs. tratativas acordadas de 9 parcelas de 1.700.'
+          valor_indevido_expurgado: parcelasExcedentesAudit.totalRestituicaoComJuros,
+          valor_principal_indevido: parcelasExcedentesAudit.valorPrincipal,
+          juros_5pct_restituicao: parcelasExcedentesAudit.totalJuros,
+          detalhes: `Estela 22 aumentou unilateralmente o prazo de 9 para 12 parcelas de R$ 1.700,00, cobrando 3 parcelas fictícias (R$ 5.100,00). Aplicada restituição com juros de 5% ao mês simples até 28/11/2026 (+ R$ ${parcelasExcedentesAudit.totalJuros.toFixed(2)} de juros), totalizando R$ ${parcelasExcedentesAudit.totalRestituicaoComJuros.toFixed(2)} a restituir!`,
+          evidencia: 'WhatsApp: "Empréstimo Sofisa 10.000,00 em 12x 1.700,00" vs. tratativas acordadas de 9 parcelas de 1.700. Corte: 28/11/2026.',
+          tabelaParcelas: parcelasExcedentesAudit.itens
         });
       }
 
@@ -3456,6 +3510,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         totalAmortizado: totalPrincipalAmortized,
         totalAnatocismoExpurgado: typeof totalAnatocismoExpurgado !== 'undefined' ? totalAnatocismoExpurgado : 0,
         protecaoAnatocismoAtiva: true,
+        parcelasExcedentesAudit: typeof parcelasExcedentesAudit !== 'undefined' ? parcelasExcedentesAudit : null,
         saldoFinalReal: finalDebtBalance,
         totalPagoAMais: finalOverpaid,
         status: finalStatus,
@@ -3631,6 +3686,56 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       ]);
       const wsTimeline = XLSX.utils.aoa_to_sheet([timelineHeaders, ...timelineRows]);
       XLSX.utils.book_append_sheet(wb, wsTimeline, 'Extrato de Amortizações');
+
+      // ABA: PARCELAS EXCEDENTES COBRADAS A MAIS (ATUALIZADAS A 5% A.M. ATÉ 28/11/2026)
+      if (auditResult.parcelasExcedentesAudit) {
+        const pAudit = auditResult.parcelasExcedentesAudit;
+        const pHeaders = [
+          'Nº Parcela Excedente',
+          'Data de Vencimento / Cobrança',
+          'Valor Original da Parcela (R$)',
+          'Data de Corte Final',
+          'Dias Decorridos',
+          'Meses Corridos',
+          'Taxa de Juros (a.m.)',
+          'Juros Acumulados a 5% a.m. (R$)',
+          'Total Atualizado a Restituir (R$)'
+        ];
+        const pRows = (pAudit.itens || []).map(it => [
+          `Parcela #${it.numeroParcela} (Excedente)`,
+          it.dataCobranca,
+          it.valorParcela,
+          pAudit.dataCorteFinal,
+          it.diasAteCorte,
+          it.mesesAteCorte,
+          `${pAudit.taxaMensal}% a.m.`,
+          it.jurosAcumulados,
+          it.totalComJuros
+        ]);
+
+        pRows.push(['']);
+        pRows.push([
+          'TOTAL CONSOLIDADO A RESTITUIR:',
+          '',
+          pAudit.valorPrincipal,
+          pAudit.dataCorteFinal,
+          '',
+          '',
+          `${pAudit.taxaMensal}% a.m.`,
+          pAudit.totalJuros,
+          pAudit.totalRestituicaoComJuros
+        ]);
+
+        const wsParcelas = XLSX.utils.aoa_to_sheet([
+          ['AUDITORIA DE PARCELAS EXCEDENTES COBRADAS A MAIS (CONTRATADO VS EXIGIDO)'],
+          [`Operação: ${pAudit.operacao} | Pactuado: ${pAudit.qtdPactuada}x R$ ${pAudit.valorParcela.toFixed(2)} | Cobrado: ${pAudit.qtdCobrada}x R$ ${pAudit.valorParcela.toFixed(2)}`],
+          [`Regra de Correção: Juros compensatórios de 5,0% ao mês desde a data da cobrança até a data limite de ${pAudit.dataCorteFinal}`],
+          [''],
+          pHeaders,
+          ...pRows
+        ]);
+        XLSX.utils.book_append_sheet(wb, wsParcelas, 'Parcelas Excedentes (5% a.m.)');
+      }
 
       // ABA 3: CONDIÇÕES DE EMPRÉSTIMOS CONTRATADOS
       const conditionsHeaders = ['Tipo de Operação', 'Data', 'Valor (R$)', 'Juros Cobrados (% a.m.)', 'Descrição / Finalidade', 'Evidência'];
@@ -8041,6 +8146,148 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </div>
             )}
           </div>
+
+          {/* CARD DE PROTEÇÃO ANTI-ANATOCISMO (SÚMULA 121 DO STF) */}
+          <div style={{
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(15, 23, 42, 0.95))',
+            border: '1.5px solid rgba(16, 185, 129, 0.45)',
+            borderRadius: 14,
+            padding: '18px 22px',
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                background: 'rgba(16, 185, 129, 0.2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 22,
+                border: '1px solid rgba(16, 185, 129, 0.35)'
+              }}>
+                🛡️
+              </div>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 900, color: '#10B981', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  Proteção Anti-Anatocismo Ativa (Súmula 121 STF & Art. 4º Lei de Usura)
+                  <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(16, 185, 129, 0.2)', color: '#10B981', fontWeight: 800 }}>
+                    Juros sobre Juros 100% Expurgados
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
+                  É expressamente vedada a cobrança de juros sobre juros. Os juros incidem unicamente sobre o capital principal remanescente.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Anatocismo Ilegal Expurgado</div>
+              <div style={{ fontSize: 18, fontWeight: 900, color: '#10B981' }}>
+                R$ {(auditResult.totalAnatocismoExpurgado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </div>
+            </div>
+          </div>
+
+          {/* CARD DE AUDITORIA DE PARCELAS EXCEDENTES (5% A.M. ATÉ 28/11/2026) */}
+          {auditResult.parcelasExcedentesAudit && (
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.95))',
+              border: '1.5px solid rgba(245, 158, 11, 0.45)',
+              borderRadius: 14,
+              padding: '18px 22px',
+              marginBottom: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    background: 'rgba(245, 158, 11, 0.2)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 22,
+                    border: '1px solid rgba(245, 158, 11, 0.35)'
+                  }}>
+                    ⚖️
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      Parcelas Excedentes Identificadas (9x ➔ 12x de R$ 1.700)
+                      <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', fontWeight: 800 }}>
+                        +5% ao mês até 28/11/2026
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
+                      Acordo original: <strong>{auditResult.parcelasExcedentesAudit.qtdPactuada} parcelas</strong> de R$ {auditResult.parcelasExcedentesAudit.valorParcela.toFixed(2)} | Cobrado por Estela: <strong>{auditResult.parcelasExcedentesAudit.qtdCobrada} parcelas</strong> (3 a mais).
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Atualizado a Restituir</div>
+                  <div style={{ fontSize: 18, fontWeight: 900, color: '#F59E0B' }}>
+                    R$ {auditResult.parcelasExcedentesAudit.totalRestituicaoComJuros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Tabela com as 3 parcelas excedentes calculadas individualmente */}
+              <div style={{
+                background: 'rgba(0, 0, 0, 0.35)',
+                borderRadius: 10,
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                overflowX: 'auto'
+              }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ background: 'rgba(255, 255, 255, 0.04)', color: 'var(--ink2)', textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                      <th style={{ padding: '8px 12px' }}>Parcela Indevida</th>
+                      <th style={{ padding: '8px 12px' }}>Valor Original</th>
+                      <th style={{ padding: '8px 12px' }}>Data de Cobrança</th>
+                      <th style={{ padding: '8px 12px' }}>Data de Corte</th>
+                      <th style={{ padding: '8px 12px' }}>Meses Corridos</th>
+                      <th style={{ padding: '8px 12px' }}>Juros (5% a.m.)</th>
+                      <th style={{ padding: '8px 12px' }}>Total a Devolver</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(auditResult.parcelasExcedentesAudit.itens || []).map(it => (
+                      <tr key={it.numeroParcela} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 800, color: '#fff' }}>Parcela #{it.numeroParcela} (Excedente)</td>
+                        <td style={{ padding: '8px 12px', color: '#f87171' }}>R$ {it.valorParcela.toFixed(2)}</td>
+                        <td style={{ padding: '8px 12px', color: 'var(--ink2)' }}>{it.dataCobranca}</td>
+                        <td style={{ padding: '8px 12px', color: 'var(--teal)' }}>{auditResult.parcelasExcedentesAudit.dataCorteFinal}</td>
+                        <td style={{ padding: '8px 12px', color: '#fff' }}>{it.mesesAteCorte} meses</td>
+                        <td style={{ padding: '8px 12px', color: '#F59E0B' }}>+ R$ {it.jurosAcumulados.toFixed(2)} ({it.taxaJurosAcumulada})</td>
+                        <td style={{ padding: '8px 12px', fontWeight: 900, color: 'var(--teal)' }}>R$ {it.totalComJuros.toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr style={{ background: 'rgba(245, 158, 11, 0.08)', fontWeight: 900, borderTop: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                      <td style={{ padding: '10px 12px', color: '#fff' }}>TOTAL A RESTITUIR:</td>
+                      <td style={{ padding: '10px 12px', color: '#f87171' }}>R$ {auditResult.parcelasExcedentesAudit.valorPrincipal.toFixed(2)}</td>
+                      <td colSpan={3} style={{ padding: '10px 12px', color: 'var(--ink2)' }}>Juros de 5% ao mês acumulados:</td>
+                      <td style={{ padding: '10px 12px', color: '#F59E0B' }}>+ R$ {auditResult.parcelasExcedentesAudit.totalJuros.toFixed(2)}</td>
+                      <td style={{ padding: '10px 12px', color: '#10B981', fontSize: 13.5 }}>R$ {auditResult.parcelasExcedentesAudit.totalRestituicaoComJuros.toFixed(2)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* CARDS DE VEREDITO / KPIS */}
           <div style={{
