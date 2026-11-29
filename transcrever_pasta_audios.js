@@ -286,14 +286,14 @@ async function main() {
 
   console.log(`🔑 Chaves Groq ativas: ${groqKeys.length} chave(s) configurada(s).`);
   if (groqKeys.length > 1) {
-    console.log(`⚡ Modo Multi-Chave Ativo: Rotação contínua entre as chaves a cada áudio para evitar pausas!`);
+    console.log(`⚡ Modo 10 Áudios por Chave: Cada chave processa 10 áudios consecutivos e depois passa para a outra chave descansar!`);
   }
 
   // Intervalo inteligente entre requisições:
-  // Para 1 chave: 3.200ms mantém ~15 áudios/min (abaixo do teto de 20 RPM).
-  // Para 2 ou mais contas distintas: a carga é dividida entre as contas, permitindo acelerar para 1.6s por áudio!
-  const baseDelayMs = Math.max(800, Math.ceil(3200 / groqKeys.length));
-  console.log(`⏱️ Intervalo inteligente: ${(baseDelayMs / 1000).toFixed(1)}s por áudio (Alternando entre ${groqKeys.length} chave(s)/conta(s))`);
+  // Com blocos de 10 áudios por chave, um intervalo de 1.8s mantém cada conta em ~11 requisições/minuto (muito abaixo do teto de 20 RPM).
+  // Enquanto uma conta processa 10 áudios (~26s), a outra conta descansa por 26s, zerando qualquer janela!
+  const baseDelayMs = groqKeys.length > 1 ? 1800 : 3200;
+  console.log(`⏱️ Intervalo entre áudios: ${(baseDelayMs / 1000).toFixed(1)}s (10 áudios por chave com descanso alternado)`);
 
   const metaMap = parseChatMetadata(targetDir);
   const audioList = buildChronologicalAudioList(targetDir, metaMap);
@@ -333,6 +333,9 @@ async function main() {
 
   let processedCount = audioList.length - pendingList.length;
   const keyCooldownUntil = new Array(groqKeys.length).fill(0);
+  const BATCH_SIZE = 10;
+  let currentKeyIdx = 0;
+  let audiosOnCurrentKey = 0;
 
   for (let i = 0; i < pendingList.length; i++) {
     const item = pendingList[i];
@@ -341,40 +344,51 @@ async function main() {
     const progressPct = ((processedCount / audioList.length) * 100).toFixed(1);
     let success = false;
 
+    // Se completou o lote de 10 áudios na chave atual, passa a vez para a próxima chave
+    if (groqKeys.length > 1 && audiosOnCurrentKey >= BATCH_SIZE) {
+      currentKeyIdx = (currentKeyIdx + 1) % groqKeys.length;
+      audiosOnCurrentKey = 0;
+    }
+
     while (!success) {
-      // Seleciona de forma inteligente uma chave que não esteja em cooldown
-      let activeKeyIdx = -1;
       const now = Date.now();
-      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
-        const candidate = (keyIndex + attempt) % groqKeys.length;
-        if (now >= keyCooldownUntil[candidate]) {
-          activeKeyIdx = candidate;
-          keyIndex = (candidate + 1) % groqKeys.length;
-          break;
+
+      // Se a chave atual estiver em cooldown, busca a outra chave disponível
+      if (now < keyCooldownUntil[currentKeyIdx]) {
+        let altIdx = -1;
+        for (let k = 0; k < groqKeys.length; k++) {
+          if (now >= keyCooldownUntil[k]) {
+            altIdx = k;
+            break;
+          }
+        }
+
+        if (altIdx !== -1) {
+          currentKeyIdx = altIdx;
+          audiosOnCurrentKey = 0;
+        } else {
+          // Todas as chaves em cooldown, aguarda a mais próxima liberar
+          const earliestTime = Math.min(...keyCooldownUntil);
+          const waitMs = Math.max(1000, earliestTime - Date.now());
+          const waitSec = Math.ceil(waitMs / 1000);
+
+          console.log(`\n⏳ [Limite de Velocidade] Aguardando ${waitSec}s para liberar requisições...`);
+          for (let w = waitSec; w > 0; w--) {
+            const min = Math.floor(w / 60);
+            const sec = w % 60;
+            process.stdout.write(`\r   Liberando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
+            await new Promise(r => setTimeout(r, 1000));
+          }
+          console.log('\n🔄 Janela liberada! Retomando transcrição...\n');
+          continue;
         }
       }
 
-      // Se todas as chaves estiverem em cooldown temporário, aguarda a mais próxima liberar
-      if (activeKeyIdx === -1) {
-        const earliestTime = Math.min(...keyCooldownUntil);
-        const waitMs = Math.max(1000, earliestTime - Date.now());
-        const waitSec = Math.ceil(waitMs / 1000);
-
-        console.log(`\n⏳ [Limite da Groq] Aguardando ${waitSec}s para liberar requisições...`);
-        for (let w = waitSec; w > 0; w--) {
-          const min = Math.floor(w / 60);
-          const sec = w % 60;
-          process.stdout.write(`\r   Liberando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
-          await new Promise(r => setTimeout(r, 1000));
-        }
-        console.log('\n🔄 Janela liberada! Retomando transcrição...\n');
-        continue;
-      }
-
-      const currentKey = groqKeys[activeKeyIdx];
+      const currentKey = groqKeys[currentKeyIdx];
 
       try {
         const text = await transcribeAudio(currentKey, item.fullPath, item.filename);
+        audiosOnCurrentKey++;
         const insights = extractFinancialInsights(text);
 
         const record = {
@@ -426,17 +440,25 @@ async function main() {
           }
 
           // Marca esta chave específica em cooldown temporário
-          keyCooldownUntil[activeKeyIdx] = Date.now() + (waitSec * 1000);
+          keyCooldownUntil[currentKeyIdx] = Date.now() + (waitSec * 1000);
 
-          // Se há outra chave livre, tenta imediatamente e em silêncio (sem spam no log)
-          const hasOtherKeyReady = groqKeys.some((_, idx) => idx !== activeKeyIdx && Date.now() >= keyCooldownUntil[idx]);
-          if (hasOtherKeyReady) {
-            await new Promise(r => setTimeout(r, 400));
+          // Se temos mais de 1 chave, passa a vez imediatamente para a outra chave
+          if (groqKeys.length > 1) {
+            currentKeyIdx = (currentKeyIdx + 1) % groqKeys.length;
+            audiosOnCurrentKey = 0;
+            await new Promise(r => setTimeout(r, 500));
             continue;
           }
 
-          // Se todas as chaves estão em cooldown, a próxima iteração do while vai fazer a contagem regressiva limpa
-          continue;
+          // Se só há 1 chave, aguarda
+          console.log(`\n⏳ [Limite da Groq] Aguardando ${waitSec}s para liberar novas requisições...`);
+          for (let w = waitSec; w > 0; w--) {
+            const min = Math.floor(w / 60);
+            const sec = w % 60;
+            process.stdout.write(`\r   Liberando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
+            await new Promise(r => setTimeout(r, 1000));
+          }
+          console.log('\n🔄 Janela liberada! Retomando transcrição do áudio...\n');
 
         } else {
           console.warn(`\n⚠️ Erro transitório em ${item.filename}: ${err.message}. Retentando em 5 segundos...`);
