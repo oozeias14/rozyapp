@@ -332,6 +332,7 @@ async function main() {
   console.log('   Pressione Ctrl+C a qualquer momento para pausar. O progresso é salvo instantaneamente!\n');
 
   let processedCount = audioList.length - pendingList.length;
+  const keyCooldownUntil = new Array(groqKeys.length).fill(0);
 
   for (let i = 0; i < pendingList.length; i++) {
     const item = pendingList[i];
@@ -339,15 +340,41 @@ async function main() {
 
     const progressPct = ((processedCount / audioList.length) * 100).toFixed(1);
     let success = false;
-    let keyAttemptsForThisAudio = 0;
 
     while (!success) {
-      const currentKey = groqKeys[keyIndex % groqKeys.length];
+      // Seleciona de forma inteligente uma chave que não esteja em cooldown
+      let activeKeyIdx = -1;
+      const now = Date.now();
+      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+        const candidate = (keyIndex + attempt) % groqKeys.length;
+        if (now >= keyCooldownUntil[candidate]) {
+          activeKeyIdx = candidate;
+          keyIndex = (candidate + 1) % groqKeys.length;
+          break;
+        }
+      }
+
+      // Se todas as chaves estiverem em cooldown temporário, aguarda a mais próxima liberar
+      if (activeKeyIdx === -1) {
+        const earliestTime = Math.min(...keyCooldownUntil);
+        const waitMs = Math.max(1000, earliestTime - Date.now());
+        const waitSec = Math.ceil(waitMs / 1000);
+
+        console.log(`\n⏳ [Limite da Groq] Aguardando ${waitSec}s para liberar requisições...`);
+        for (let w = waitSec; w > 0; w--) {
+          const min = Math.floor(w / 60);
+          const sec = w % 60;
+          process.stdout.write(`\r   Liberando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
+          await new Promise(r => setTimeout(r, 1000));
+        }
+        console.log('\n🔄 Janela liberada! Retomando transcrição...\n');
+        continue;
+      }
+
+      const currentKey = groqKeys[activeKeyIdx];
 
       try {
         const text = await transcribeAudio(currentKey, item.fullPath, item.filename);
-        keyAttemptsForThisAudio = 0;
-        keyIndex++; // Próximo áudio usa a próxima chave se houver múltiplas
         const insights = extractFinancialInsights(text);
 
         const record = {
@@ -382,27 +409,13 @@ async function main() {
         console.log(`   ↳ "${previewCut || '[Áudio sem fala identificável]'}"`);
 
         success = true;
-        // Intervalo de segurança cadenciado (3.2s) para manter ~15 req/min e NUNCA estourar o limite de 20/min
+        // Intervalo cadenciado entre áudios
         await new Promise(r => setTimeout(r, baseDelayMs));
 
       } catch (err) {
         const isRateLimit = err.status === 429 || /rate[_\s]limit|audio\s*seconds|try\s*again/i.test(err.message);
 
         if (isRateLimit) {
-          keyAttemptsForThisAudio++;
-
-          // Se temos mais de 1 chave e AINDA NÃO testamos as outras chaves para este mesmo áudio:
-          if (groqKeys.length > 1 && keyAttemptsForThisAudio < groqKeys.length) {
-            keyIndex++;
-            const nextKey = groqKeys[keyIndex % groqKeys.length];
-            console.log(`\n🔀 Limite na chave atual. Testando Chave #${(keyIndex % groqKeys.length) + 1} (${nextKey.slice(0, 10)}...)...`);
-            await new Promise(r => setTimeout(r, 1000));
-            continue;
-          }
-
-          // Se todas as chaves configuradas atingiram o limite (ou compartilham a mesma conta):
-          keyAttemptsForThisAudio = 0; // reseta para nova tentativa após o tempo de espera
-
           let waitSec = err.retryAfter || 45;
           const mMatch = err.message.match(/(\d+)\s*m(?:in)?/i);
           const sMatch = err.message.match(/(\d+(?:\.\d+)?)\s*s/i);
@@ -412,20 +425,19 @@ async function main() {
             waitSec = Math.ceil(parseFloat(sMatch[1])) + 2;
           }
 
-          const isHourlyLimit = /audio\s*seconds\s*per\s*hour/i.test(err.message) || waitSec > 240;
-          const label = isHourlyLimit
-            ? 'Cota Horária de 2 Horas de Áudio Atingida'
-            : 'Janela de Velocidade por Minuto da Groq';
+          // Marca esta chave específica em cooldown temporário
+          keyCooldownUntil[activeKeyIdx] = Date.now() + (waitSec * 1000);
 
-          console.log(`\n⏳ [${label}] Aguardando ${waitSec}s para liberar novas requisições...`);
-
-          for (let w = waitSec; w > 0; w--) {
-            const min = Math.floor(w / 60);
-            const sec = w % 60;
-            process.stdout.write(`\r   Liberando em ${min}m ${sec < 10 ? '0' : ''}${sec}s... O sistema continuará automaticamente!   `);
-            await new Promise(r => setTimeout(r, 1000));
+          // Se há outra chave livre, tenta imediatamente e em silêncio (sem spam no log)
+          const hasOtherKeyReady = groqKeys.some((_, idx) => idx !== activeKeyIdx && Date.now() >= keyCooldownUntil[idx]);
+          if (hasOtherKeyReady) {
+            await new Promise(r => setTimeout(r, 400));
+            continue;
           }
-          console.log('\n🔄 Janela liberada! Retomando transcrição do áudio...\n');
+
+          // Se todas as chaves estão em cooldown, a próxima iteração do while vai fazer a contagem regressiva limpa
+          continue;
+
         } else {
           console.warn(`\n⚠️ Erro transitório em ${item.filename}: ${err.message}. Retentando em 5 segundos...`);
           await new Promise(r => setTimeout(r, 5000));
