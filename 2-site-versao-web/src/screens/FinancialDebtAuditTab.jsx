@@ -26,6 +26,78 @@ import {
   resolveTargetContactChat
 } from '../lib/evolutionApi';
 
+// ── BANCO INDEXEDDB PERSISTENTE PARA CACHE DE TRANSCRIÇÕES DE ÁUDIOS ──
+const AUDIT_DB_NAME = 'OrbitaAuditDB_v1';
+const AUDIT_STORE_NAME = 'audio_transcriptions';
+
+function openAuditDB() {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !window.indexedDB) return resolve(null);
+    try {
+      const req = window.indexedDB.open(AUDIT_DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(AUDIT_STORE_NAME)) {
+          db.createObjectStore(AUDIT_STORE_NAME, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function getCachedAudio(audioKey) {
+  if (!audioKey) return null;
+  try {
+    const db = await openAuditDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const tx = db.transaction(AUDIT_STORE_NAME, 'readonly');
+      const store = tx.objectStore(AUDIT_STORE_NAME);
+      const req = store.get(audioKey);
+      req.onsuccess = () => resolve(req.result?.data || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function saveCachedAudio(audioKey, data) {
+  if (!audioKey || !data) return;
+  try {
+    const db = await openAuditDB();
+    if (!db) return;
+    const tx = db.transaction(AUDIT_STORE_NAME, 'readwrite');
+    const store = tx.objectStore(AUDIT_STORE_NAME);
+    store.put({ id: audioKey, data, savedAt: Date.now() });
+  } catch (e) {
+    console.warn('Erro ao salvar no cache IndexedDB:', e);
+  }
+}
+
+// Componente isolado para cronômetro sem re-renderizar a tela inteira a cada segundo
+function AuditElapsedTimeDisplay({ isRunning }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!isRunning) {
+      setSeconds(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setSeconds(s => s + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isRunning]);
+
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return <span>{`${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`}</span>;
+}
+
 export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   // ── ESTADOS DE CONEXÃO WHATSAPP WEB INTEGRADA ──
   const [showConnectModalLocal, setShowConnectModalLocal] = useState(false);
@@ -347,24 +419,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   }, [liveDialogueFeed]);
 
   useEffect(() => {
-    if (showAuditProgressModal && isAuditing) {
-      setAuditElapsedSeconds(0);
-      if (auditElapsedTimerRef.current) clearInterval(auditElapsedTimerRef.current);
-      auditElapsedTimerRef.current = setInterval(() => {
-        setAuditElapsedSeconds(prev => prev + 1);
-      }, 1000);
-      countdownTimerRef.current = setInterval(() => {
-        setCountdownSeconds(prev => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-    } else {
-      if (auditElapsedTimerRef.current) clearInterval(auditElapsedTimerRef.current);
-      if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-    }
+    // Timer isolado no componente AuditElapsedTimeDisplay para evitar travamento da página
     return () => {
       if (auditElapsedTimerRef.current) clearInterval(auditElapsedTimerRef.current);
       if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
     };
-  }, [showAuditProgressModal, isAuditing]);
+  }, []);
 
   function formatCountdown(sec) {
     const m = Math.floor(sec / 60);
@@ -395,7 +455,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   function addLog(msg, type = 'info') {
     const time = new Date().toLocaleTimeString('pt-BR');
-    setAuditLogs(prev => [...prev.slice(-300), { time, msg, type }]);
+    setAuditLogs(prev => [...prev.slice(-80), { time, msg, type }]);
   }
 
   useEffect(() => {
@@ -1561,6 +1621,23 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           const stripped = cleanName.replace(/[._]+$/, '');
           if (lowerName.endsWith('.txt')) return;
 
+          // Se a pasta contiver um arquivo de transcrições prévias (.json)
+          if (lowerName.endsWith('.json') && (lowerName.includes('transcric') || lowerName.includes('groq') || lowerName.includes('whisper'))) {
+            f.text().then(jsonTxt => {
+              try {
+                const parsedMap = JSON.parse(jsonTxt);
+                if (typeof parsedMap === 'object') {
+                  let count = 0;
+                  Object.entries(parsedMap).forEach(([k, val]) => {
+                    saveCachedAudio(k, val);
+                    count++;
+                  });
+                  addLog(`📂 ${count} transcrições pré-processadas carregadas do arquivo JSON para o cache local!`, 'success');
+                }
+              } catch (je) {}
+            });
+          }
+
           if (/\.xlsx?$/i.test(lowerName) && !excelFile) {
             excelFile = f;
           }
@@ -2045,7 +2122,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
           // Feed ao Vivo do Pop-up (conforme solicitado no áudio)
           setLiveDialogueFeed(prev => [
-            ...prev.slice(-300),
+            ...prev.slice(-40),
             {
               id: msg.key?.id || `live-txt-${i}`,
               sender: senderNameOnly,
@@ -2071,7 +2148,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           // Se o modo for 'skip', preserva o áudio sem chamar a IA para economizar 100% da cota
           if (audioTranscriptionMode === 'skip') {
             setLiveDialogueFeed(prev => [
-              ...prev.slice(-300),
+              ...prev.slice(-40),
               {
                 id: audioLiveId,
                 sender: senderNameOnly,
@@ -2090,7 +2167,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             const isFin = isNearFinancialDialogue(rawMessages, i, textContent);
             if (!isFin) {
               setLiveDialogueFeed(prev => [
-                ...prev.slice(-300),
+                ...prev.slice(-40),
                 {
                   id: audioLiveId,
                   sender: senderNameOnly,
@@ -2107,7 +2184,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
           // Notifica imediatamente no Feed: "Áudio sendo transcrito..."
           setLiveDialogueFeed(prev => [
-            ...prev.slice(-300),
+            ...prev.slice(-40),
             {
               id: audioLiveId,
               sender: senderNameOnly,
@@ -2119,7 +2196,23 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             }
           ]);
 
-          addLog(`🎙️ Áudio #${audioCount} de ${senderNameOnly} em ${dateTimeDisplay}. Transcrevendo com Inteligência Artificial...`, 'info');
+          const audioKey = msg.attachedFileName || (msg.mediaFile?.name) || msg.key?.id || `aud_${dateStr}_${timeStr}_${audioCount}`;
+          let audData = null;
+          let fromCache = false;
+
+          // 1. Checa se o áudio já foi transcrito anteriormente no cache persistente (IndexedDB)
+          try {
+            const cachedResult = await getCachedAudio(audioKey);
+            if (cachedResult && cachedResult.transcricao) {
+              audData = cachedResult;
+              fromCache = true;
+            }
+          } catch (cErr) {}
+
+          if (!fromCache) {
+            addLog(`🎙️ Áudio #${audioCount} de ${senderNameOnly} em ${dateTimeDisplay}. Transcrevendo com Groq Whisper...`, 'info');
+          }
+
           try {
             let base64Audio = null;
             let audioMime = 'audio/ogg';
@@ -2151,8 +2244,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               base64Audio = await fetchMediaBase64FromMessage(msg);
             }
 
-            if (base64Audio) {
-              let audData = null;
+            if (fromCache && audData) {
+              // Áudio carregado instantaneamente do cache local (sem chamada de API, 0ms, 0 cota)
+              addLog(`⚡ Áudio #${audioCount} de ${senderNameOnly} recuperado instantaneamente do cache local!`, 'success');
+            } else if (base64Audio) {
               let lastApiError = null;
               let retryAttempt = 0;
               const maxAttempts = 5;
@@ -2265,8 +2360,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   valores: audData.valores_mencionados || []
                 } : item));
 
-                const engineBadge = audData?.engine?.includes('groq') ? '⚡ Groq Whisper (GitHub)' : '🤖 Gemini';
-                addLog(`✓ Áudio #${audioCount} de ${senderNameOnly} transcrito via ${engineBadge}: "${(audData.resumo_financeiro || audData.transcricao).slice(0, 80)}..."`, 'success');
+                const engineBadge = fromCache ? '⚡ Cache Local (Salvo)' : (audData?.engine?.includes('groq') ? '⚡ Groq Whisper' : '🤖 IA');
+                addLog(`✓ Áudio #${audioCount} de ${senderNameOnly} (${engineBadge}): "${(audData.resumo_financeiro || audData.transcricao).slice(0, 80)}..."`, 'success');
+
+                // Salva permanentemente no banco local IndexedDB para nunca mais precisar re-transcrever
+                if (!fromCache && audioKey && audData) {
+                  saveCachedAudio(audioKey, audData).catch(() => {});
+                }
               } else {
                 const failReason = lastApiError || 'IA não identificou palavras compreensíveis no áudio (ruído ou fala baixa)';
                 transcriptionErrors.push({
@@ -2285,7 +2385,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 } : item));
               }
 
-              // Pausa de segurança de 700ms entre cada áudio (solicitada pelo usuário para máxima estabilidade e evitar erros)
+              // Libera string base64 da memória RAM imediatamente para evitar sobrecarga no navegador
+              base64Audio = null;
+
+              // Pausa de segurança de 700ms entre cada áudio solicitada pelo usuário
               await new Promise(r => setTimeout(r, 700));
             } else {
               const mediaReason = msg.fromFile ? 'Áudio citado no histórico exportado do WhatsApp (som não anexado no arquivo .txt)' : 'Arquivo de mídia expirado ou indisponível nos servidores do WhatsApp';
@@ -2329,7 +2432,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           imageCount++;
           const imgLiveId = msg.key?.id || `live-img-${i}`;
           setLiveDialogueFeed(prev => [
-            ...prev.slice(-300),
+            ...prev.slice(-40),
             {
               id: imgLiveId,
               sender: senderNameOnly,
@@ -4855,7 +4958,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     color: 'var(--teal)',
                     lineHeight: 1.1
                   }}>
-                    {formatCountdown(auditElapsedSeconds)}
+                    <AuditElapsedTimeDisplay isRunning={isAuditing} />
                   </div>
                 </div>
 
