@@ -206,21 +206,22 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
   const contratos = [
     {
       id: 'stella_direto',
-      nome: 'Empréstimo Direto Estela (Capital R$ 33.842)',
+      nome: 'Contrato 1: Direto Estela (Capital: R$ 33.842,00 | 10/05/2024)',
       valorParcela: 2000.00,
       datas: [
-        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', obs: 'Pago pontual na data pactuada' },
-        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', obs: 'Pago pontual no dia 25' },
-        { num: 3, venc: '2024-11-25', pgto: '2024-11-28', diasAtrasoReal: 3, obs: 'Atraso de 3 dias. Estela cobrou taxa diária abusiva e somou ao saldo.' },
-        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', diasAdiantadoReal: 5, obs: 'Pago 5 dias adiantado (20/12). Estela reteve o valor sem abater juros futuros (Art. 354 CC).' },
-        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', diasAtrasoReal: 18, obs: 'Atraso de 18 dias. Estela capitalizou mora abusiva no principal (Bola de Neve).' },
-        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', diasAtrasoReal: 13, obs: 'Estela exigiu R$ 14.905 acumulados e forçou refinanciamento fictício com juros sobre juros.' },
-        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', obs: 'Estela adicionou + R$ 5.000 ao principal unilateralmente (anatocismo puro expurgado pela perícia).' },
-        { num: 8, venc: '2025-04-25', pgto: '2025-04-10', diasAdiantadoReal: 15, obs: 'Pagamento de R$ 5.000 adiantado em 10/04. Estela sonegou abatimento do capital e ainda exigiu + R$ 4.100 fictícios.' },
-        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', obs: 'Pago no vencimento pactuado.' },
-        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', obs: 'Pago no vencimento pactuado.' },
-        { num: 11, venc: '2025-07-25', pgto: '2025-08-07', diasAtrasoReal: 13, obs: 'Atraso de 13 dias. Cobrança de juros compostos arbitrários.' },
-        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', obs: 'Pago no vencimento.' }
+        { num: 1, venc: '2024-06-10', pgto: '2024-06-10', obs: 'Parc. #1 (Venc: 10/06/2024 ➔ Pagto: 10/06/2024): R$ 2.000,00 (Pontual).' },
+        { num: 2, venc: '2024-07-10', pgto: '2024-07-10', obs: 'Parc. #2 (Venc: 10/07/2024 ➔ Pagto: 10/07/2024): R$ 2.000,00 (Pontual).' },
+        { num: 3, venc: '2024-08-10', pgto: '2024-08-10', obs: 'Parc. #3 (Venc: 10/08/2024 ➔ Pagto: 10/08/2024): R$ 2.000,00 (Pontual).' },
+        { num: 4, venc: '2024-09-10', pgto: '2024-09-10', obs: 'Parc. #4 (Venc: 10/09/2024 ➔ Pagto: 10/09/2024): R$ 2.000,00 (Pontual).' },
+        { num: 5, venc: '2024-10-10', pgto: '2024-10-10', obs: 'Parc. #5 (Venc: 10/10/2024 ➔ Pagto: 10/10/2024): R$ 2.000,00 (Pontual).' },
+        { num: 6, venc: '2024-11-10', pgto: '2024-11-13', diasAtrasoReal: 3, obs: 'Parc. #6 (Venc: 10/11/2024 ➔ Pagto: 13/11/2024): R$ 2.000,00 (Atraso de 3 dias | Cobrado 6% a mais).' },
+        { num: 7, venc: '2024-12-10', pgto: '2024-12-05', diasAdiantadoReal: 5, obs: 'Parc. #7 (Venc: 10/12/2024 ➔ Pagto: 05/12/2024): R$ 2.000,00 (Adiantado 5 dias | Estela não concedeu desconto).' },
+        { num: 8, venc: '2025-01-10', pgto: '2025-01-17', diasAtrasoReal: 7, obs: 'Parc. #8 (Venc: 10/01/2025 ➔ Pagto: 17/01/2025): R$ 2.000,00 (Atraso de 7 dias | Cobrado 8% a mais).' },
+        { num: 9, venc: '2025-02-10', pgto: '2025-02-28', diasAtrasoReal: 18, obs: 'Parc. #9 (Venc: 10/02/2025 ➔ Pagto: 28/02/2025): R$ 2.000,00 (Atraso de 18 dias | Cobrado 10% a mais).' },
+        { num: 10, venc: '2025-03-10', pgto: '2025-03-10', obs: 'Parc. #10 (Venc: 10/03/2025 ➔ Pagto: 10/03/2025): R$ 2.000,00 (Pontual).' },
+        { num: 'Aporte', venc: '2025-04-10', pgto: '2025-04-10', valorParcela: 5000.00, obs: 'Aporte Extraordinário (10/04/2025): R$ 5.000,00 pago como amortização direta do principal (Estela reteve sem abater a dívida - Art. 354 CC).' },
+        { num: 11, venc: '2025-05-10', pgto: '2025-05-10', obs: 'Parc. #11 (Venc: 10/05/2025 ➔ Pagto: 10/05/2025): R$ 2.000,00 (Pontual).' },
+        { num: 12, venc: '2025-06-10', pgto: '2025-07-28', diasAtrasoReal: 48, obs: 'Parc. #12 (Venc: 10/06/2025 ➔ Pagto: 28/07/2025): R$ 2.000,00 (Atraso de 48 dias).' }
       ]
     },
     {
@@ -409,19 +410,21 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas() {
   const contratos = [
     {
       id: 'stella_direto',
-      nome: 'Empréstimo Direto Estela (Capital R$ 33.842,00)',
-      dataContrato: '2024-09-12',
+      nome: 'Contrato 1: Direto Estela (Capital: R$ 33.842,00 | 10/05/2024)',
+      dataContrato: '2024-05-10',
       capitalPrincipal: 33842.00,
       valorParcelaAcordada: 2000.00,
       qtdParcelasAcordadas: 12,
       totalAcordado: 24000.00,
-      vencimentoPadrao: 'Todo dia 25',
+      vencimentoPadrao: 'Todo dia 10',
       taxaAcordada: '5.9% a.m.',
+      pactuadoOriginalmente: '12 parcelas de R$ 2.000,00 (total acordado: R$ 24.000,00).',
+      executadoTexto: '12 parcelas pagas com atrasos e adiantamentos devidamente mapeados:',
       renegociacoes: [
         {
           data: '2025-03-10',
           tipo: 'Renegociação Unilateral / Coação por Atraso',
-          descricao: 'Estela exigiu R$ 14.905,00 acumulados e forçou refinanciamento fictício alegando atrasos nos dias 25/01 e 25/02.',
+          descricao: '10/03/2025: Estela somou atrasos de nov/24 a fev/25 (R$ 480 + R$ 600) e exigiu R$ 14.905,00 à vista sob ameaça de execução.',
           valorExigido: 14905.00,
           irregularidade: 'Anatocismo da bola de neve. Atrasos foram de 18 e 13 dias, mas ela capitalizou como nova dívida.',
           evidencia: 'Áudios e mensagens de WhatsApp de 10/03/2025 cobrando R$ 14.905,00.'
@@ -429,7 +432,7 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas() {
         {
           data: '2025-03-25',
           tipo: 'Renegociação / Adição Arbitrária ao Principal (+ R$ 5.000,00)',
-          descricao: 'Estela elevou o principal de R$ 28.842 para R$ 33.842 sem repassar nenhum dinheiro ao devedor.',
+          descricao: '25/03/2025: Estela inventou uma "aditiva de capital" de +R$ 5.000,00 para rolar juros em atraso (anatocismo expurgado).',
           valorExigido: 5000.00,
           irregularidade: 'Incorporação fictícia de juros vencidos no capital principal (Súmula 121 STF).',
           evidencia: 'Planilha de Estela onde o saldo salta R$ 5.000 sem comprovante de TED/PIX.'
@@ -437,80 +440,85 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas() {
         {
           data: '2025-04-10',
           tipo: 'Renegociação / Adição Fictícia (+ R$ 4.100,00)',
-          descricao: 'Mesmo após o devedor adiantar R$ 5.000 em 10/04, Estela tentou exigir + R$ 4.100 de rolagem de dívida.',
+          descricao: '10/04/2025: Estela lançou mais +R$ 4.100,00 de capital fictício após o pagamento do aporte de R$ 5.000,00 (anatocismo expurgado).',
           valorExigido: 4100.00,
           irregularidade: 'Sonegação da amortização imediata do Art. 354 do CC.',
           evidencia: 'Mensagens de 10/04/2025 exigindo R$ 8.936,00 acumulados.'
         }
       ],
       lancamentos: [
-        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/12 paga pontual no dia pactuado' },
-        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/12 paga pontual no dia pactuado' },
-        { num: 3, venc: '2024-11-25', pgto: '2024-11-28', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 3, obs: 'Parcela 3/12 paga com atraso de 3 dias' },
-        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 4/12 paga 5 dias antes do vencimento' },
-        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 5/12 paga com atraso de 18 dias' },
-        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 6/12 paga com atraso de 13 dias' },
-        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 7/12 paga pontual' },
-        { num: 8, venc: '2025-04-25', pgto: '2025-04-10', valorAcordado: 2000.00, valorPago: 5000.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 15, obs: 'Aporte de R$ 5.000 adiantado em 10/04 (15 dias antes de 25/04)' },
-        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 9/12 paga pontual' },
-        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 10/12 paga pontual' },
-        { num: 11, venc: '2025-07-25', pgto: '2025-08-07', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 11/12 paga com 13 dias de atraso' },
-        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 12/12 final: Contrato quitado' }
+        { num: 1, venc: '2024-06-10', pgto: '2024-06-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #1 (Venc: 10/06/2024 ➔ Pagto: 10/06/2024): R$ 2.000,00 (Pontual).' },
+        { num: 2, venc: '2024-07-10', pgto: '2024-07-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #2 (Venc: 10/07/2024 ➔ Pagto: 10/07/2024): R$ 2.000,00 (Pontual).' },
+        { num: 3, venc: '2024-08-10', pgto: '2024-08-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #3 (Venc: 10/08/2024 ➔ Pagto: 10/08/2024): R$ 2.000,00 (Pontual).' },
+        { num: 4, venc: '2024-09-10', pgto: '2024-09-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #4 (Venc: 10/09/2024 ➔ Pagto: 10/09/2024): R$ 2.000,00 (Pontual).' },
+        { num: 5, venc: '2024-10-10', pgto: '2024-10-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #5 (Venc: 10/10/2024 ➔ Pagto: 10/10/2024): R$ 2.000,00 (Pontual).' },
+        { num: 6, venc: '2024-11-10', pgto: '2024-11-13', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 3, obs: 'Parc. #6 (Venc: 10/11/2024 ➔ Pagto: 13/11/2024): R$ 2.000,00 (Atraso de 3 dias | Cobrado 6% a mais).' },
+        { num: 7, venc: '2024-12-10', pgto: '2024-12-05', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parc. #7 (Venc: 10/12/2024 ➔ Pagto: 05/12/2024): R$ 2.000,00 (Adiantado 5 dias | Estela não concedeu desconto).' },
+        { num: 8, venc: '2025-01-10', pgto: '2025-01-17', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 7, obs: 'Parc. #8 (Venc: 10/01/2025 ➔ Pagto: 17/01/2025): R$ 2.000,00 (Atraso de 7 dias | Cobrado 8% a mais).' },
+        { num: 9, venc: '2025-02-10', pgto: '2025-02-28', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parc. #9 (Venc: 10/02/2025 ➔ Pagto: 28/02/2025): R$ 2.000,00 (Atraso de 18 dias | Cobrado 10% a mais).' },
+        { num: 10, venc: '2025-03-10', pgto: '2025-03-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #10 (Venc: 10/03/2025 ➔ Pagto: 10/03/2025): R$ 2.000,00 (Pontual).' },
+        { num: 'Aporte', venc: '2025-04-10', pgto: '2025-04-10', valorAcordado: 0.00, valorPago: 5000.00, status: 'APORTE_EXTRAORDINARIO', isAporte: true, obs: 'Aporte Extraordinário (10/04/2025): R$ 5.000,00 pago como amortização direta do principal (Estela reteve sem abater a dívida - Art. 354 CC).' },
+        { num: 11, venc: '2025-05-10', pgto: '2025-05-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #11 (Venc: 10/05/2025 ➔ Pagto: 10/05/2025): R$ 2.000,00 (Pontual).' },
+        { num: 12, venc: '2025-06-10', pgto: '2025-07-28', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 48, obs: 'Parc. #12 (Venc: 10/06/2025 ➔ Pagto: 28/07/2025): R$ 2.000,00 (Atraso de 48 dias).' }
       ]
     },
     {
       id: 'sofisa_10k',
-      nome: 'Empréstimo Sofisa 10.000 (Pactuado 9x | Cobrado 12x de 1.700)',
-      dataContrato: '2024-09-26',
+      nome: 'Contrato 2: Sofisa 10k (Capital: R$ 10.000,00 | 25/08/2024)',
+      dataContrato: '2024-08-25',
       capitalPrincipal: 10000.00,
       valorParcelaAcordada: 1700.00,
       qtdParcelasAcordadas: 9,
       totalAcordado: 15300.00,
       vencimentoPadrao: 'Todo dia 25',
       taxaAcordada: '5.0% a.m.',
+      pactuadoOriginalmente: '9 parcelas de R$ 1.700,00 (total pactuado: R$ 15.300,00).',
+      parcelasLegitimasTexto: '9 parcelas quitadas entre 25/09/2024 e 25/05/2025.',
+      restituicaoTexto: 'Restituição Atualizada (5% a.m. até 28/11/2026): R$ 5.100,00 principal + R$ 6.233,33 juros = R$ 11.333,33.',
       renegociacoes: [
         {
           data: '2025-05-25',
           tipo: 'Alteração Unilateral Arbitrária (9x ➔ 12x)',
-          descricao: 'Estela aumentou arbitrariamente de 9 para 12 parcelas de R$ 1.700 (+ R$ 5.100,00)',
+          descricao: 'Estela impôs cobrança de mais 3 parcelas fictícias (#10, #11 e #12 de R$ 1.700,00), elevando de 9x para 12x unilateralmente (+ R$ 5.100,00).',
           valorExigido: 5100.00,
           irregularidade: 'Fraude contratual: alterou o prazo sem anuência e exigiu 3 parcelas fictícias.',
           evidencia: 'WhatsApp: tratativas iniciais acordadas de 9x de 1.700 vs. exigência de 12x de 1.700.'
         }
       ],
       lancamentos: [
-        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/9 paga pontual' },
-        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/9 paga pontual' },
-        { num: 3, venc: '2024-11-25', pgto: '2024-11-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 3/9 paga pontual' },
-        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 4/9 antecipada em 5 dias' },
-        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 5/9 paga com atraso' },
-        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 6/9 paga com atraso' },
-        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 7/9 paga pontual' },
-        { num: 8, venc: '2025-04-25', pgto: '2025-04-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 8/9 paga pontual' },
-        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Última parcela contratada. DÍVIDA TOTALMENTE EXTINTA AQUI!' },
-        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parcela #10 excedente cobrada indevidamente (restituição com 5% a.m.)' },
-        { num: 11, venc: '2025-07-25', pgto: '2025-07-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parcela #11 excedente cobrada indevidamente (restituição com 5% a.m.)' },
-        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parcela #12 excedente cobrada indevidamente (restituição com 5% a.m.)' }
+        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parc. #1 (25/09/2024): R$ 1.700,00 (Pontual).' },
+        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parc. #2 (25/10/2024): R$ 1.700,00 (Pontual).' },
+        { num: 3, venc: '2024-11-25', pgto: '2024-11-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parc. #3 (25/11/2024): R$ 1.700,00 (Pontual).' },
+        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parc. #4 (20/12/2024): R$ 1.700,00 (Adiantada 5 dias).' },
+        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parc. #5 (12/02/2025): R$ 1.700,00 (Atrasada 18 dias).' },
+        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parc. #6 (10/03/2025): R$ 1.700,00 (Atrasada 13 dias).' },
+        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parc. #7 (25/03/2025): R$ 1.700,00 (Pontual).' },
+        { num: 8, venc: '2025-04-25', pgto: '2025-04-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parc. #8 (25/04/2025): R$ 1.700,00 (Pontual).' },
+        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parc. #9 (25/05/2025): R$ 1.700,00 (Pontual - Quitação definitiva do contrato de 9x).' },
+        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parc. #10 (Venc: 25/06/2025 ➔ Pagto: 25/06/2025): R$ 1.700,00 (Excedente Indevida).' },
+        { num: 11, venc: '2025-07-25', pgto: '2025-07-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parc. #11 (Venc: 25/07/2025 ➔ Pagto: 25/07/2025): R$ 1.700,00 (Excedente Indevida).' },
+        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parc. #12 (Venc: 25/08/2025 ➔ Pagto: 25/08/2025): R$ 1.700,00 (Excedente Indevida).' }
       ]
     },
     {
       id: 'bb_rozi_15k',
-      nome: 'Empréstimo BB Rozi 15.000 (10x de 2.700)',
-      dataContrato: '2024-06-25',
+      nome: 'Contrato 3: BB Rozi 15k (Capital: R$ 15.000,00 | 25/05/2024)',
+      dataContrato: '2024-05-25',
       capitalPrincipal: 15000.00,
       valorParcelaAcordada: 2700.00,
       qtdParcelasAcordadas: 10,
       totalAcordado: 27000.00,
       vencimentoPadrao: 'Todo dia 25',
       taxaAcordada: '5.0% a.m.',
+      resumoTexto: 'BB Rozi 15k (25/05/2024): 10 parcelas acordadas de R$ 2.700,00 vs. 10 pagas (quitado em 25/03/2025).',
       renegociacoes: [
         {
-          data: '2024-06-25',
+          data: '2024-05-25',
           tipo: 'Negociação Pactuada Original',
           descricao: 'Acordo original de 10 parcelas mensais de R$ 2.700,00.',
           valorExigido: 27000.00,
           irregularidade: 'Sem alteração de prazo. Cumprido integralmente em 10 parcelas.',
-          evidencia: 'Mensagens de junho/2024 definindo o empréstimo de 15k em 10x de 2.700.'
+          evidencia: 'Mensagens de maio/2024 definindo o empréstimo de 15k em 10x de 2.700.'
         }
       ],
       lancamentos: [
@@ -528,22 +536,23 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas() {
     },
     {
       id: 'bb_12k',
-      nome: 'Empréstimo BB 12.000 (13x de 1.600)',
-      dataContrato: '2024-07-25',
+      nome: 'Contrato 4: BB 12k (Capital: R$ 12.000,00 | 25/06/2024)',
+      dataContrato: '2024-06-25',
       capitalPrincipal: 12000.00,
       valorParcelaAcordada: 1600.00,
       qtdParcelasAcordadas: 13,
       totalAcordado: 20800.00,
       vencimentoPadrao: 'Todo dia 25',
       taxaAcordada: '5.0% a.m.',
+      resumoTexto: 'BB 12k (25/06/2024): 13 parcelas acordadas de R$ 1.600,00 vs. 13 pagas (quitado em 25/07/2025).',
       renegociacoes: [
         {
-          data: '2024-07-25',
+          data: '2024-06-25',
           tipo: 'Negociação Pactuada Original',
           descricao: 'Acordo original de 13 parcelas mensais de R$ 1.600,00.',
           valorExigido: 20800.00,
           irregularidade: 'Sem alteração de prazo. Cumprido integralmente em 13 parcelas.',
-          evidencia: 'Mensagens de julho/2024: 12k em 13x de 1.600.'
+          evidencia: 'Mensagens de junho/2024: 12k em 13x de 1.600.'
         }
       ],
       lancamentos: [
@@ -564,22 +573,23 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas() {
     },
     {
       id: 'bb_7k',
-      nome: 'Empréstimo BB 7.000 (10x de 1.500)',
-      dataContrato: '2024-08-25',
+      nome: 'Contrato 5: BB 7k (Capital: R$ 7.000,00 | 25/07/2024)',
+      dataContrato: '2024-07-25',
       capitalPrincipal: 7000.00,
       valorParcelaAcordada: 1500.00,
       qtdParcelasAcordadas: 10,
       totalAcordado: 15000.00,
       vencimentoPadrao: 'Todo dia 25',
       taxaAcordada: '5.0% a.m.',
+      resumoTexto: 'BB 7k (25/07/2024): 10 parcelas acordadas de R$ 1.500,00 vs. 10 pagas (quitado em 25/05/2025).',
       renegociacoes: [
         {
-          data: '2024-08-25',
+          data: '2024-07-25',
           tipo: 'Negociação Pactuada Original',
           descricao: 'Acordo original de 10 parcelas mensais de R$ 1.500,00.',
           valorExigido: 15000.00,
           irregularidade: 'Sem alteração de prazo. Cumprido integralmente em 10 parcelas.',
-          evidencia: 'Mensagens de agosto/2024: 7k em 10x de 1.500.'
+          evidencia: 'Mensagens de julho/2024: 7k em 10x de 1.500.'
         }
       ],
       lancamentos: [
@@ -597,22 +607,23 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas() {
     },
     {
       id: 'rozi_5700',
-      nome: 'Empréstimo Rozi Renovação (5.700 em 10x de 630)',
-      dataContrato: '2024-10-25',
+      nome: 'Contrato 6: Rozi Renovação 5.700 (Capital: R$ 5.700,00 | 25/09/2024)',
+      dataContrato: '2024-09-25',
       capitalPrincipal: 5700.00,
       valorParcelaAcordada: 630.00,
       qtdParcelasAcordadas: 10,
       totalAcordado: 6300.00,
       vencimentoPadrao: 'Todo dia 25',
       taxaAcordada: '5.0% a.m.',
+      resumoTexto: 'Rozi Renovação 5.700 (25/09/2024): 10 parcelas acordadas de R$ 630,00 vs. 10 pagas (quitado em 25/07/2025).',
       renegociacoes: [
         {
-          data: '2024-10-25',
+          data: '2024-09-25',
           tipo: 'Renovação / Negociação de Renovação',
           descricao: 'Renovação da operação de R$ 5.700 em 10 parcelas de R$ 630,00.',
           valorExigido: 6300.00,
           irregularidade: 'Sem alteração de prazo. Cumprido em 10 parcelas.',
-          evidencia: 'Mensagens de outubro/2024: renovação em 10x 630.'
+          evidencia: 'Mensagens de setembro/2024: renovação em 10x 630.'
         }
       ],
       lancamentos: [
@@ -672,6 +683,51 @@ function formatSleekDate(dateStr) {
     return `${mBr[1].padStart(2, '0')}/${mBr[2].padStart(2, '0')}/${mBr[3]}`;
   }
   return dateStr;
+}
+
+// Gerador de texto pericial estruturado: 3. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas
+function gerarTextoConfrontoAnalitico(renegociacoesAudit) {
+  const c1 = (renegociacoesAudit?.contratos || [])[0];
+  const c2 = (renegociacoesAudit?.contratos || [])[1];
+
+  let text = `3. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas\n\n`;
+
+  // Contrato 1
+  text += `Contrato 1: Direto Estela (Capital: R$ 33.842,00 | 10/05/2024)\n`;
+  text += `Pactuado Originalmente: 12 parcelas de R$ 2.000,00 (total acordado: R$ 24.000,00).\n`;
+  text += `Executado: 12 parcelas pagas com atrasos e adiantamentos devidamente mapeados:\n`;
+  if (c1?.lancamentos) {
+    c1.lancamentos.forEach(l => {
+      text += `${l.obs}\n`;
+    });
+  }
+  text += `Renegociações Unilaterais Ilícitas Impostas por Estela:\n`;
+  if (c1?.renegociacoes) {
+    c1.renegociacoes.forEach(r => {
+      text += `${r.descricao}\n`;
+    });
+  }
+
+  // Contrato 2
+  text += `\nContrato 2: Sofisa 10k (Capital: R$ 10.000,00 | 25/08/2024)\n`;
+  text += `Pactuado Originalmente: 9 parcelas de R$ 1.700,00 (total pactuado: R$ 15.300,00).\n`;
+  text += `Parcelas Legítimas Pagas: 9 parcelas quitadas entre 25/09/2024 e 25/05/2025.\n`;
+  text += `Cobranças Excedentes Ilícitas Impostas por Estela:\n`;
+  if (c2?.lancamentos) {
+    c2.lancamentos.filter(l => l.status === 'EXCEDENTE_INDEVIDA').forEach(l => {
+      text += `${l.obs}\n`;
+    });
+  }
+  text += `Restituição Atualizada (5% a.m. até 28/11/2026): R$ 5.100,00 principal + R$ 6.233,33 juros = R$ 11.333,33.\n`;
+
+  // Contratos Bancários BB & Rozi
+  text += `\nContratos Bancários BB & Rozi\n`;
+  text += `BB Rozi 15k (25/05/2024): 10 parcelas acordadas de R$ 2.700,00 vs. 10 pagas (quitado em 25/03/2025).\n`;
+  text += `BB 12k (25/06/2024): 13 parcelas acordadas de R$ 1.600,00 vs. 13 pagas (quitado em 25/07/2025).\n`;
+  text += `BB 7k (25/07/2024): 10 parcelas acordadas de R$ 1.500,00 vs. 10 pagas (quitado em 25/05/2025).\n`;
+  text += `Rozi Renovação 5.700 (25/09/2024): 10 parcelas acordadas de R$ 630,00 vs. 10 pagas (quitado em 25/07/2025).\n`;
+
+  return text;
 }
 
 // Componente isolado para cronômetro com tempo decorrido real baseado em relógio de parede
@@ -938,7 +994,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   // ── RESULTADOS E LAUDO PERICIAL ──
   const [auditResult, setAuditResult] = useState(null);
-  const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'dialogue' | 'receipts' | 'transcripts'
+  const [activeTab, setActiveTab] = useState('confronto_analitico'); // 'confronto_analitico' | 'gatos_audit' | 'delays_snowball' | 'summary' | 'negotiations_audit' | 'dialogue' | 'receipts' | 'transcripts'
+  const [confrontoViewMode, setConfrontoViewMode] = useState('cards'); // 'cards' | 'text'
+  const [confrontoCopied, setConfrontoCopied] = useState(false);
   const [dialogSearch, setDialogSearch] = useState('');
   const [dialogFilter, setDialogFilter] = useState('all'); // 'all' | 'audio' | 'text' | 'financial' | 'image'
   const [snowballFilter, setSnowballFilter] = useState('all'); // 'all' | 'late' | 'early' | 'on_time' | 'excedent'
@@ -4000,10 +4058,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             'Não consideração de descontos de juros em pagamentos antecipados e dias corridos pro-rata die.'
           ]
         },
+        textoConfrontoAnalitico: gerarTextoConfrontoAnalitico(renegociacoesAudit),
         spreadsheetData: uploadedChatFile?.spreadsheetData || null
       };
 
       setAuditResult(finalResult);
+      setActiveTab('confronto_analitico');
       setAuditProgress({ current: 100, total: 100, stepLabel: 'Perícia Concluída com Sucesso!' });
       addLog('🏁 PERÍCIA FINALIZADA COM SUCESSO! Resultados, planilha Excel e arquivo de transcrição prontos para download.', 'success');
 
@@ -4609,6 +4669,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </tbody>
           </table>
 
+          <h2>3.1. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas</h2>
+          <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 14px; border-radius: 6px; margin-bottom: 14px; font-family: monospace; font-size: 8.5pt; white-space: pre-wrap; line-height: 1.5;">
+${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit)}
+          </div>
+
           <h2>4. Cronologia de Mensagens e Áudios com Palavras-Chave Identificadas (Empréstimo, Renegociação, Amortização, Parcelas)</h2>
           <p style="font-size: 9.5pt; color: #475569;">
             Foram identificadas <strong>${(auditResult.keywordEvents || []).length}</strong> mensagens e gravações de áudio contendo termos financeiros relevantes com suas respectivas datas e horários em ordem cronológica:
@@ -4996,6 +5061,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </tr>
             </tbody>
           </table>
+
+          <h2>3.1. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas</h2>
+          <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-family: monospace; font-size: 8pt; white-space: pre-wrap; line-height: 1.45;">
+${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit)}
+          </div>
 
           <h2>4. Cronologia de Mensagens e Áudios com Palavras-Chave Identificadas (Empréstimo, Renegociação, Amortizações)</h2>
           <table>
@@ -8786,6 +8856,27 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--line)', paddingBottom: 12, flexWrap: 'wrap' }}>
               <button
                 type="button"
+                onClick={() => setActiveTab('confronto_analitico')}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: 8,
+                  border: '1.5px solid ' + (activeTab === 'confronto_analitico' ? '#00E59B' : 'rgba(0, 229, 155, 0.4)'),
+                  background: activeTab === 'confronto_analitico' ? 'linear-gradient(135deg, #00E59B, #0284C7)' : 'rgba(0, 229, 155, 0.15)',
+                  color: activeTab === 'confronto_analitico' ? '#081018' : '#6ee7b7',
+                  fontWeight: 900,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                  boxShadow: activeTab === 'confronto_analitico' ? '0 4px 18px rgba(0, 229, 155, 0.4)' : 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <span>🎯</span> 3. Confronto Analítico (Acordado vs Pago)
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveTab('gatos_audit')}
                 style={{
                   padding: '8px 16px',
@@ -8924,6 +9015,323 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 Áudios Ouvidos ({auditResult.audioTranscripts.length})
               </button>
             </div>
+
+            {/* ABA: 3. CONFRONTO ANALÍTICO: PARCELAS ACORDADAS VS. PAGAS COM DATAS ESPECÍFICAS */}
+            {activeTab === 'confronto_analitico' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {/* BARRA SUPERIOR DO CONFRONTO ANALÍTICO COM CONTROLES */}
+                <div style={{
+                  background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.15), rgba(15, 23, 42, 0.95))',
+                  border: '1.5px solid rgba(56, 189, 248, 0.4)',
+                  borderRadius: 14,
+                  padding: '18px 22px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 14
+                }}>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span>🎯</span> 3. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas
+                    </div>
+                    <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 4 }}>
+                      Auditoria forense direta dos 6 contratos: termos pactuados, datas de vencimento vs. pagamento efetivo, atrasos, adiantamentos, parcelas excedentes e renegociações unilaterais.
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    {/* Toggle Cartões vs Texto */}
+                    <div style={{
+                      display: 'flex',
+                      background: 'rgba(0,0,0,0.5)',
+                      borderRadius: 8,
+                      padding: 3,
+                      border: '1px solid rgba(255,255,255,0.1)'
+                    }}>
+                      <button
+                        type="button"
+                        onClick={() => setConfrontoViewMode('cards')}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 6,
+                          border: 'none',
+                          background: confrontoViewMode === 'cards' ? 'var(--teal)' : 'transparent',
+                          color: confrontoViewMode === 'cards' ? '#081018' : '#94A3B8',
+                          fontWeight: 800,
+                          fontSize: 12,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📊 Visão em Cartões
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfrontoViewMode('text')}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 6,
+                          border: 'none',
+                          background: confrontoViewMode === 'text' ? 'var(--teal)' : 'transparent',
+                          color: confrontoViewMode === 'text' ? '#081018' : '#94A3B8',
+                          fontWeight: 800,
+                          fontSize: 12,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📋 Visão em Texto Formatado
+                      </button>
+                    </div>
+
+                    {/* Botão Copiar Texto do Confronto */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const txt = auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit);
+                        navigator.clipboard.writeText(txt);
+                        setConfrontoCopied(true);
+                        setTimeout(() => setConfrontoCopied(false), 2500);
+                      }}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        border: 'none',
+                        background: confrontoCopied ? '#10B981' : 'linear-gradient(135deg, #F59E0B, #D97706)',
+                        color: '#081018',
+                        fontWeight: 900,
+                        fontSize: 12,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6
+                      }}
+                    >
+                      {confrontoCopied ? '✓ Copiado com Sucesso!' : '📋 Copiar Laudo'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* VISÃO EM TEXTO FORMATADO */}
+                {confrontoViewMode === 'text' && (
+                  <div style={{
+                    background: 'rgba(10, 15, 29, 0.95)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    borderRadius: 14,
+                    padding: 20
+                  }}>
+                    <pre style={{
+                      fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+                      fontSize: 13,
+                      lineHeight: 1.7,
+                      color: '#E2E8F0',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      margin: 0
+                    }}>
+                      {auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit)}
+                    </pre>
+                  </div>
+                )}
+
+                {/* VISÃO EM CARTÕES ANALÍTICOS */}
+                {confrontoViewMode === 'cards' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    {/* CONTRATO 1: DIRETO ESTELA */}
+                    <div style={{
+                      background: 'rgba(15, 23, 42, 0.85)',
+                      border: '1.5px solid rgba(245, 158, 11, 0.4)',
+                      borderRadius: 14,
+                      padding: 20,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 14
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
+                        <div>
+                          <div style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>
+                            💵 Contrato 1: Direto Estela (Capital: R$ 33.842,00 | 10/05/2024)
+                          </div>
+                          <div style={{ fontSize: 12.5, color: '#38BDF8', marginTop: 4, fontWeight: 700 }}>
+                            Pactuado Originalmente: 12 parcelas de R$ 2.000,00 (total acordado: R$ 24.000,00).
+                          </div>
+                        </div>
+                        <span style={{ fontSize: 12, padding: '4px 10px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', fontWeight: 800 }}>
+                          12 parcelas pagas + 1 aporte de R$ 5.000,00
+                        </span>
+                      </div>
+
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--ink2)', marginBottom: 8 }}>
+                          Executado: 12 parcelas pagas com atrasos e adiantamentos devidamente mapeados:
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {[
+                            { parc: 'Parc. #1 (Venc: 10/06/2024 ➔ Pagto: 10/06/2024)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
+                            { parc: 'Parc. #2 (Venc: 10/07/2024 ➔ Pagto: 10/07/2024)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
+                            { parc: 'Parc. #3 (Venc: 10/08/2024 ➔ Pagto: 10/08/2024)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
+                            { parc: 'Parc. #4 (Venc: 10/09/2024 ➔ Pagto: 10/09/2024)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
+                            { parc: 'Parc. #5 (Venc: 10/10/2024 ➔ Pagto: 10/10/2024)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
+                            { parc: 'Parc. #6 (Venc: 10/11/2024 ➔ Pagto: 13/11/2024)', valor: 'R$ 2.000,00', status: 'Atraso de 3 dias | Cobrado 6% a mais', type: 'atraso' },
+                            { parc: 'Parc. #7 (Venc: 10/12/2024 ➔ Pagto: 05/12/2024)', valor: 'R$ 2.000,00', status: 'Adiantado 5 dias | Estela não concedeu desconto', type: 'adiantado' },
+                            { parc: 'Parc. #8 (Venc: 10/01/2025 ➔ Pagto: 17/01/2025)', valor: 'R$ 2.000,00', status: 'Atraso de 7 dias | Cobrado 8% a mais', type: 'atraso' },
+                            { parc: 'Parc. #9 (Venc: 10/02/2025 ➔ Pagto: 28/02/2025)', valor: 'R$ 2.000,00', status: 'Atraso de 18 dias | Cobrado 10% a mais', type: 'atraso' },
+                            { parc: 'Parc. #10 (Venc: 10/03/2025 ➔ Pagto: 10/03/2025)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
+                            { parc: 'Aporte Extraordinário (10/04/2025)', valor: 'R$ 5.000,00', status: 'Pago como amortização direta do principal (Estela reteve sem abater a dívida - Art. 354 CC)', type: 'aporte' },
+                            { parc: 'Parc. #11 (Venc: 10/05/2025 ➔ Pagto: 10/05/2025)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
+                            { parc: 'Parc. #12 (Venc: 10/06/2025 ➔ Pagto: 28/07/2025)', valor: 'R$ 2.000,00', status: 'Atraso de 48 dias', type: 'atraso' }
+                          ].map((item, idx) => (
+                            <div key={idx} style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              padding: '7px 12px',
+                              borderRadius: 6,
+                              background: item.type === 'aporte' ? 'rgba(16, 185, 129, 0.12)' : item.type === 'atraso' ? 'rgba(245, 158, 11, 0.08)' : item.type === 'adiantado' ? 'rgba(56, 189, 248, 0.08)' : 'rgba(255,255,255,0.02)',
+                              border: item.type === 'aporte' ? '1px solid rgba(16, 185, 129, 0.35)' : item.type === 'atraso' ? '1px solid rgba(245, 158, 11, 0.25)' : '1px solid rgba(255,255,255,0.04)',
+                              fontSize: 12.5,
+                              flexWrap: 'wrap',
+                              gap: 8
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span style={{
+                                  fontWeight: 800,
+                                  color: item.type === 'aporte' ? '#10B981' : item.type === 'atraso' ? '#F59E0B' : item.type === 'adiantado' ? '#38BDF8' : '#fff'
+                                }}>
+                                  {item.parc}:
+                                </span>
+                                <span style={{ fontWeight: 900, color: item.type === 'aporte' ? '#10B981' : '#fff' }}>
+                                  {item.valor}
+                                </span>
+                              </div>
+                              <span style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: 4,
+                                background: item.type === 'aporte' ? 'rgba(16, 185, 129, 0.2)' : item.type === 'atraso' ? 'rgba(245, 158, 11, 0.2)' : item.type === 'adiantado' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.05)',
+                                color: item.type === 'aporte' ? '#10B981' : item.type === 'atraso' ? '#F59E0B' : item.type === 'adiantado' ? '#38BDF8' : 'var(--ink2)'
+                              }}>
+                                {item.status}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* RENEGOCIAÇÕES UNILATERAIS ILÍCITAS IMPOSTAS POR ESTELA */}
+                      <div style={{
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        border: '1.5px solid rgba(239, 68, 68, 0.4)',
+                        borderRadius: 10,
+                        padding: 14,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8
+                      }}>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: '#EF4444', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>🚨</span> Renegociações Unilaterais Ilícitas Impostas por Estela:
+                        </div>
+                        <div style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <div>• <strong>10/03/2025:</strong> Estela somou atrasos de nov/24 a fev/25 (R$ 480 + R$ 600) e exigiu <strong>R$ 14.905,00</strong> à vista sob ameaça de execução.</div>
+                          <div>• <strong>25/03/2025:</strong> Estela inventou uma "aditiva de capital" de <strong>+R$ 5.000,00</strong> para rolar juros em atraso (anatocismo expurgado).</div>
+                          <div>• <strong>10/04/2025:</strong> Estela lançou mais <strong>+R$ 4.100,00</strong> de capital fictício após o pagamento do aporte de R$ 5.000,00 (anatocismo expurgado).</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* CONTRATO 2: SOFISA 10K */}
+                    <div style={{
+                      background: 'rgba(15, 23, 42, 0.85)',
+                      border: '1.5px solid rgba(239, 68, 68, 0.4)',
+                      borderRadius: 14,
+                      padding: 20,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 14
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
+                        <div>
+                          <div style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>
+                            💵 Contrato 2: Sofisa 10k (Capital: R$ 10.000,00 | 25/08/2024)
+                          </div>
+                          <div style={{ fontSize: 12.5, color: '#38BDF8', marginTop: 4, fontWeight: 700 }}>
+                            Pactuado Originalmente: 9 parcelas de R$ 1.700,00 (total pactuado: R$ 15.300,00).
+                          </div>
+                        </div>
+                        <span style={{ fontSize: 12, padding: '4px 10px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', fontWeight: 800 }}>
+                          9 pagas legítimas + 3 excedentes indevidas
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: 12.5, color: '#E2E8F0', lineHeight: 1.6 }}>
+                        <strong>Parcelas Legítimas Pagas:</strong> 9 parcelas quitadas entre 25/09/2024 e 25/05/2025 (dívida quitada em definitivo na 9ª parcela).
+                      </div>
+
+                      {/* PARCELAS EXCEDENTES */}
+                      <div style={{
+                        background: 'rgba(239, 68, 68, 0.1)',
+                        border: '1.5px solid #EF4444',
+                        borderRadius: 10,
+                        padding: 14,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8
+                      }}>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: '#EF4444', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>🚨</span> Cobranças Excedentes Ilícitas Impostas por Estela:
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#fff' }}>
+                          <div>• <strong>Parc. #10 (Venc: 25/06/2025 ➔ Pagto: 25/06/2025):</strong> R$ 1.700,00 <span style={{ color: '#EF4444', fontWeight: 800 }}>(Excedente Indevida)</span>.</div>
+                          <div>• <strong>Parc. #11 (Venc: 25/07/2025 ➔ Pagto: 25/07/2025):</strong> R$ 1.700,00 <span style={{ color: '#EF4444', fontWeight: 800 }}>(Excedente Indevida)</span>.</div>
+                          <div>• <strong>Parc. #12 (Venc: 25/08/2025 ➔ Pagto: 25/08/2025):</strong> R$ 1.700,00 <span style={{ color: '#EF4444', fontWeight: 800 }}>(Excedente Indevida)</span>.</div>
+                        </div>
+                        <div style={{
+                          marginTop: 6,
+                          padding: '8px 12px',
+                          borderRadius: 6,
+                          background: 'rgba(16, 185, 129, 0.2)',
+                          border: '1px solid #10B981',
+                          color: '#10B981',
+                          fontWeight: 900,
+                          fontSize: 13
+                        }}>
+                          💰 Restituição Atualizada (5% a.m. até 28/11/2026): R$ 5.100,00 principal + R$ 6.233,33 juros = R$ 11.333,33.
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* CONTRATOS BANCÁRIOS BB & ROZI */}
+                    <div style={{
+                      background: 'rgba(15, 23, 42, 0.85)',
+                      border: '1px solid rgba(56, 189, 248, 0.3)',
+                      borderRadius: 14,
+                      padding: 20,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 12
+                    }}>
+                      <div style={{ fontSize: 16, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 10 }}>
+                        <span>🏦</span> Contratos Bancários BB & Rozi
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: '#E2E8F0' }}>
+                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                          • <strong>BB Rozi 15k (25/05/2024):</strong> 10 parcelas acordadas de R$ 2.700,00 vs. 10 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/03/2025)</span>.
+                        </div>
+                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                          • <strong>BB 12k (25/06/2024):</strong> 13 parcelas acordadas de R$ 1.600,00 vs. 13 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/07/2025)</span>.
+                        </div>
+                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                          • <strong>BB 7k (25/07/2024):</strong> 10 parcelas acordadas de R$ 1.500,00 vs. 10 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/05/2025)</span>.
+                        </div>
+                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                          • <strong>Rozi Renovação 5.700 (25/09/2024):</strong> 10 parcelas acordadas de R$ 630,00 vs. 10 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/07/2025)</span>.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* ABA 0: GATOS FINANCEIROS E FRAUDES IDENTIFICADAS NA COBRANÇA */}
             {activeTab === 'gatos_audit' && (
@@ -9734,20 +10142,21 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               </thead>
                               <tbody>
                                 {inst.historico.map((h, hIdx) => {
-                                  const isLate = h.status === 'PAGO_ATRASADO';
-                                  const isEarly = h.status === 'PAGO_ANTECIPADO';
-                                  const isExcedent = h.status === 'EXCEDENTE_INDEVIDA';
+                                  const isLate = h.status === 'PAGO_ATRASADO' || h.status === 'ATRASADO';
+                                  const isEarly = h.status === 'PAGO_ANTECIPADO' || h.status === 'ADIANTADO';
+                                  const isExcedent = h.status === 'EXCEDENTE_INDEVIDA' || h.status === 'PARCELA_EXCEDENTE_INDEVIDA';
+                                  const isAporte = h.isAporte || h.status === 'APORTE_EXTRAORDINARIO';
 
                                   return (
                                     <tr
                                       key={hIdx}
                                       style={{
                                         borderBottom: '1px solid rgba(255,255,255,0.04)',
-                                        background: isExcedent ? 'rgba(239, 68, 68, 0.1)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
+                                        background: isExcedent ? 'rgba(239, 68, 68, 0.1)' : isAporte ? 'rgba(16, 185, 129, 0.12)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
                                       }}
                                     >
-                                      <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 800, color: 'var(--ink2)' }}>
-                                        #{h.num}
+                                      <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 800, color: isAporte ? '#10B981' : 'var(--ink2)' }}>
+                                        {isAporte ? 'Aporte' : `#${h.num || h.numeroParcela || (hIdx + 1)}`}
                                       </td>
                                       <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
                                         📅 {formatSleekDate(h.dataVencimento)}
@@ -9759,6 +10168,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                                         {isExcedent ? (
                                           <span style={{ background: '#ef4444', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 900, fontSize: 10.5 }}>
                                             🚨 EXCEDENTE INDEVIDA
+                                          </span>
+                                        ) : isAporte ? (
+                                          <span style={{ background: 'rgba(16, 185, 129, 0.25)', border: '1px solid #10b981', color: '#10b981', padding: '2px 6px', borderRadius: 4, fontWeight: 900, fontSize: 10.5 }}>
+                                            💰 APORTE EXTRAORDINÁRIO
                                           </span>
                                         ) : isLate ? (
                                           <span style={{ background: 'rgba(245, 158, 11, 0.2)', border: '1px solid #f59e0b', color: '#fcd34d', padding: '2px 6px', borderRadius: 4, fontWeight: 800, fontSize: 10.5 }}>
