@@ -1772,8 +1772,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               chatTxtEntry = zipEntry;
             }
           } else {
-            if (/\.xlsx?$/i.test(lowerBase) && !excelZipEntry) {
-              excelZipEntry = zipEntry;
+            // Planilhas .xlsx são 100% ignoradas conforme determinação do usuário
+            if (/\.xlsx?$/i.test(lowerBase)) {
+              return;
             }
 
             mediaFilesMap.set(baseName, zipEntry);
@@ -1800,19 +1801,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           throw new Error('Não foi encontrado nenhum arquivo de conversa (.txt) dentro do arquivo .zip.');
         }
 
-        // Leitura e vinculação da Planilha Excel (.xlsx) contida no ZIP
-        let spreadsheetData = null;
-        if (excelZipEntry) {
-          try {
-            const buf = await excelZipEntry.async('arraybuffer');
-            spreadsheetData = parseWhatsAppSpreadsheet(buf, excelZipEntry.name.split('/').pop());
-            if (spreadsheetData) {
-              addLog(`⚠️ Planilha unilateral da credora anexada: "${spreadsheetData.fileName}" (Reivindica: Pago R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'} | Cobrado R$ ${spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}). ISOLADA para confronto pericial (NÃO contamina os cálculos reais do capital).`, 'warn');
-            }
-          } catch (xErr) {
-            console.warn('Erro ao ler planilha do ZIP:', xErr);
-          }
-        }
+        // Planilha da credora ignorada (determinação do usuário de desconsiderar totalmente a planilha de Estela)
+        const spreadsheetData = null;
 
         addLog(`📄 Lendo arquivo de texto "${chatTxtEntry.name}" contido no ZIP...`, 'info');
         const txtContent = await chatTxtEntry.async('string');
@@ -1856,8 +1846,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           spreadsheetData
         });
 
-        addLog(`✅ Arquivo ZIP "${file.name}" carregado com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens, ${linkedPdfs} PDFs ${spreadsheetData ? 'e 1 planilha de empréstimos ' : ''}vinculados para perícia!`, 'success');
-        alert(`Histórico e Mídias carregados com sucesso!\n\nArquivo: ${file.name}\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudiosInZip}\n• Imagens/Prints: ${linkedImages} de ${totalImagesInZip}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfsInZip}${spreadsheetData ? `\n• Planilha de Empréstimos: ${spreadsheetData.fileName} (R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pagos informados)` : ''}\n\nO sistema agora analisará as mensagens e ouvirá os áudios reais direto do arquivo, com 100% de precisão e sem depender do WhatsApp Web!`);
+        addLog(`✅ Arquivo ZIP "${file.name}" carregado com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios e mídias vinculadas para perícia!`, 'success');
+        alert(`Histórico e Mídias carregados com sucesso!\n\nArquivo: ${file.name}\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudiosInZip}\n\nO sistema analisará as mensagens e áudios reais direto do arquivo, com 100% de precisão!`);
       } catch (err) {
         addLog(`❌ Erro ao abrir arquivo ZIP "${file.name}": ${err.message}`, 'error');
         alert(`Erro ao abrir arquivo .zip:\n${err.message}`);
@@ -1911,8 +1901,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             });
           }
 
-          if (/\.xlsx?$/i.test(lowerName) && !excelFile) {
-            excelFile = f;
+          // Planilhas .xlsx são 100% ignoradas conforme determinação do usuário
+          if (/\.xlsx?$/i.test(lowerName)) {
+            return;
           }
 
           mediaFilesMap.set(f.name, f);
@@ -1932,19 +1923,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           }
         });
 
-        // Leitura e vinculação da Planilha Excel (.xlsx) contida na pasta descompactada
-        let spreadsheetData = null;
-        if (excelFile) {
-          try {
-            const buf = await excelFile.arrayBuffer();
-            spreadsheetData = parseWhatsAppSpreadsheet(buf, cleanBaseName(excelFile.name));
-            if (spreadsheetData) {
-              addLog(`⚠️ Planilha unilateral da credora anexada: "${spreadsheetData.fileName}" (Reivindica: Pago R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'} | Cobrado R$ ${spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}). ISOLADA para confronto pericial (NÃO contamina os cálculos reais do capital).`, 'warn');
-            }
-          } catch (xErr) {
-            console.warn('Erro ao ler planilha da pasta:', xErr);
-          }
-        }
+        // Planilha da credora ignorada (determinação do usuário de desconsiderar totalmente a planilha de Estela)
+        const spreadsheetData = null;
 
         addLog(`📄 Lendo arquivo de texto "${txtFile.name}" da pasta descompactada...`, 'info');
         const txtContent = await txtFile.text();
@@ -1986,8 +1966,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           spreadsheetData
         });
 
-        addLog(`✅ Pasta descompactada carregada com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios, ${linkedImages} imagens, ${linkedPdfs} PDFs ${spreadsheetData ? 'e 1 planilha de empréstimos ' : ''}vinculados diretamente!`, 'success');
-        alert(`Pasta descompactada carregada com sucesso!\n\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudios}\n• Imagens/Prints vinculados: ${linkedImages} de ${totalImages}\n• Comprovantes em PDF: ${linkedPdfs} de ${totalPdfs}${spreadsheetData ? `\n• Planilha de Empréstimos: ${spreadsheetData.fileName} (R$ ${spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} pagos informados)` : ''}\n\nTodos os arquivos descompactados estão prontos para a perícia sem precisar compactar novamente!`);
+        addLog(`✅ Pasta descompactada carregada com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios e mídias vinculadas para perícia!`, 'success');
+        alert(`Pasta descompactada carregada com sucesso!\n\n• Total de Mensagens: ${parsed.length}\n• Áudios de voz vinculados: ${linkedAudios} de ${totalAudios}\n\nO sistema analisará as mensagens e áudios reais direto do arquivo, com 100% de precisão!`);
       } catch (err) {
         addLog(`❌ Erro ao processar pasta de arquivos: ${err.message}`, 'error');
         alert(`Erro ao processar pasta:\n${err.message}`);
@@ -2914,73 +2894,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       let allPayments = [];
 
       if (manualTotalPaidSaved !== null && manualTotalPaidSaved > 0) {
-        addLog(`💵 MODO PRIORITÁRIO ATIVO: Utilizando o montante total pago de R$ ${manualTotalPaidSaved.toFixed(2)} informado diretamente no Passo 3.`, 'success');
+        addLog(`💵 PAGAMENTO MANUAL CONFIRMADO: Utilizando o montante de R$ ${manualTotalPaidSaved.toFixed(2)} informado diretamente no Passo 3.`, 'success');
         allPayments = [{
           date: manualPaidDate || dateStr,
           amount: manualTotalPaidSaved,
-          origin: 'Valor Total Pago Informado Diretamente (Passo 3)',
-          evidence: `Montante consolidado de todos os comprovantes pago pelo devedor: R$ ${manualTotalPaidSaved.toFixed(2)}`,
-          authId: 'TOTAL-CONSOLIDADO-PASSO3',
+          origin: 'Valor Total Pago Informado Manualmente (Passo 3)',
+          evidence: `Montante consolidado pago pelo devedor: R$ ${manualTotalPaidSaved.toFixed(2)}`,
+          authId: 'PAGAMENTO-MANUAL-PASSO3',
           isPayment: true
         }];
       } else {
-        allPayments = [
-          ...uploadedReceipts.map(r => ({
-            date: r.date,
-            amount: Number(r.amount) || 0,
-            origin: 'Comprovante Anexado',
-            evidence: `Comprovante ${r.type}: R$ ${r.amount} para ${r.beneficiary || targetContactName} (Autenticação: ${r.authId || 'Sem ID'})`,
-            authId: r.authId
-          }))
-        ];
-
-        // Extração de pagamentos a partir dos textos (enviados pelo devedor ou confirmados pela credora)
-        textRecords.forEach(t => {
-          const isFromSender = t.isFromMe;
-          const isCreditorAck = /(?:recebi\s*um?\s*pix\s*de|recebimento\s*de|pagamento\s*de|pago\s*[\d\.,]+|vers[ãa]o\s*corrigida\s*dos\s*totais\s*ap[óo]s\s*pagamento\s*de|ok\s*paguei)/i.test(t.text);
-          if (isFromSender || isCreditorAck) {
-            const matchPix = t.text.match(/(?:paguei|mandei|transferi|enviei|pix\s*de|depositei|recebi\s*um?\s*pix\s*de|recebimento\s*de|pagamento\s*de|pago)\s*(?:r\$)?\s*([\d\.]+,\d{2}|\d+)/i);
-            if (matchPix) {
-              const rawVal = matchPix[1].replace(/\./g, '').replace(',', '.');
-              const valNum = parseFloat(rawVal);
-              if (valNum >= 20 && valNum < 500000) {
-                const alreadyExists = allPayments.some(p => p.date === t.date && Math.abs(p.amount - valNum) < 1);
-                if (!alreadyExists) {
-                  allPayments.push({
-                    date: t.date,
-                    amount: valNum,
-                    origin: isFromSender ? 'Chat (Mensagem de Pagamento Enviada)' : 'Chat (Confirmação de Recebimento por Estela)',
-                    evidence: `Mensagem em ${t.date} (${t.sender}): "${t.text.slice(0, 150)}"`,
-                    authId: `CHAT-${t.date}-${valNum}`
-                  });
-                }
-              }
-            }
-          }
-        });
-
-        // Reconhecimento de pagamentos citados em áudios de voz (com data e hora exatas)
-        audioTranscripts.forEach(a => {
-          if (a.valores && a.valores.length > 0) {
-            const isPaymentAudio = /(paguei|mandei|transferi|enviei|pix|quitei|dep[oó]sit|recebi)/i.test(a.transcription);
-            if (isPaymentAudio) {
-              a.valores.forEach(val => {
-                if (val >= 20 && val < 500000) {
-                  const alreadyExists = allPayments.some(p => p.date === a.date && Math.abs(p.amount - val) < 1);
-                  if (!alreadyExists) {
-                    allPayments.push({
-                      date: a.date,
-                      amount: val,
-                      origin: '🎙️ Áudio de Voz (Transcrição de Pagamento)',
-                      evidence: `Áudio em ${a.date} às ${a.time || ''} (${a.sender}): "${(a.transcription || '').slice(0, 120)}"`,
-                      authId: `AUDIO-${a.date}-${val}`
-                    });
-                  }
-                }
-              });
-            }
-          }
-        });
+        // Usuário determinou explicitamente:
+        // "e nao analise pagamento e nem prints mais o pagamento valores pagos colocarei posteriormente quando achar necessario ignore e nao analise mais printes e comprovantes de pagamentos, apenas os texto e audios transcritos"
+        allPayments = [];
+        addLog('ℹ️ ANÁLISE DE PRINTS E COMPROVANTES DESATIVADA: Nenhum pagamento automático foi inferido. Os valores pagos serão calculados estritamente quando você digitar o total no Passo 3 quando achar necessário.', 'info');
       }
 
       allPayments.sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -4882,49 +4809,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   </div>
                 )}
 
-                {uploadedChatFile?.spreadsheetData && (
-                  <div style={{
-                    marginTop: 14,
-                    background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(30, 41, 59, 0.4))',
-                    border: '1px solid rgba(239, 68, 68, 0.4)',
-                    borderRadius: 12,
-                    padding: 16
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span style={{ fontSize: 28 }}>⚠️</span>
-                        <div>
-                          <div style={{ fontSize: 14, fontWeight: 900, color: '#f87171' }}>
-                            Planilha de Cobrança Apresentada por Estela 22: {uploadedChatFile.spreadsheetData.fileName}
-                          </div>
-                          <div style={{ fontSize: 11.5, color: '#cbd5e1', marginTop: 2 }}>
-                            🚨 Auditoria pericial ativa: expurgando parcelas alteradas unilateralmente (ex: 9x para 12x de 1.700), amortizações suprimidas (Art. 354 CC) e cobranças indevidas!
-                          </div>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(52, 211, 153, 0.3)' }}>
-                          <div style={{ fontSize: 10, color: '#a7f3d0', fontWeight: 800 }}>PAGO DECLARADO</div>
-                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#34d399' }}>
-                            R$ {uploadedChatFile.spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-                          </div>
-                        </div>
-                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(248, 113, 113, 0.3)' }}>
-                          <div style={{ fontSize: 10, color: '#fca5a5', fontWeight: 800 }}>VENCIDO / EM ATRASO</div>
-                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#f87171' }}>
-                            R$ {uploadedChatFile.spreadsheetData.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-                          </div>
-                        </div>
-                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
-                          <div style={{ fontSize: 10, color: '#bae6fd', fontWeight: 800 }}>SALDO LISTADO</div>
-                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8' }}>
-                            R$ {uploadedChatFile.spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+
               </div>
             )}
 
@@ -6118,49 +6003,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   </div>
                 )}
 
-                {uploadedChatFile?.spreadsheetData && (
-                  <div style={{
-                    marginTop: 14,
-                    background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(30, 41, 59, 0.4))',
-                    border: '1px solid rgba(239, 68, 68, 0.4)',
-                    borderRadius: 12,
-                    padding: 16
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span style={{ fontSize: 28 }}>⚠️</span>
-                        <div>
-                          <div style={{ fontSize: 14, fontWeight: 900, color: '#f87171' }}>
-                            Planilha de Cobrança Apresentada por Estela 22: {uploadedChatFile.spreadsheetData.fileName}
-                          </div>
-                          <div style={{ fontSize: 11.5, color: '#cbd5e1', marginTop: 2 }}>
-                            🚨 Auditoria pericial ativa: expurgando parcelas alteradas unilateralmente (ex: 9x para 12x de 1.700), amortizações suprimidas (Art. 354 CC) e cobranças indevidas!
-                          </div>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(52, 211, 153, 0.3)' }}>
-                          <div style={{ fontSize: 10, color: '#a7f3d0', fontWeight: 800 }}>PAGO DECLARADO</div>
-                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#34d399' }}>
-                            R$ {uploadedChatFile.spreadsheetData.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-                          </div>
-                        </div>
-                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(248, 113, 113, 0.3)' }}>
-                          <div style={{ fontSize: 10, color: '#fca5a5', fontWeight: 800 }}>VENCIDO / EM ATRASO</div>
-                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#f87171' }}>
-                            R$ {uploadedChatFile.spreadsheetData.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-                          </div>
-                        </div>
-                        <div style={{ background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 8, textAlign: 'center', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
-                          <div style={{ fontSize: 10, color: '#bae6fd', fontWeight: 800 }}>SALDO LISTADO</div>
-                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8' }}>
-                            R$ {uploadedChatFile.spreadsheetData.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+
               </div>
             </div>
           ) : (
