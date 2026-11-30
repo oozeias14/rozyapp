@@ -5373,10 +5373,6 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
             <h2 style={{ fontSize: 21, fontWeight: 900, color: 'var(--ink1)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
               <span>⚖️</span> 3 - Perícia Financeira de Conversa & Amortizações (IA)
             </h2>
-            <p style={{ fontSize: 13, color: 'var(--ink2)', marginTop: 6, marginBottom: 0, lineHeight: 1.5 }}>
-              Audite negociações de empréstimos e cobrança de juros no WhatsApp: leitura do histórico completo, audição de áudios,
-              OCR de comprovantes e cálculo de amortizações com relatório comparativo e planilha Excel.
-            </p>
           </div>
 
           {/* BOTÃO E STATUS DA CONEXÃO WHATSAPP */}
