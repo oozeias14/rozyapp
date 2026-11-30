@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { 
   getEvolutionConfig,
@@ -1286,16 +1286,139 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [countdownSeconds, setCountdownSeconds] = useState(180);
   const countdownTimerRef = useRef(null);
   const [liveDialogueFeed, setLiveDialogueFeed] = useState([]);
+  const allLiveDialogueMessagesRef = useRef([]);
+  const [liveSearchQuery, setLiveSearchQuery] = useState('');
+  const [liveSearchDate, setLiveSearchDate] = useState('');
+  const [liveFilterType, setLiveFilterType] = useState('all'); // 'all' | 'text' | 'audio' | 'image' | 'financial'
+  const [liveDisplayLimit, setLiveDisplayLimit] = useState(100);
+  const [dialogDateSearch, setDialogDateSearch] = useState('');
+  const [keywordsSearch, setKeywordsSearch] = useState('');
+  const [keywordsDateSearch, setKeywordsDateSearch] = useState('');
   const [liveModalTab, setLiveModalTab] = useState('dialogue'); // 'dialogue' | 'logs'
-  const [myUserName, setMyUserName] = useState(() => localStorage.getItem('wa_audit_my_name') || 'Ozeias');
+  const [myUserName, setMyUserName] = useState(() => localStorage.getItem('wa_audit_my_name') || 'Rozi');
   const [liveTotalMsgs, setLiveTotalMsgs] = useState(0);
   const liveFeedEndRef = useRef(null);
 
+  // Helper para destacar visualmente os termos de busca digitados pelo usuário
+  function highlightLiveSearch(text, query) {
+    if (!text) return text;
+    if (!query || !query.trim()) return text;
+    const q = query.trim();
+    try {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${escaped})`, 'gi');
+      const parts = String(text).split(regex);
+      if (parts.length <= 1) return text;
+      return parts.map((part, i) =>
+        regex.test(part) ? (
+          <mark
+            key={i}
+            style={{
+              background: '#fef08a',
+              color: '#854d0e',
+              fontWeight: 900,
+              padding: '1px 3px',
+              borderRadius: 3
+            }}
+          >
+            {part}
+          </mark>
+        ) : part
+      );
+    } catch (e) {
+      return text;
+    }
+  }
+
+  // Pool completo de mensagens: se a perícia foi concluída, usa todo o histórico periciado (fullDialog);
+  // se estiver rodando, usa todas as mensagens acumuladas em tempo real.
+  const activeDialoguePool = useMemo(() => {
+    if (auditResult?.fullDialog && auditResult.fullDialog.length > 0) {
+      return auditResult.fullDialog.map((item, idx) => ({
+        id: item.id || `full-${idx}`,
+        sender: item.sender || (item.isFromMe ? myUserName : (selectedContact?.name || 'Contato')),
+        isFromMe: item.isFromMe,
+        type: item.type,
+        time: item.time,
+        date: item.date,
+        dateTime: item.dateTime,
+        dateDisplay: item.dateTime || (item.date ? `${item.date} ${item.time || ''}` : ''),
+        text: item.type === 'TEXT' ? (item.content || '') : '',
+        transcription: item.type === 'AUDIO' ? (item.content || '') : '',
+        resumo: item.resumoFinanceiro || '',
+        ocrResult: item.type === 'IMAGE' ? (item.content || '') : '',
+        status: 'done',
+        isFinancial: !!item.isFinancial,
+        fileName: item.content && item.content.includes('[Mídia anexada:')
+          ? (item.content.split('[Mídia anexada:')[1]?.replace(']', '')?.trim() || '')
+          : ''
+      }));
+    }
+    if (allLiveDialogueMessagesRef.current && allLiveDialogueMessagesRef.current.length > 0) {
+      return allLiveDialogueMessagesRef.current;
+    }
+    return liveDialogueFeed;
+  }, [auditResult?.fullDialog, liveDialogueFeed, myUserName, selectedContact?.name]);
+
+  // Mensagens filtradas por palavra-chave, data e categoria
+  const filteredLiveDialogueFeed = useMemo(() => {
+    const query = (liveSearchQuery || '').trim().toLowerCase();
+    const dateFilter = (liveSearchDate || '').trim().toLowerCase();
+
+    // Se estiver auditando e não houver filtro, usa o feed deslizante da memória
+    if (isAuditing && !query && !dateFilter && liveFilterType === 'all') {
+      return liveDialogueFeed;
+    }
+
+    return activeDialoguePool.filter(item => {
+      // 1. Filtro por tipo de mensagem
+      if (liveFilterType === 'text' && item.type !== 'TEXT') return false;
+      if (liveFilterType === 'audio' && item.type !== 'AUDIO') return false;
+      if (liveFilterType === 'image' && item.type !== 'IMAGE') return false;
+      if (liveFilterType === 'financial' && !item.isFinancial) return false;
+
+      // 2. Filtro por Data (aceita formato livre: "23/11", "2026", "23/11/2026", "2026-11-23" ou anos específicos)
+      if (dateFilter) {
+        let formattedDateFilter = dateFilter;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateFilter)) {
+          const [yyyy, mm, dd] = dateFilter.split('-');
+          formattedDateFilter = `${dd}/${mm}/${yyyy}`;
+        }
+        const itemDateStr = (item.dateDisplay || item.dateTime || item.date || item.time || '').toLowerCase();
+        const matchDate = itemDateStr.includes(dateFilter) || itemDateStr.includes(formattedDateFilter);
+        if (!matchDate) return false;
+      }
+
+      // 3. Filtro por Palavra-Chave (busca no texto, áudio transcrito, resumo financeiro, remetente, data e nome do arquivo)
+      if (query) {
+        const matchText = (item.text || '').toLowerCase().includes(query);
+        const matchTranscription = (item.transcription || '').toLowerCase().includes(query);
+        const matchResumo = (item.resumo || '').toLowerCase().includes(query);
+        const matchOcr = (item.ocrResult || '').toLowerCase().includes(query);
+        const matchSender = (item.sender || '').toLowerCase().includes(query);
+        const matchDateStr = (item.dateDisplay || item.dateTime || item.date || item.time || '').toLowerCase().includes(query);
+        const matchFileName = (item.fileName || '').toLowerCase().includes(query);
+
+        if (!matchText && !matchTranscription && !matchResumo && !matchOcr && !matchSender && !matchDateStr && !matchFileName) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [activeDialoguePool, liveDialogueFeed, liveSearchQuery, liveSearchDate, liveFilterType, isAuditing]);
+
+  // Reseta o limite de exibição sempre que os filtros mudarem
   useEffect(() => {
-    if (liveFeedEndRef.current) {
+    setLiveDisplayLimit(100);
+  }, [liveSearchQuery, liveSearchDate, liveFilterType]);
+
+  useEffect(() => {
+    // Rolagem automática suave apenas se a perícia estiver em andamento e nenhum filtro ativo
+    if (isAuditing && !liveSearchQuery && !liveSearchDate && liveFilterType === 'all' && liveFeedEndRef.current) {
       liveFeedEndRef.current.scrollTop = liveFeedEndRef.current.scrollHeight;
     }
-  }, [liveDialogueFeed]);
+  }, [liveDialogueFeed, isAuditing, liveSearchQuery, liveSearchDate, liveFilterType]);
 
   useEffect(() => {
     // Timer isolado no componente AuditElapsedTimeDisplay para evitar travamento da página
@@ -2870,6 +2993,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     setWizardStep(4);
     const auditSessionStart = Date.now();
     setAuditStartTimestamp(auditSessionStart);
+    setLiveDialogueFeed([]);
+    allLiveDialogueMessagesRef.current = [];
+    setLiveSearchQuery('');
+    setLiveSearchDate('');
+    setLiveFilterType('all');
+    setLiveDisplayLimit(100);
 
     const targetContactPhone = selectedContact?.phone || (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) || DEFAULT_AUDIT_CONTACT.phone;
     const targetContactName = selectedContact?.name || DEFAULT_AUDIT_CONTACT.name;
@@ -3115,18 +3244,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           });
 
           // Feed ao Vivo do Pop-up (conforme solicitado no áudio)
+          const liveTxtItem = {
+            id: msg.key?.id || `live-txt-${i}`,
+            sender: senderNameOnly,
+            isFromMe,
+            type: 'TEXT',
+            time: dateTimeDisplay,
+            dateDisplay: dateTimeDisplay,
+            text: textContent,
+            status: 'done'
+          };
+          allLiveDialogueMessagesRef.current.push(liveTxtItem);
           setLiveDialogueFeed(prev => [
             ...prev.slice(-40),
-            {
-              id: msg.key?.id || `live-txt-${i}`,
-              sender: senderNameOnly,
-              isFromMe,
-              type: 'TEXT',
-              time: dateTimeDisplay,
-              dateDisplay: dateTimeDisplay,
-              text: textContent,
-              status: 'done'
-            }
+            liveTxtItem
           ]);
 
           // Pausa suave a cada lote de mensagens para manter a UI responsiva
@@ -3142,18 +3273,21 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
           // Se o modo for 'skip', preserva o áudio sem chamar a IA para economizar 100% da cota
           if (audioTranscriptionMode === 'skip') {
+            const liveAudItem = {
+              id: audioLiveId,
+              sender: senderNameOnly,
+              isFromMe,
+              type: 'AUDIO',
+              time: timeStr || dateStr,
+              dateDisplay: formattedSleekDate,
+              status: 'done',
+              transcription: '[🎙️ Áudio Preservado — Modo Rápido (sem transcrição)]',
+              fileName: msg.attachedFileName || ''
+            };
+            allLiveDialogueMessagesRef.current.push(liveAudItem);
             setLiveDialogueFeed(prev => [
               ...prev.slice(-40),
-              {
-                id: audioLiveId,
-                sender: senderNameOnly,
-                isFromMe,
-                type: 'AUDIO',
-                time: timeStr || dateStr,
-                dateDisplay: formattedSleekDate,
-                status: 'done',
-                transcription: '[🎙️ Áudio Preservado — Modo Rápido (sem transcrição)]'
-              }
+              liveAudItem
             ]);
             continue;
           }
@@ -3162,36 +3296,42 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           if (audioTranscriptionMode === 'financial_priority') {
             const isFin = isNearFinancialDialogue(rawMessages, i, textContent);
             if (!isFin) {
+              const liveAudItem = {
+                id: audioLiveId,
+                sender: senderNameOnly,
+                isFromMe,
+                type: 'AUDIO',
+                time: timeStr || dateStr,
+                dateDisplay: formattedSleekDate,
+                status: 'done',
+                transcription: '[🎙️ Áudio Cotidiano Preservado — Diálogo fora de contexto financeiro]',
+                fileName: msg.attachedFileName || ''
+              };
+              allLiveDialogueMessagesRef.current.push(liveAudItem);
               setLiveDialogueFeed(prev => [
                 ...prev.slice(-40),
-                {
-                  id: audioLiveId,
-                  sender: senderNameOnly,
-                  isFromMe,
-                  type: 'AUDIO',
-                  time: timeStr || dateStr,
-                  dateDisplay: formattedSleekDate,
-                  status: 'done',
-                  transcription: '[🎙️ Áudio Cotidiano Preservado — Diálogo fora de contexto financeiro]'
-                }
+                liveAudItem
               ]);
               continue;
             }
           }
 
           // Notifica imediatamente no Feed: "Áudio sendo transcrito..."
+          const liveAudItem = {
+            id: audioLiveId,
+            sender: senderNameOnly,
+            isFromMe,
+            type: 'AUDIO',
+            time: timeStr || dateStr,
+            dateDisplay: formattedSleekDate,
+            status: 'transcribing',
+            transcription: '',
+            fileName: msg.attachedFileName || ''
+          };
+          allLiveDialogueMessagesRef.current.push(liveAudItem);
           setLiveDialogueFeed(prev => [
             ...prev.slice(-40),
-            {
-              id: audioLiveId,
-              sender: senderNameOnly,
-              isFromMe,
-              type: 'AUDIO',
-              time: timeStr || dateStr,
-              dateDisplay: formattedSleekDate,
-              status: 'transcribing',
-              transcription: ''
-            }
+            liveAudItem
           ]);
 
           const audioKey = msg.attachedFileName || (msg.mediaFile?.name) || msg.key?.id || `aud_${dateStr}_${timeStr}_${audioCount}`;
@@ -3456,18 +3596,21 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         if (isImage) {
           imageCount++;
           const imgLiveId = msg.key?.id || `live-img-${i}`;
+          const liveImgItem = {
+            id: imgLiveId,
+            sender: senderNameOnly,
+            isFromMe,
+            type: 'IMAGE',
+            time: dateTimeDisplay,
+            dateDisplay: dateTimeDisplay,
+            status: 'done',
+            ocrResult: 'Mídia anexada catalogada (OCR de comprovantes visuais dispensado pericialmente)',
+            fileName: msg.attachedFileName || ''
+          };
+          allLiveDialogueMessagesRef.current.push(liveImgItem);
           setLiveDialogueFeed(prev => [
             ...prev.slice(-40),
-            {
-              id: imgLiveId,
-              sender: senderNameOnly,
-              isFromMe,
-              type: 'IMAGE',
-              time: dateTimeDisplay,
-              dateDisplay: dateTimeDisplay,
-              status: 'done',
-              ocrResult: 'Mídia anexada catalogada (OCR de comprovantes visuais dispensado pericialmente)'
-            }
+            liveImgItem
           ]);
 
           fullConversationDialog.push({
@@ -6454,7 +6597,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                     gap: 6
                   }}
                 >
-                  <span>💬</span> Conversa Sendo Lida ao Vivo ({liveDialogueFeed.length})
+                  <span>💬</span> Conversa Sendo Lida ao Vivo ({activeDialoguePool.length > 0 ? activeDialoguePool.length : liveDialogueFeed.length})
                 </button>
 
                 <button
@@ -6503,153 +6646,436 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
               </div>
             </div>
 
-            {/* CONTEÚDO DA ABA 1: FEED AO VIVO DE CONVERSAS ESTILO WHATSAPP */}
+            {/* CONTEÚDO DA ABA 1: FEED DE CONVERSAS COM BUSCA POR PALAVRA-CHAVE E DATA */}
             {liveModalTab === 'dialogue' && (
-              <div 
-                ref={liveFeedEndRef}
-                style={{
-                  background: 'rgba(2, 6, 23, 0.75)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  borderRadius: 12,
-                  padding: 14,
-                  height: 320,
-                  overflowY: 'auto',
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {/* BARRA DE PESQUISA POR PALAVRA-CHAVE E DATA */}
+                <div style={{
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  border: '1px solid rgba(56, 189, 248, 0.25)',
+                  borderRadius: 10,
+                  padding: '9px 12px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 10,
-                  scrollBehavior: 'smooth'
-                }}
-              >
-                {liveDialogueFeed.length === 0 ? (
-                  <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--ink2)', fontSize: 13, padding: 20 }}>
-                    <div style={{ fontSize: 24, marginBottom: 8 }}>⏳</div>
-                    Carregando mensagens da conversa com {selectedContact?.name || 'o contato'}...
-                  </div>
-                ) : (
-                  liveDialogueFeed.map((item, idx) => {
-                    const isMe = item.isFromMe;
-                    return (
-                      <div
-                        key={item.id || idx}
+                  gap: 8,
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.25)'
+                }}>
+                  {/* Linha 1: Inputs de Palavra-Chave e Data */}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {/* Campo de Palavra-Chave */}
+                    <div style={{ position: 'relative', flex: '1 1 230px', minWidth: 200 }}>
+                      <span style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', fontSize: 13, pointerEvents: 'none' }}>
+                        🔍
+                      </span>
+                      <input
+                        type="text"
+                        placeholder="Buscar por palavra-chave (ex: juros, parcela, opus, pix, 5000)..."
+                        value={liveSearchQuery}
+                        onChange={(e) => setLiveSearchQuery(e.target.value)}
                         style={{
+                          width: '100%',
+                          padding: '7px 28px 7px 32px',
+                          borderRadius: 7,
+                          background: 'rgba(0, 0, 0, 0.6)',
+                          border: liveSearchQuery ? '1.5px solid var(--teal)' : '1px solid rgba(255, 255, 255, 0.15)',
+                          color: '#fff',
+                          fontSize: 12,
+                          outline: 'none',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                      {liveSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setLiveSearchQuery('')}
+                          style={{
+                            position: 'absolute',
+                            right: 6,
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--ink2)',
+                            cursor: 'pointer',
+                            fontSize: 12,
+                            padding: '2px 4px'
+                          }}
+                          title="Limpar palavra-chave"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Campo de Data (Aceita digitação livre: 23/11, 2026, 23/11/2026 ou seletor de calendário) */}
+                    <div style={{ position: 'relative', flex: '1 1 180px', minWidth: 170 }}>
+                      <span style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', fontSize: 13, pointerEvents: 'none' }}>
+                        📅
+                      </span>
+                      <input
+                        type="text"
+                        placeholder="Data (ex: 23/11/2026 ou 2026)..."
+                        value={liveSearchDate}
+                        onChange={(e) => setLiveSearchDate(e.target.value)}
+                        style={{
+                          width: '100%',
+                          padding: '7px 32px 7px 32px',
+                          borderRadius: 7,
+                          background: 'rgba(0, 0, 0, 0.6)',
+                          border: liveSearchDate ? '1.5px solid #38BDF8' : '1px solid rgba(255, 255, 255, 0.15)',
+                          color: '#fff',
+                          fontSize: 12,
+                          outline: 'none',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                      {/* Seletor rápido de calendário embutido */}
+                      <input
+                        type="date"
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            const [yyyy, mm, dd] = e.target.value.split('-');
+                            setLiveSearchDate(`${dd}/${mm}/${yyyy}`);
+                          }
+                        }}
+                        style={{
+                          position: 'absolute',
+                          right: 6,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          width: 22,
+                          height: 22,
+                          opacity: 0.01,
+                          cursor: 'pointer'
+                        }}
+                        title="Escolher data no calendário"
+                      />
+                      <span style={{
+                        position: 'absolute',
+                        right: 8,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        fontSize: 12,
+                        pointerEvents: 'none',
+                        color: liveSearchDate ? '#38BDF8' : 'var(--ink2)'
+                      }}>
+                        📆
+                      </span>
+                    </div>
+
+                    {/* Botão Limpar Filtros quando houver qualquer filtro ativo */}
+                    {(liveSearchQuery || liveSearchDate || liveFilterType !== 'all') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLiveSearchQuery('');
+                          setLiveSearchDate('');
+                          setLiveFilterType('all');
+                        }}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: 7,
+                          background: 'rgba(239, 68, 68, 0.2)',
+                          border: '1px solid rgba(239, 68, 68, 0.4)',
+                          color: '#F87171',
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          cursor: 'pointer',
                           display: 'flex',
-                          flexDirection: 'column',
-                          alignSelf: isMe ? 'flex-end' : 'flex-start',
-                          maxWidth: '85%',
-                          background: isMe 
-                            ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.12), rgba(0, 179, 119, 0.18))' 
-                            : 'rgba(30, 41, 59, 0.75)',
-                          border: `1px solid ${isMe ? 'rgba(0, 229, 155, 0.35)' : 'rgba(56, 189, 248, 0.3)'}`,
-                          borderRadius: 12,
-                          padding: '8px 12px',
-                          gap: 3,
-                          boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
+                          alignItems: 'center',
+                          gap: 4,
+                          whiteSpace: 'nowrap'
                         }}
                       >
-                        {/* Nome do Remetente, Data/Ano e Horário */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                          <span style={{
-                            fontSize: 11.5,
-                            fontWeight: 900,
-                            color: isMe ? 'var(--teal)' : '#38BDF8'
-                          }}>
-                            {item.sender}:
-                          </span>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {item.dateDisplay && (
+                        ✕ Limpar Busca
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Linha 2: Filtros rápidos de Categoria & Status */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      {[
+                        { id: 'all', label: 'Todos' },
+                        { id: 'text', label: '💬 Textos' },
+                        { id: 'audio', label: '🎙️ Áudios' },
+                        { id: 'image', label: '🖼️ Prints' },
+                        { id: 'financial', label: '💰 Termos Financeiros' }
+                      ].map(tab => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setLiveFilterType(tab.id)}
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: 5,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: liveFilterType === tab.id ? 'var(--teal)' : 'rgba(255,255,255,0.06)',
+                            color: liveFilterType === tab.id ? '#081018' : 'var(--ink2)',
+                            border: 'none',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Contador Dinâmico de Mensagens Filtradas */}
+                    <div style={{ fontSize: 11, color: (liveSearchQuery || liveSearchDate || liveFilterType !== 'all') ? '#38BDF8' : 'var(--ink2)', fontWeight: 700 }}>
+                      {(liveSearchQuery || liveSearchDate || liveFilterType !== 'all') ? (
+                        <span>
+                          🎯 {filteredLiveDialogueFeed.length} encontrada(s) {liveSearchQuery && `para "${liveSearchQuery}"`} {liveSearchDate && `na data "${liveSearchDate}"`}
+                        </span>
+                      ) : (
+                        <span>
+                          📖 Exibindo {Math.min(liveDisplayLimit, filteredLiveDialogueFeed.length)} de {activeDialoguePool.length || liveDialogueFeed.length} mensagens
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* CONTAINER COM SCROLL DAS MENSAGENS COM DESTAQUE DAS PALAVRAS-CHAVE */}
+                <div 
+                  ref={liveFeedEndRef}
+                  style={{
+                    background: 'rgba(2, 6, 23, 0.75)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    borderRadius: 12,
+                    padding: 14,
+                    height: 360,
+                    overflowY: 'auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    scrollBehavior: 'smooth'
+                  }}
+                >
+                  {filteredLiveDialogueFeed.length === 0 ? (
+                    <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--ink2)', fontSize: 13, padding: 20 }}>
+                      {(liveSearchQuery || liveSearchDate || liveFilterType !== 'all') ? (
+                        <>
+                          <div style={{ fontSize: 24, marginBottom: 8 }}>🔍</div>
+                          Nenhuma mensagem encontrada {liveSearchQuery ? `para "${liveSearchQuery}"` : ''} {liveSearchDate ? `na data "${liveSearchDate}"` : ''}.
+                          <div style={{ marginTop: 10 }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLiveSearchQuery('');
+                                setLiveSearchDate('');
+                                setLiveFilterType('all');
+                              }}
+                              style={{
+                                padding: '6px 14px',
+                                borderRadius: 6,
+                                background: 'var(--teal)',
+                                border: 'none',
+                                color: '#081018',
+                                fontWeight: 800,
+                                fontSize: 12,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ✕ Limpar Busca e Filtros
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div style={{ fontSize: 24, marginBottom: 8 }}>⏳</div>
+                          Carregando mensagens da conversa com {selectedContact?.name || 'o contato'}...
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      {filteredLiveDialogueFeed.slice(0, liveDisplayLimit).map((item, idx) => {
+                        const isMe = item.isFromMe;
+                        return (
+                          <div
+                            key={item.id || idx}
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignSelf: isMe ? 'flex-end' : 'flex-start',
+                              maxWidth: '85%',
+                              background: isMe 
+                                ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.12), rgba(0, 179, 119, 0.18))' 
+                                : 'rgba(30, 41, 59, 0.75)',
+                              border: `1px solid ${isMe ? 'rgba(0, 229, 155, 0.35)' : 'rgba(56, 189, 248, 0.3)'}`,
+                              borderRadius: 12,
+                              padding: '8px 12px',
+                              gap: 3,
+                              boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
+                            }}
+                          >
+                            {/* Nome do Remetente, Data/Ano e Horário com minutos */}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                               <span style={{
-                                fontSize: 9.5,
-                                padding: '1px 6px',
-                                borderRadius: 4,
-                                background: 'rgba(255, 255, 255, 0.08)',
-                                border: '1px solid rgba(255, 255, 255, 0.15)',
-                                color: '#94A3B8',
-                                fontWeight: 700,
-                                letterSpacing: '0.2px'
-                              }}>
-                                📅 {item.dateDisplay}
-                              </span>
-                            )}
-                            {item.time && item.time !== item.dateDisplay && (
-                              <span style={{ fontSize: 10, color: 'var(--ink3)' }}>
-                                {item.time}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Corpo da Mensagem */}
-                        {item.type === 'TEXT' && (
-                          <div style={{ fontSize: 12.5, color: '#fff', lineHeight: 1.4, wordBreak: 'break-word' }}>
-                            {item.text}
-                          </div>
-                        )}
-
-                        {item.type === 'AUDIO' && (
-                          <div>
-                            {item.status === 'transcribing' ? (
-                              <div style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                padding: '4px 10px',
-                                borderRadius: 8,
-                                background: 'rgba(245, 158, 11, 0.15)',
-                                border: '1px solid #F59E0B',
-                                color: '#F59E0B',
                                 fontSize: 11.5,
-                                fontWeight: 800
+                                fontWeight: 900,
+                                color: isMe ? 'var(--teal)' : '#38BDF8'
                               }}>
-                                <span>🎙️</span>
-                                <span>Áudio sendo transcrito com Inteligência Artificial...</span>
+                                {highlightLiveSearch(item.sender, liveSearchQuery)}:
+                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                {item.dateDisplay && (
+                                  <span style={{
+                                    fontSize: 9.5,
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                    background: 'rgba(255, 255, 255, 0.08)',
+                                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                                    color: '#94A3B8',
+                                    fontWeight: 700,
+                                    letterSpacing: '0.2px'
+                                  }}>
+                                    📅 {highlightLiveSearch(item.dateDisplay, liveSearchQuery || liveSearchDate)}
+                                  </span>
+                                )}
+                                {item.time && item.time !== item.dateDisplay && !item.dateDisplay?.includes(item.time) && (
+                                  <span style={{ fontSize: 10, color: 'var(--ink3)' }}>
+                                    {item.time}
+                                  </span>
+                                )}
                               </div>
-                            ) : (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                                <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4 }}>
-                                  <span>🎙️</span> Áudio Transcrito:
-                                </div>
-                                <div style={{ fontSize: 12.5, color: '#fff', fontStyle: 'italic', background: 'rgba(0,0,0,0.3)', padding: '6px 8px', borderRadius: 6 }}>
-                                  "{item.transcription}"
-                                </div>
-                                {item.resumo && (
-                                  <div style={{ fontSize: 11, color: '#38BDF8' }}>
-                                    ⚡ Resumo Financeiro: {item.resumo}
+                            </div>
+
+                            {/* Corpo da Mensagem de Texto */}
+                            {item.type === 'TEXT' && (
+                              <div style={{ fontSize: 12.5, color: '#fff', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                                {highlightLiveSearch(item.text, liveSearchQuery)}
+                              </div>
+                            )}
+
+                            {/* Corpo do Áudio */}
+                            {item.type === 'AUDIO' && (
+                              <div>
+                                {item.status === 'transcribing' ? (
+                                  <div style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '4px 10px',
+                                    borderRadius: 8,
+                                    background: 'rgba(245, 158, 11, 0.15)',
+                                    border: '1px solid #F59E0B',
+                                    color: '#F59E0B',
+                                    fontSize: 11.5,
+                                    fontWeight: 800
+                                  }}>
+                                    <span>🎙️</span>
+                                    <span>Áudio sendo transcrito com Inteligência Artificial...</span>
+                                  </div>
+                                ) : (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                    <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4 }}>
+                                      <span>🎙️</span> Áudio Transcrito:
+                                      {item.fileName && (
+                                        <span style={{ fontSize: 10, color: 'var(--ink2)', fontWeight: 600 }}>
+                                          ({highlightLiveSearch(item.fileName, liveSearchQuery)})
+                                        </span>
+                                      )}
+                                    </div>
+                                    {item.transcription ? (
+                                      <div style={{ fontSize: 12.5, color: '#fff', fontStyle: 'italic', background: 'rgba(0,0,0,0.3)', padding: '6px 8px', borderRadius: 6 }}>
+                                        "{highlightLiveSearch(item.transcription, liveSearchQuery)}"
+                                      </div>
+                                    ) : item.text ? (
+                                      <div style={{ fontSize: 12.5, color: '#fff', fontStyle: 'italic', background: 'rgba(0,0,0,0.3)', padding: '6px 8px', borderRadius: 6 }}>
+                                        {highlightLiveSearch(item.text, liveSearchQuery)}
+                                      </div>
+                                    ) : null}
+                                    {item.resumo && (
+                                      <div style={{ fontSize: 11, color: '#38BDF8' }}>
+                                        ⚡ Resumo Financeiro: {highlightLiveSearch(item.resumo, liveSearchQuery)}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Corpo de Imagem / Print */}
+                            {item.type === 'IMAGE' && (
+                              <div>
+                                {item.status === 'analyzing' ? (
+                                  <div style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    padding: '4px 10px',
+                                    borderRadius: 8,
+                                    background: 'rgba(56, 189, 248, 0.15)',
+                                    border: '1px solid #38BDF8',
+                                    color: '#38BDF8',
+                                    fontSize: 11.5,
+                                    fontWeight: 800
+                                  }}>
+                                    <span>🖼️</span>
+                                    <span>Print / Imagem sendo periciada via OCR da IA...</span>
+                                  </div>
+                                ) : (
+                                  <div style={{ fontSize: 12, color: 'var(--teal)', fontWeight: 800 }}>
+                                    🖼️ {highlightLiveSearch(item.ocrResult || item.text, liveSearchQuery)}
                                   </div>
                                 )}
                               </div>
                             )}
                           </div>
-                        )}
+                        );
+                      })}
 
-                        {item.type === 'IMAGE' && (
-                          <div>
-                            {item.status === 'analyzing' ? (
-                              <div style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 6,
-                                padding: '4px 10px',
-                                borderRadius: 8,
-                                background: 'rgba(56, 189, 248, 0.15)',
-                                border: '1px solid #38BDF8',
-                                color: '#38BDF8',
-                                fontSize: 11.5,
-                                fontWeight: 800
-                              }}>
-                                <span>🖼️</span>
-                                <span>Print / Imagem sendo periciada via OCR da IA...</span>
-                              </div>
-                            ) : (
-                              <div style={{ fontSize: 12, color: 'var(--teal)', fontWeight: 800 }}>
-                                🖼️ {item.ocrResult}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
+                      {/* Botão para carregar mais mensagens se houver mais que o limite */}
+                      {filteredLiveDialogueFeed.length > liveDisplayLimit && (
+                        <div style={{
+                          textAlign: 'center',
+                          padding: '10px 0 6px 0',
+                          display: 'flex',
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                          gap: 8,
+                          flexWrap: 'wrap'
+                        }}>
+                          <button
+                            type="button"
+                            onClick={() => setLiveDisplayLimit(prev => prev + 100)}
+                            style={{
+                              padding: '7px 16px',
+                              borderRadius: 8,
+                              background: 'rgba(56, 189, 248, 0.15)',
+                              border: '1px solid #38BDF8',
+                              color: '#38BDF8',
+                              fontSize: 12,
+                              fontWeight: 800,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            ⬇️ Carregar mais 100 mensagens (Restam {filteredLiveDialogueFeed.length - liveDisplayLimit})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLiveDisplayLimit(filteredLiveDialogueFeed.length)}
+                            style={{
+                              padding: '7px 14px',
+                              borderRadius: 8,
+                              background: 'rgba(255, 255, 255, 0.08)',
+                              border: '1px solid rgba(255, 255, 255, 0.2)',
+                              color: '#fff',
+                              fontSize: 12,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Mostrar todas ({filteredLiveDialogueFeed.length})
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             )}
 
@@ -6705,9 +7131,9 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 <span>🔒</span>
                 <span><strong>Garantia Estrita de Leitura:</strong> Nenhuma mensagem, áudio ou print é modificado ou excluído do WhatsApp.</span>
               </div>
-              {liveDialogueFeed.length > 0 && (
+              {(activeDialoguePool.length > 0 || liveDialogueFeed.length > 0) && (
                 <span style={{ fontSize: 10.5, color: 'var(--ink2)' }}>
-                  📖 {liveDialogueFeed.length} mensagens lidas em tempo real
+                  📖 {activeDialoguePool.length || liveDialogueFeed.length} mensagens no histórico periciado
                 </span>
               )}
             </div>
@@ -8912,6 +9338,31 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
               >
                 <span>📝</span> Baixar Diálogo & Áudios (.txt)
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAuditProgressModal(true);
+                  setLiveModalTab('dialogue');
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '11px 18px',
+                  borderRadius: 10,
+                  background: 'linear-gradient(135deg, #0284C7, #0369A1)',
+                  color: '#ffffff',
+                  fontSize: 13,
+                  fontWeight: 900,
+                  border: 'none',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 15px rgba(2, 132, 199, 0.35)'
+                }}
+                title="Abrir o painel da perícia ao vivo com busca de mensagens e áudios por palavra-chave ou data"
+              >
+                <span>🔍</span> Buscar na Conversa (Palavra-Chave / Data)
+              </button>
             </div>
           </div>
 
@@ -10714,23 +11165,59 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                     </button>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, minWidth: 220, justifyContent: 'flex-end' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, minWidth: 260, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                     <input
                       type="text"
-                      placeholder="Buscar palavra na conversa (ex: juros, cartão, pix)..."
+                      placeholder="🔍 Buscar palavra (juros, parcela, pix, opus)..."
                       value={dialogSearch}
                       onChange={e => setDialogSearch(e.target.value)}
                       style={{
                         padding: '6px 12px',
                         borderRadius: 8,
                         background: 'rgba(0,0,0,0.5)',
-                        border: '1px solid var(--line)',
+                        border: dialogSearch ? '1.5px solid var(--teal)' : '1px solid var(--line)',
                         color: '#fff',
                         fontSize: 12,
-                        width: '100%',
-                        maxWidth: 320
+                        minWidth: 180,
+                        flex: 1
                       }}
                     />
+                    <input
+                      type="text"
+                      placeholder="📅 Filtrar data (ex: 23/11/2026)..."
+                      value={dialogDateSearch}
+                      onChange={e => setDialogDateSearch(e.target.value)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 8,
+                        background: 'rgba(0,0,0,0.5)',
+                        border: dialogDateSearch ? '1.5px solid #38BDF8' : '1px solid var(--line)',
+                        color: '#fff',
+                        fontSize: 12,
+                        width: 170
+                      }}
+                    />
+                    {(dialogSearch || dialogDateSearch) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDialogSearch('');
+                          setDialogDateSearch('');
+                        }}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 6,
+                          background: 'rgba(239, 68, 68, 0.2)',
+                          border: '1px solid rgba(239, 68, 68, 0.4)',
+                          color: '#F87171',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ✕ Limpar
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={downloadTranscriptTxt}
@@ -10769,12 +11256,27 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                       if (dialogFilter === 'audio' && item.type !== 'AUDIO') return false;
                       if (dialogFilter === 'image' && item.type !== 'IMAGE') return false;
                       if (dialogFilter === 'financial' && !item.isFinancial) return false;
+
+                      if (dialogDateSearch.trim()) {
+                        const dTerm = dialogDateSearch.trim().toLowerCase();
+                        let formattedDateFilter = dTerm;
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(dTerm)) {
+                          const [yyyy, mm, dd] = dTerm.split('-');
+                          formattedDateFilter = `${dd}/${mm}/${yyyy}`;
+                        }
+                        const itemDateStr = (item.dateTime || item.date || item.time || '').toLowerCase();
+                        if (!itemDateStr.includes(dTerm) && !itemDateStr.includes(formattedDateFilter)) {
+                          return false;
+                        }
+                      }
+
                       if (dialogSearch.trim()) {
                         const term = dialogSearch.toLowerCase();
                         const matchText = (item.content || '').toLowerCase().includes(term);
                         const matchSender = (item.sender || '').toLowerCase().includes(term);
                         const matchResumo = (item.resumoFinanceiro || '').toLowerCase().includes(term);
-                        if (!matchText && !matchSender && !matchResumo) return false;
+                        const matchDateStr = (item.dateTime || item.date || item.time || '').toLowerCase().includes(term);
+                        if (!matchText && !matchSender && !matchResumo && !matchDateStr) return false;
                       }
                       return true;
                     });
@@ -11006,6 +11508,62 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                   </div>
                 </div>
 
+                {/* BARRA DE BUSCA NA CRONOLOGIA DE PALAVRAS-CHAVE E DATAS */}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    placeholder="🔍 Buscar termo (juros, parcela, renegociação, amortização)..."
+                    value={keywordsSearch}
+                    onChange={e => setKeywordsSearch(e.target.value)}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: 8,
+                      background: 'rgba(0,0,0,0.5)',
+                      border: keywordsSearch ? '1.5px solid var(--teal)' : '1px solid var(--line)',
+                      color: '#fff',
+                      fontSize: 12,
+                      minWidth: 220,
+                      flex: 1
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="📅 Filtrar data (ex: 23/11/2026)..."
+                    value={keywordsDateSearch}
+                    onChange={e => setKeywordsDateSearch(e.target.value)}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: 8,
+                      background: 'rgba(0,0,0,0.5)',
+                      border: keywordsDateSearch ? '1.5px solid #38BDF8' : '1px solid var(--line)',
+                      color: '#fff',
+                      fontSize: 12,
+                      width: 190
+                    }}
+                  />
+                  {(keywordsSearch || keywordsDateSearch) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKeywordsSearch('');
+                        setKeywordsDateSearch('');
+                      }}
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: 6,
+                        background: 'rgba(239, 68, 68, 0.2)',
+                        border: '1px solid rgba(239, 68, 68, 0.4)',
+                        color: '#F87171',
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ✕ Limpar
+                    </button>
+                  )}
+                </div>
+
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                     <thead>
@@ -11017,14 +11575,41 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                       </tr>
                     </thead>
                     <tbody>
-                      {(auditResult.keywordEvents || []).length === 0 ? (
-                        <tr>
-                          <td colSpan={4} style={{ padding: 20, textAlign: 'center', color: 'var(--ink2)' }}>
-                            Nenhuma palavra-chave financeira específica foi encontrada no conteúdo das mensagens.
-                          </td>
-                        </tr>
-                      ) : (
-                        (auditResult.keywordEvents || []).map((ev, idx) => (
+                      {(() => {
+                        const filteredKw = (auditResult.keywordEvents || []).filter(ev => {
+                          if (keywordsDateSearch.trim()) {
+                            const dTerm = keywordsDateSearch.trim().toLowerCase();
+                            let formattedDateFilter = dTerm;
+                            if (/^\d{4}-\d{2}-\d{2}$/.test(dTerm)) {
+                              const [yyyy, mm, dd] = dTerm.split('-');
+                              formattedDateFilter = `${dd}/${mm}/${yyyy}`;
+                            }
+                            const evDate = (ev.dateTime || ev.date || '').toLowerCase();
+                            if (!evDate.includes(dTerm) && !evDate.includes(formattedDateFilter)) return false;
+                          }
+                          if (keywordsSearch.trim()) {
+                            const sTerm = keywordsSearch.trim().toLowerCase();
+                            const matchContent = (ev.content || '').toLowerCase().includes(sTerm);
+                            const matchSender = (ev.sender || '').toLowerCase().includes(sTerm);
+                            const matchKeywords = (ev.matchedKeywords || []).some(k => k.toLowerCase().includes(sTerm));
+                            if (!matchContent && !matchSender && !matchKeywords) return false;
+                          }
+                          return true;
+                        });
+
+                        if (filteredKw.length === 0) {
+                          return (
+                            <tr>
+                              <td colSpan={4} style={{ padding: 20, textAlign: 'center', color: 'var(--ink2)' }}>
+                                {(keywordsSearch || keywordsDateSearch)
+                                  ? 'Nenhuma ocorrência encontrada para a busca especificada.'
+                                  : 'Nenhuma palavra-chave financeira específica foi encontrada no conteúdo das mensagens.'}
+                              </td>
+                            </tr>
+                          );
+                        }
+
+                        return filteredKw.map((ev, idx) => (
                           <tr
                             key={idx}
                             style={{
@@ -11055,8 +11640,8 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                               <div dangerouslySetInnerHTML={{ __html: highlightKeywordsHtml(ev.content) }} />
                             </td>
                           </tr>
-                        ))
-                      )}
+                        ));
+                      })()}
                     </tbody>
                   </table>
                 </div>
