@@ -2210,12 +2210,14 @@ export async function fetchFullChatHistory(remoteJidOrContact, onProgress) {
   const uniqueCandidates = Array.from(candidateJidsSet).filter(j => j && j.includes('@') && !j.includes('@g.us') && !j.includes('@broadcast'));
   const phoneSigs = new Set([...resolved.phoneSigs, '993209444', '93209444', '99320-9444', '9320-9444'].filter(s => s && s.length >= 8));
 
-  // Helper com pausa suave dobrada (2400ms) e até 10 retentativas espaçadas automáticas
-  // Evita travamentos, rate-limits ou sobrecarga no WhatsApp Web ao buscar mensagens antigas
-  async function fetchWithSmoothPacing(body, retries = 10) {
+  let serverOffline = false;
+
+  // Helper com pausa suave (800ms) e tolerância rápida para evitar travamentos
+  async function fetchWithSmoothPacing(body, retries = 1) {
+    if (serverOffline) return [];
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
-        await new Promise(resolve => setTimeout(resolve, 2400)); // Pausa suave anti-travamento de 2400ms
+        await new Promise(resolve => setTimeout(resolve, 800));
         const res = await evolutionFetch(`/chat/findMessages/${instanceName}`, {
           method: 'POST',
           body: JSON.stringify(body)
@@ -2223,9 +2225,14 @@ export async function fetchFullChatHistory(remoteJidOrContact, onProgress) {
         const recs = res?.messages?.records || (Array.isArray(res) ? res : (res?.records || []));
         if (Array.isArray(recs)) return recs;
       } catch (err) {
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('404') || msg.includes('not found') || msg.includes('application not found') || msg.includes('failed to fetch') || msg.includes('inacessível') || msg.includes('401')) {
+          console.warn('[fetchFullChatHistory] Servidor da API offline ou inexistente. Abortando busca online imediatamente.');
+          serverOffline = true;
+          return [];
+        }
         if (attempt === retries) return [];
-        // Espera espaçada com retentativa proporcional dobrada (2400ms, 4800ms, 7200ms... até 10 tentativas)
-        await new Promise(resolve => setTimeout(resolve, 2400 * attempt));
+        await new Promise(resolve => setTimeout(resolve, 800 * attempt));
       }
     }
     return [];
@@ -2236,11 +2243,13 @@ export async function fetchFullChatHistory(remoteJidOrContact, onProgress) {
   // Fase 1: Busca profunda paginada em TODOS os JIDs candidatos (@lid e @s.whatsapp.net)
   // SEM PARADA PREMATURA: continua varrendo todas as páginas sem quebrar em blocos parciais!
   for (const cJid of uniqueCandidates) {
+    if (serverOffline) break;
     if (!cJid || !cJid.includes('@')) continue;
     let page = 1;
     let consecutiveEmpty = 0;
 
     while (page <= 200) { // Até 20.000 mensagens por canal JID
+      if (serverOffline) break;
       totalPagesQueried++;
       let records = await fetchWithSmoothPacing({
         where: {
@@ -2302,7 +2311,7 @@ export async function fetchFullChatHistory(remoteJidOrContact, onProgress) {
 
   // Fase 2: Varredura de páginas gerais para recuperar mensagens do histórico profundo (2020 a 2026)
   // que o WhatsApp Baileys armazena sem indexação direta do remoteJid
-  if (allMessages.length < 5000) {
+  if (!serverOffline && allMessages.length < 5000) {
     let emptyGenPages = 0;
     for (let p = 1; p <= 150; p++) {
       totalPagesQueried++;

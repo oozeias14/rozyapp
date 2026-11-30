@@ -2235,21 +2235,27 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       if (uploadedChatFile) {
         addLog(`📄 Lendo histórico do arquivo de backup "${uploadedChatFile.name}"...`, 'info');
         fileMsgs = uploadedChatFile.parsedMessages || parseWhatsAppExportedText(uploadedChatFile.content, uploadedChatFile.mediaMap);
-        addLog(`📥 ${fileMsgs.length} mensagens históricas carregadas do arquivo de 2020 a 2026!`, 'success');
+        addLog(`📥 ${fileMsgs.length} mensagens históricas carregadas com sucesso do arquivo!`, 'success');
       }
 
       let apiMsgs = [];
-      if (selectedContact) {
-        addLog(`🌐 Conectando à API para buscar histórico integral de ${selectedContact.name} (${selectedContact.displayPhone || selectedContact.phone})...`, 'info');
-        addLog('⏳ MODO ANTI-TRAVAMENTO ATIVO: Buscando todas as mensagens da primeira até a última com pausas suaves dobradas de 2.400ms para máxima segurança e precisão...', 'info');
-        apiMsgs = await fetchFullChatHistory(selectedContact, (info) => {
-          if (typeof info === 'object' && info !== null) {
-            addLog(`📥 [Página ${info.page}] Recuperando histórico com tranquilidade... ${info.count} mensagens acumuladas no total.`, 'info');
-          } else {
-            addLog(`📥 Baixando mensagens do WhatsApp... ${info} mensagens recuperadas.`, 'info');
+      // SÓ busca da API online se NÃO houver arquivo carregado E se o WhatsApp estiver conectado no momento
+      if (!uploadedChatFile && connStatus?.connected && selectedContact) {
+        addLog(`🌐 Conectando à API para buscar histórico de ${selectedContact.name} (${selectedContact.displayPhone || selectedContact.phone})...`, 'info');
+        try {
+          apiMsgs = await fetchFullChatHistory(selectedContact, (info) => {
+            if (typeof info === 'object' && info !== null) {
+              addLog(`📥 [Página ${info.page}] Recuperando mensagens... ${info.count} no total.`, 'info');
+            } else {
+              addLog(`📥 Baixando mensagens do WhatsApp... ${info} mensagens recuperadas.`, 'info');
+            }
+          });
+          if (apiMsgs.length > 0) {
+            addLog(`📥 Total de ${apiMsgs.length} mensagens históricas recuperadas do WhatsApp!`, 'success');
           }
-        });
-        addLog(`📥 Total de ${apiMsgs.length} mensagens históricas recuperadas do WhatsApp de ponta a ponta!`, 'success');
+        } catch (apiErr) {
+          addLog(`⚠️ Conexão online não respondeu: ${apiErr.message}`, 'warn');
+        }
       }
 
       // Combinação e desduplicação profunda entre arquivo (.txt) e API online
@@ -2276,7 +2282,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       addLog(`📥 Total consolidado para perícia: ${rawMessages.length} mensagens históricas prontas para exame!`, 'success');
 
       if (rawMessages.length === 0 && uploadedReceipts.length === 0) {
-        throw new Error('Nenhuma mensagem ou comprovante encontrado para analisar.');
+        addLog('⚠️ Nenhuma conversa carregada: Para periciar, selecione o arquivo da conversa ("Conversa do WhatsApp com Estela 22.txt" ou o arquivo .zip) na Etapa 1.', 'error');
+        throw new Error('Nenhuma mensagem ou comprovante encontrado. Por favor, volte à Etapa 1 e selecione o arquivo "Conversa do WhatsApp com Estela 22.txt" ou "Conversa do WhatsApp com Estela 22.zip".');
       }
 
       // ── ORDENAÇÃO CRONOLÓGICA RIGOROSA: DA PRIMEIRA À ÚLTIMA MENSAGEM ──
