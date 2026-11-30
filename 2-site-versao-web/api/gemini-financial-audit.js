@@ -288,6 +288,9 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
         mensagensTexto = [],
         audiosTranscritos = [],
         comprovantesPagamento = [],
+        emprestimosDetectadosNosTextos = [],
+        pagamentosDetectadosNosTextos = [],
+        renegociacoesDetectadasNosTextos = [],
         valorEmprestimoInformado = 0,
         taxaJurosMensal = 0,
         nomeCredor = '',
@@ -326,6 +329,21 @@ ${JSON.stringify([...mensagensTexto, ...audiosTranscritos], null, 2)}
 COMPROVANTES DE PAGAMENTO IDENTIFICADOS:
 ${JSON.stringify(comprovantesPagamento, null, 2)}
 
+${emprestimosDetectadosNosTextos && emprestimosDetectadosNosTextos.length > 0 ? `
+CONTRATOS E MÚTUOS EXTRAÍDOS DIRETAMENTE DOS DIÁLOGOS DE TEXTO DO WHATSAPP (2021 A 2026):
+${JSON.stringify(emprestimosDetectadosNosTextos, null, 2)}
+` : ''}
+
+${pagamentosDetectadosNosTextos && pagamentosDetectadosNosTextos.length > 0 ? `
+PAGAMENTOS E QUITAÇÕES DECLARADOS EM TEXTO:
+${JSON.stringify(pagamentosDetectadosNosTextos, null, 2)}
+` : ''}
+
+${renegociacoesDetectadasNosTextos && renegociacoesDetectadasNosTextos.length > 0 ? `
+RENEGOCIAÇÕES E ROLAGENS DETECTADAS EM TEXTO:
+${JSON.stringify(renegociacoesDetectadasNosTextos, null, 2)}
+` : ''}
+
 INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
 1. Reconstitua cronologicamente a evolução da dívida:
    - Empréstimos pactuados originalmente (data, valor e quantidade REAL de parcelas acordadas no WhatsApp).
@@ -357,6 +375,9 @@ INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
    - Total real emprestado vs. Total comprovadamente pago.
    - Saldo final recalculado sem os gatos financeiros.
    - Demonstração se a devedora já quitou e tem direito à restituição de valores pagos a mais.
+6. Avaliação Exaustiva dos Contratos e Mútuos Extraídos dos Textos (2021 a 2026):
+   - Avalie detalhadamente todos os contratos de mútuo pactuados nos diálogos desde 2021 até 2026 (incluindo contratos de 2021, consignado de 4.600 de 2023, Banco Pan de 16k, Rozi 4k, Sofisa 10k, Rozi 50k, repasse indevido do contrato de terceiros Jhony de 100k, e mútuos diretos de 2025/2026).
+   - Incorpore ao diagnóstico pericial todos os lançamentos de mútuo e declarações de amortização que constam nas mensagens, fundamentando cada ponto com datas e valores.
 
 Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
 {
