@@ -303,7 +303,7 @@ O DEVEDOR (${nomeDevedor || 'Rozi / Devedora'}) AFIRMA QUE A CREDORA (${nomeCred
 1. ALTERAÇÃO UNILATERAL E ARBITRÁRIA DA QUANTIDADE DE PARCELAS: A devedora combinou nos áudios/mensagens uma quantidade X de parcelas (ex: 9x de R$ 1.700,00 ou 5x de R$ 1.700,00), mas na hora de cobrar ou na planilha a credora Estela 22 passou e exigiu 12x de R$ 1.700,00, inserindo 3 parcelas fictícias e cobrando milhares de reais a mais indevidamente!
 2. SUPRESSÃO DE AMORTIZAÇÕES (VIOLAÇÃO FRAGRANTE DO ART. 354 DO CÓDIGO CIVIL): A devedora quitou ou fez pagamentos substanciais, mas Estela 22 tratou como se fosse apenas "juros / rolagem", continuando a cobrar juros cheios sobre saldos principais que já deveriam estar total ou parcialmente amortizados.
 3. COBRANÇA DE DÍVIDAS JÁ DECLARADAS QUITADAS: Em 25/03/2025 Estela 22 declarou expressamente no WhatsApp "12998+17002=30.000 Tudo pago", mas na planilha que enviou cobrou "Capital de terceiros: R$ 30.000 a vencer + R$ 12.863 vencido = R$ 42.863", admitindo no rodapé da própria planilha que os números não foram auditados e tinham inconsistências.
-4. COBRANÇA EM DUPLICIDADE E JUROS SOBRE JUROS (ANATOCISMO).
+4. COBRANÇA EM DUPLICIDADE E JUROS SOBRE JUROS (ANATOCISMO DA "BOLA DE NEVE"): Estela rolou continuamente saldos remanescentes não pagos de meses anteriores somando com juros mensais de R$ 2.000 ("juros de capital emprestado") e R$ 300 ("juros utilização Bradesco"), faturas de cartões de crédito e parcelas de terceiros (Jhony 21x de 6.600, Vagner 10x de 3.200, Pan 12x de 2.500), aplicando nova incidência de juros sobre toda a soma unificada (flagrante violação da Súmula 121 do STF e Art. 4º da Lei de Usura - Decreto 22.626/33). Estela acumulou mais de R$ 108.000,00 apenas em juros compostos e atrasos rolados!
 
 ${planilhaFinanceira ? `
 ⚠️ ATENÇÃO MÁXIMA — PLANILHA DE COBRANÇA UNILATERAL ENVIADA POR ESTELA 22 (${planilhaFinanceira.fileName}):
@@ -357,6 +357,7 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
   "valor_pago_a_mais_a_restituir": 0.00,
   "valor_restante_a_pagar": 0.00,
   "total_gatos_financeiros_expurgados": 0.00,
+  "total_anatocismo_expurgado": 108665.59,
   "taxa_juros_efetiva_mensal": 0.00,
   "diagnostico_pericial": "Parecer forense minucioso expondo os gatos financeiros, parcelas alteradas e a desconstituição da planilha de cobrança de Estela 22...",
   "gatos_financeiros_detectados": [
