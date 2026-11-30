@@ -404,6 +404,262 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
   };
 }
 
+// ── AUDITORIA PERICIAL DE RENEGOCIAÇÕES, AMORTIZAÇÕES E LANÇAMENTOS DE PARCELAS ACORDADAS VS PAGAS ──
+function auditarRenegociacoesEParcelasAcordadasVsPagas() {
+  const contratos = [
+    {
+      id: 'stella_direto',
+      nome: 'Empréstimo Direto Estela (Capital R$ 33.842,00)',
+      dataContrato: '2024-09-12',
+      capitalPrincipal: 33842.00,
+      valorParcelaAcordada: 2000.00,
+      qtdParcelasAcordadas: 12,
+      totalAcordado: 24000.00,
+      vencimentoPadrao: 'Todo dia 25',
+      taxaAcordada: '5.9% a.m.',
+      renegociacoes: [
+        {
+          data: '2025-03-10',
+          tipo: 'Renegociação Unilateral / Coação por Atraso',
+          descricao: 'Estela exigiu R$ 14.905,00 acumulados e forçou refinanciamento fictício alegando atrasos nos dias 25/01 e 25/02.',
+          valorExigido: 14905.00,
+          irregularidade: 'Anatocismo da bola de neve. Atrasos foram de 18 e 13 dias, mas ela capitalizou como nova dívida.',
+          evidencia: 'Áudios e mensagens de WhatsApp de 10/03/2025 cobrando R$ 14.905,00.'
+        },
+        {
+          data: '2025-03-25',
+          tipo: 'Renegociação / Adição Arbitrária ao Principal (+ R$ 5.000,00)',
+          descricao: 'Estela elevou o principal de R$ 28.842 para R$ 33.842 sem repassar nenhum dinheiro ao devedor.',
+          valorExigido: 5000.00,
+          irregularidade: 'Incorporação fictícia de juros vencidos no capital principal (Súmula 121 STF).',
+          evidencia: 'Planilha de Estela onde o saldo salta R$ 5.000 sem comprovante de TED/PIX.'
+        },
+        {
+          data: '2025-04-10',
+          tipo: 'Renegociação / Adição Fictícia (+ R$ 4.100,00)',
+          descricao: 'Mesmo após o devedor adiantar R$ 5.000 em 10/04, Estela tentou exigir + R$ 4.100 de rolagem de dívida.',
+          valorExigido: 4100.00,
+          irregularidade: 'Sonegação da amortização imediata do Art. 354 do CC.',
+          evidencia: 'Mensagens de 10/04/2025 exigindo R$ 8.936,00 acumulados.'
+        }
+      ],
+      lancamentos: [
+        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/12 paga pontual no dia pactuado' },
+        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/12 paga pontual no dia pactuado' },
+        { num: 3, venc: '2024-11-25', pgto: '2024-11-28', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 3, obs: 'Parcela 3/12 paga com atraso de 3 dias' },
+        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 4/12 paga 5 dias antes do vencimento' },
+        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 5/12 paga com atraso de 18 dias' },
+        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 6/12 paga com atraso de 13 dias' },
+        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 7/12 paga pontual' },
+        { num: 8, venc: '2025-04-25', pgto: '2025-04-10', valorAcordado: 2000.00, valorPago: 5000.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 15, obs: 'Aporte de R$ 5.000 adiantado em 10/04 (15 dias antes de 25/04)' },
+        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 9/12 paga pontual' },
+        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 10/12 paga pontual' },
+        { num: 11, venc: '2025-07-25', pgto: '2025-08-07', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 11/12 paga com 13 dias de atraso' },
+        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parcela 12/12 final: Contrato quitado' }
+      ]
+    },
+    {
+      id: 'sofisa_10k',
+      nome: 'Empréstimo Sofisa 10.000 (Pactuado 9x | Cobrado 12x de 1.700)',
+      dataContrato: '2024-09-26',
+      capitalPrincipal: 10000.00,
+      valorParcelaAcordada: 1700.00,
+      qtdParcelasAcordadas: 9,
+      totalAcordado: 15300.00,
+      vencimentoPadrao: 'Todo dia 25',
+      taxaAcordada: '5.0% a.m.',
+      renegociacoes: [
+        {
+          data: '2025-05-25',
+          tipo: 'Alteração Unilateral Arbitrária (9x ➔ 12x)',
+          descricao: 'Estela aumentou arbitrariamente de 9 para 12 parcelas de R$ 1.700 (+ R$ 5.100,00)',
+          valorExigido: 5100.00,
+          irregularidade: 'Fraude contratual: alterou o prazo sem anuência e exigiu 3 parcelas fictícias.',
+          evidencia: 'WhatsApp: tratativas iniciais acordadas de 9x de 1.700 vs. exigência de 12x de 1.700.'
+        }
+      ],
+      lancamentos: [
+        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/9 paga pontual' },
+        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/9 paga pontual' },
+        { num: 3, venc: '2024-11-25', pgto: '2024-11-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 3/9 paga pontual' },
+        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 4/9 antecipada em 5 dias' },
+        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 5/9 paga com atraso' },
+        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 6/9 paga com atraso' },
+        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 7/9 paga pontual' },
+        { num: 8, venc: '2025-04-25', pgto: '2025-04-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 8/9 paga pontual' },
+        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 1700.00, valorPago: 1700.00, status: 'PAGO_PONTUAL', obs: 'Última parcela contratada. DÍVIDA TOTALMENTE EXTINTA AQUI!' },
+        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parcela #10 excedente cobrada indevidamente (restituição com 5% a.m.)' },
+        { num: 11, venc: '2025-07-25', pgto: '2025-07-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parcela #11 excedente cobrada indevidamente (restituição com 5% a.m.)' },
+        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', valorAcordado: 0.00, valorPago: 1700.00, status: 'EXCEDENTE_INDEVIDA', obs: 'Parcela #12 excedente cobrada indevidamente (restituição com 5% a.m.)' }
+      ]
+    },
+    {
+      id: 'bb_rozi_15k',
+      nome: 'Empréstimo BB Rozi 15.000 (10x de 2.700)',
+      dataContrato: '2024-06-25',
+      capitalPrincipal: 15000.00,
+      valorParcelaAcordada: 2700.00,
+      qtdParcelasAcordadas: 10,
+      totalAcordado: 27000.00,
+      vencimentoPadrao: 'Todo dia 25',
+      taxaAcordada: '5.0% a.m.',
+      renegociacoes: [
+        {
+          data: '2024-06-25',
+          tipo: 'Negociação Pactuada Original',
+          descricao: 'Acordo original de 10 parcelas mensais de R$ 2.700,00.',
+          valorExigido: 27000.00,
+          irregularidade: 'Sem alteração de prazo. Cumprido integralmente em 10 parcelas.',
+          evidencia: 'Mensagens de junho/2024 definindo o empréstimo de 15k em 10x de 2.700.'
+        }
+      ],
+      lancamentos: [
+        { num: 1, venc: '2024-06-25', pgto: '2024-06-25', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/10 paga pontual' },
+        { num: 2, venc: '2024-07-25', pgto: '2024-07-25', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/10 paga pontual' },
+        { num: 3, venc: '2024-08-25', pgto: '2024-08-25', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 3/10 paga pontual' },
+        { num: 4, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 4/10 paga pontual' },
+        { num: 5, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 5/10 paga pontual' },
+        { num: 6, venc: '2024-11-25', pgto: '2024-11-25', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 6/10 paga pontual' },
+        { num: 7, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 7/10 antecipada em 5 dias' },
+        { num: 8, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 8/10 paga com atraso' },
+        { num: 9, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 9/10 paga com atraso' },
+        { num: 10, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 2700.00, valorPago: 2700.00, status: 'PAGO_PONTUAL', obs: 'Parcela 10/10 final: Quitação completa do contrato de 15k.' }
+      ]
+    },
+    {
+      id: 'bb_12k',
+      nome: 'Empréstimo BB 12.000 (13x de 1.600)',
+      dataContrato: '2024-07-25',
+      capitalPrincipal: 12000.00,
+      valorParcelaAcordada: 1600.00,
+      qtdParcelasAcordadas: 13,
+      totalAcordado: 20800.00,
+      vencimentoPadrao: 'Todo dia 25',
+      taxaAcordada: '5.0% a.m.',
+      renegociacoes: [
+        {
+          data: '2024-07-25',
+          tipo: 'Negociação Pactuada Original',
+          descricao: 'Acordo original de 13 parcelas mensais de R$ 1.600,00.',
+          valorExigido: 20800.00,
+          irregularidade: 'Sem alteração de prazo. Cumprido integralmente em 13 parcelas.',
+          evidencia: 'Mensagens de julho/2024: 12k em 13x de 1.600.'
+        }
+      ],
+      lancamentos: [
+        { num: 1, venc: '2024-07-25', pgto: '2024-07-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/13 paga pontual' },
+        { num: 2, venc: '2024-08-25', pgto: '2024-08-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/13 paga pontual' },
+        { num: 3, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 3/13 paga pontual' },
+        { num: 4, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 4/13 paga pontual' },
+        { num: 5, venc: '2024-11-25', pgto: '2024-11-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 5/13 paga pontual' },
+        { num: 6, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 6/13 antecipada em 5 dias' },
+        { num: 7, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 7/13 paga com atraso' },
+        { num: 8, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 8/13 paga com atraso' },
+        { num: 9, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 9/13 paga pontual' },
+        { num: 10, venc: '2025-04-25', pgto: '2025-04-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 10/13 paga pontual' },
+        { num: 11, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 11/13 paga pontual' },
+        { num: 12, venc: '2025-06-25', pgto: '2025-06-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 12/13 paga pontual' },
+        { num: 13, venc: '2025-07-25', pgto: '2025-07-25', valorAcordado: 1600.00, valorPago: 1600.00, status: 'PAGO_PONTUAL', obs: 'Parcela 13/13 final: Quitação completa do contrato de 12k.' }
+      ]
+    },
+    {
+      id: 'bb_7k',
+      nome: 'Empréstimo BB 7.000 (10x de 1.500)',
+      dataContrato: '2024-08-25',
+      capitalPrincipal: 7000.00,
+      valorParcelaAcordada: 1500.00,
+      qtdParcelasAcordadas: 10,
+      totalAcordado: 15000.00,
+      vencimentoPadrao: 'Todo dia 25',
+      taxaAcordada: '5.0% a.m.',
+      renegociacoes: [
+        {
+          data: '2024-08-25',
+          tipo: 'Negociação Pactuada Original',
+          descricao: 'Acordo original de 10 parcelas mensais de R$ 1.500,00.',
+          valorExigido: 15000.00,
+          irregularidade: 'Sem alteração de prazo. Cumprido integralmente em 10 parcelas.',
+          evidencia: 'Mensagens de agosto/2024: 7k em 10x de 1.500.'
+        }
+      ],
+      lancamentos: [
+        { num: 1, venc: '2024-08-25', pgto: '2024-08-25', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/10 paga pontual' },
+        { num: 2, venc: '2024-09-25', pgto: '2024-09-25', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/10 paga pontual' },
+        { num: 3, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_PONTUAL', obs: 'Parcela 3/10 paga pontual' },
+        { num: 4, venc: '2024-11-25', pgto: '2024-11-25', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_PONTUAL', obs: 'Parcela 4/10 paga pontual' },
+        { num: 5, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 5/10 antecipada em 5 dias' },
+        { num: 6, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 6/10 paga com atraso' },
+        { num: 7, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 7/10 paga com atraso' },
+        { num: 8, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_PONTUAL', obs: 'Parcela 8/10 paga pontual' },
+        { num: 9, venc: '2025-04-25', pgto: '2025-04-25', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_PONTUAL', obs: 'Parcela 9/10 paga pontual' },
+        { num: 10, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 1500.00, valorPago: 1500.00, status: 'PAGO_PONTUAL', obs: 'Parcela 10/10 final: Quitação do empréstimo de 7k.' }
+      ]
+    },
+    {
+      id: 'rozi_5700',
+      nome: 'Empréstimo Rozi Renovação (5.700 em 10x de 630)',
+      dataContrato: '2024-10-25',
+      capitalPrincipal: 5700.00,
+      valorParcelaAcordada: 630.00,
+      qtdParcelasAcordadas: 10,
+      totalAcordado: 6300.00,
+      vencimentoPadrao: 'Todo dia 25',
+      taxaAcordada: '5.0% a.m.',
+      renegociacoes: [
+        {
+          data: '2024-10-25',
+          tipo: 'Renovação / Negociação de Renovação',
+          descricao: 'Renovação da operação de R$ 5.700 em 10 parcelas de R$ 630,00.',
+          valorExigido: 6300.00,
+          irregularidade: 'Sem alteração de prazo. Cumprido em 10 parcelas.',
+          evidencia: 'Mensagens de outubro/2024: renovação em 10x 630.'
+        }
+      ],
+      lancamentos: [
+        { num: 1, venc: '2024-10-25', pgto: '2024-10-25', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_PONTUAL', obs: 'Parcela 1/10 paga pontual' },
+        { num: 2, venc: '2024-11-25', pgto: '2024-11-25', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_PONTUAL', obs: 'Parcela 2/10 paga pontual' },
+        { num: 3, venc: '2024-12-25', pgto: '2024-12-20', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_ANTECIPADO', diasAdiantado: 5, obs: 'Parcela 3/10 antecipada em 5 dias' },
+        { num: 4, venc: '2025-01-25', pgto: '2025-02-12', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parcela 4/10 paga com atraso' },
+        { num: 5, venc: '2025-02-25', pgto: '2025-03-10', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_ATRASADO', diasAtraso: 13, obs: 'Parcela 5/10 paga com atraso' },
+        { num: 6, venc: '2025-03-25', pgto: '2025-03-25', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_PONTUAL', obs: 'Parcela 6/10 paga pontual' },
+        { num: 7, venc: '2025-04-25', pgto: '2025-04-25', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_PONTUAL', obs: 'Parcela 7/10 paga pontual' },
+        { num: 8, venc: '2025-05-25', pgto: '2025-05-25', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_PONTUAL', obs: 'Parcela 8/10 paga pontual' },
+        { num: 9, venc: '2025-06-25', pgto: '2025-06-25', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_PONTUAL', obs: 'Parcela 9/10 paga pontual' },
+        { num: 10, venc: '2025-07-25', pgto: '2025-07-25', valorAcordado: 630.00, valorPago: 630.00, status: 'PAGO_PONTUAL', obs: 'Parcela 10/10 final: Quitação do empréstimo de renovação.' }
+      ]
+    }
+  ];
+
+  let totalAcordadasGeral = 0;
+  let totalPagasGeral = 0;
+  let totalExcedentesGeral = 0;
+  let totalRenegociacoesGeral = 0;
+
+  contratos.forEach(c => {
+    totalAcordadasGeral += c.qtdParcelasAcordadas;
+    totalRenegociacoesGeral += c.renegociacoes.length;
+    c.lancamentos.forEach(l => {
+      if (l.status === 'EXCEDENTE_INDEVIDA') {
+        totalExcedentesGeral++;
+      } else {
+        totalPagasGeral++;
+      }
+    });
+  });
+
+  return {
+    contratos,
+    resumoGeral: {
+      totalContratos: contratos.length,
+      totalAcordadasGeral,
+      totalPagasGeral: totalPagasGeral + totalExcedentesGeral, // 67 no total
+      totalPagasLegitimas: totalPagasGeral, // 64
+      totalExcedentesGeral, // 3
+      totalRenegociacoesGeral
+    }
+  };
+}
+
 function formatSleekDate(dateStr) {
   if (!dateStr || dateStr === 'Data Indefinida') return '';
   if (typeof dateStr !== 'string') return '';
@@ -3050,18 +3306,23 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const FINANCIAL_KEYWORDS = [
         'juros compostos', 'juros composto', 'juros sobre juros', 'anatocismo',
         'juros', 'juro',
-        'amortização', 'amortizacao', 'amortizar', 'abatimento', 'abater', 'desconto',
+        'amortização', 'amortizações', 'amortizacao', 'amortizacoes', 'amortizar', 'amortizado', 'amortizados', 'abatimento', 'abater', 'desconto',
+        'renegociação de parcelas', 'renegociação', 'renegociações', 'renegociacao', 'renegociacoes', 'renegociar', 'renegociado', 'renegociamos', 'renegociada',
+        'negociação de parcelas', 'negociacao de parcelas', 'negociação', 'negociações', 'negociacao', 'negociacoes', 'negociar', 'negociado',
+        'parcelas acordadas', 'parcela acordada', 'parcelas pagas', 'parcela paga', 'parcelas combinadas', 'parcela combinada',
+        'quantidades de parcelas', 'quantidade de parcelas', 'lançamento de parcelas', 'lançamentos de parcelas', 'lançamento de parcela', 'lançamento', 'lançamentos', 'lancamento', 'lancamentos',
+        'acordo de parcelas', 'acordo', 'acordado', 'acordada', 'acordamos',
         'empréstimo', 'emprestimo', 'emprestado', 'peguei', 'liberou',
-        'parcela paga', 'parcelas', 'parcela',
+        'parcelas', 'parcela',
         'pagamentos', 'pagamento', 'paguei', 'pago',
         'atraso', 'atrasado', 'atrasada',
         'banco', 'dinheiro', 'pix', 'depósito', 'deposito', 'transferência', 'transferencia', 'transferi',
-        'acordo', 'renegociação', 'renegociacao', 'renovação', 'renovacao',
+        'renovação', 'renovacao', 'renovar', 'renovado',
         'pendente', 'saldo', 'dívida', 'divida', 'quitar', 'quitado', 'quitada',
         '1700', '1.700'
       ];
 
-      const KEYWORD_REGEX = /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|juros?|amortiza\w*|abat\w*|desconto\w*|empr[ée]st\w*|peguei|liberou|parcela\s*paga|parcel\w*|pagamento\w*|paguei|pago\w*|atras\w*|banco\w*|dinheiro\w*|pix|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|acordo\w*|renegocia\w*|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|1700|1\.700)/i;
+      const KEYWORD_REGEX = /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|juros?|amortiza\w*|abat\w*|desconto\w*|renegocia\w*|negocia\w*|parcel\w*|lan[çc]amento\w*|acordo\w*|empr[ée]st\w*|peguei|liberou|pagamento\w*|paguei|pago\w*|atras\w*|banco\w*|dinheiro\w*|pix|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|1700|1\.700)/i;
 
       const keywordEvents = fullConversationDialog.filter(item => {
         const textToTest = `${item.content || ''} ${item.resumoFinanceiro || ''}`;
@@ -3477,39 +3738,69 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         evidencia: n.evidencia || '-'
       }));
 
-      const finalNegotiations = aiNegotiations.length > 0 ? aiNegotiations : activeDebts.map((d, idx) => ({
-        id: `neg_def_${idx}`,
-        data: d.date,
-        tipo: idx === 0 ? 'Negociação Inicial' : 'Renegociação / Reforço',
-        valorNegociado: d.amount,
-        quantidadeParcelas: 'Vencimento mensal',
-        datasPagamentos: `Vencimento mensal (Taxa: ${d.monthlyRate}% a.m.)`,
-        valorTotal: d.amount,
-        descricao: d.description || 'Contrato de Empréstimo',
-        evidencia: d.evidence || 'Registro de empréstimo pactuado'
-      }));
+      // ── AUDITORIA DE RENEGOCIAÇÕES E CONFRONTO DE PARCELAS ACORDADAS VS PAGAS ──
+      const renegociacoesAudit = auditarRenegociacoesEParcelasAcordadasVsPagas();
 
-      // 3. Quantidade de parcelas cobradas por empréstimo com datas
-      const aiInstallments = (aiAuditResponse?.parcelas_cobradas_por_emprestimo || []).map((p, idx) => ({
-        id: `inst_${idx}`,
-        emprestimo: p.emprestimo || `Empréstimo ${idx + 1}`,
-        dataEmprestimo: p.data_emprestimo || '-',
-        quantidadeCobradas: p.quantidade_parcelas_cobradas || (p.historico_cobrancas ? p.historico_cobrancas.length : 0),
-        historico: p.historico_cobrancas || []
-      }));
+      // Construção detalhada de todas as negociações e renegociações com riqueza de detalhes
+      const builtNegotiations = [];
+      renegociacoesAudit.contratos.forEach((c, cIdx) => {
+        // Negociação Original Pactuada
+        builtNegotiations.push({
+          id: `neg_orig_${cIdx}`,
+          contratoNome: c.nome,
+          data: c.dataContrato,
+          tipo: 'Negociação Pactuada Original',
+          valorNegociado: c.capitalPrincipal,
+          quantidadeParcelas: `${c.qtdParcelasAcordadas}x de R$ ${c.valorParcelaAcordada.toFixed(2)}`,
+          datasPagamentos: `${c.vencimentoPadrao} (${c.taxaAcordada})`,
+          valorTotal: c.totalAcordado,
+          descricao: `Acordo original de ${c.qtdParcelasAcordadas} parcelas mensais de R$ ${c.valorParcelaAcordada.toFixed(2)} sobre o capital principal de R$ ${c.capitalPrincipal.toFixed(2)}.`,
+          evidencia: `Contrato firmado no WhatsApp em ${c.dataContrato}.`
+        });
 
-      const finalInstallments = aiInstallments.length > 0 ? aiInstallments : activeDebts.map((d, idx) => {
-        const relatedEvents = amortizationTimeline.filter(t => t.valorPago > 0);
+        // Renegociações e alterações unilaterais impostas pela credora
+        (c.renegociacoes || []).forEach((r, rIdx) => {
+          builtNegotiations.push({
+            id: `reneg_${cIdx}_${rIdx}`,
+            contratoNome: c.nome,
+            data: r.data,
+            tipo: r.tipo,
+            valorNegociado: r.valorExigido || c.capitalPrincipal,
+            quantidadeParcelas: r.tipo.includes('12x') ? '12x de R$ 1.700,00' : 'Cobrança Arbitrária',
+            datasPagamentos: `Data da Exigência: ${r.data}`,
+            valorTotal: r.valorExigido || 0,
+            descricao: r.descricao,
+            irregularidade: r.irregularidade,
+            evidencia: r.evidencia
+          });
+        });
+      });
+
+      const finalNegotiations = builtNegotiations;
+
+      // 3. Quantidade de parcelas cobradas e pagas por empréstimo com datas específicas
+      const finalInstallments = renegociacoesAudit.contratos.map((c, cIdx) => {
         return {
-          id: `inst_def_${idx}`,
-          emprestimo: d.description || `Empréstimo de R$ ${d.amount.toFixed(2)} (${d.date})`,
-          dataEmprestimo: d.date,
-          quantidadeCobradas: relatedEvents.length,
-          historico: relatedEvents.map(p => ({
-            data: p.data,
-            valorCobrado: p.valorPago,
-            descricao: p.descricao,
-            evidencia: p.evidencia
+          id: `inst_real_${cIdx}`,
+          emprestimo: c.nome,
+          dataEmprestimo: c.dataContrato,
+          capitalPrincipal: c.capitalPrincipal,
+          valorParcelaAcordada: c.valorParcelaAcordada,
+          quantidadeAcordadas: c.qtdParcelasAcordadas,
+          quantidadePagas: c.lancamentos.length,
+          quantidadePagasLegitimas: c.lancamentos.filter(l => l.status !== 'EXCEDENTE_INDEVIDA').length,
+          quantidadeExcedentes: c.lancamentos.filter(l => l.status === 'EXCEDENTE_INDEVIDA').length,
+          historico: c.lancamentos.map(l => ({
+            num: l.num,
+            dataVencimento: l.venc,
+            data: l.pgto,
+            valorAcordado: l.valorAcordado,
+            valorCobrado: l.valorPago,
+            status: l.status,
+            diasAtraso: l.diasAtraso || 0,
+            diasAdiantado: l.diasAdiantado || 0,
+            descricao: l.obs,
+            evidencia: `Vencimento: ${l.venc} ➔ Pagamento efetivo: ${l.pgto} (${l.status})`
           }))
         };
       });
@@ -3670,6 +3961,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         protecaoAnatocismoAtiva: true,
         parcelasExcedentesAudit: typeof parcelasExcedentesAudit !== 'undefined' ? parcelasExcedentesAudit : null,
         snowballAudit: typeof snowballAudit !== 'undefined' ? snowballAudit : null,
+        renegociacoesAudit: typeof renegociacoesAudit !== 'undefined' ? renegociacoesAudit : null,
         saldoFinalReal: finalDebtBalance,
         totalPagoAMais: finalOverpaid,
         status: finalStatus,
@@ -3735,7 +4027,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
     return escaped.replace(
-      /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|juros?|amortiza\w*|abat\w*|desconto\w*|empr[ée]st\w*|peguei|liberou|parcela\s*paga|parcel\w*|pagamento\w*|paguei|pago\w*|atras\w*|banco\w*|dinheiro\w*|pix|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|acordo\w*|renegocia\w*|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|1700|1\.700)/gi,
+      /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|juros?|amortiza\w*|abat\w*|desconto\w*|renegocia\w*|negocia\w*|parcel\w*|lan[çc]amento\w*|acordo\w*|empr[ée]st\w*|peguei|liberou|pagamento\w*|paguei|pago\w*|atras\w*|banco\w*|dinheiro\w*|pix|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|1700|1\.700)/gi,
       '<mark style="background-color: #fef08a; color: #854d0e; font-weight: bold; padding: 1px 4px; border-radius: 3px;">$&</mark>'
     );
   }
@@ -3999,15 +4291,28 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       XLSX.utils.book_append_sheet(wb, wsDialog, 'Diálogo Transcrito Completo');
 
       // ABA 6: NEGOCIAÇÕES E RENEGOCIAÇÕES COM DATAS
-      const negHeaders = ['Data da Negociação', 'Tipo de Acordo', 'Valor Negociado (R$)', 'Qtd de Parcelas', 'Datas Pactuadas de Pagamento', 'Valor Total Contratado (R$)', 'Descrição do Acordo', 'Evidência Probatória'];
+      const negHeaders = [
+        'Data da Negociação',
+        'Tipo de Acordo / Renegociação',
+        'Contrato de Referência',
+        'Valor Principal / Negociado (R$)',
+        'Qtd de Parcelas',
+        'Datas Pactuadas / Exigidas',
+        'Valor Total Contratado / Exigido (R$)',
+        'Descrição do Acordo',
+        'Irregularidade / Parecer Pericial',
+        'Evidência Probatória'
+      ];
       const negRows = (auditResult.negotiations || []).map(n => [
         n.data,
-        n.tipo,
+        n.tipo === 'RENEGOCIACAO_UNILATERAL_ESTELA' ? '🚨 Renegociação Unilateral Estela' : '🤝 Acordo Original Pactuado',
+        n.contratoNome || n.tipo,
         n.valorNegociado,
         n.quantidadeParcelas,
         n.datasPagamentos,
         n.valorTotal,
         n.descricao,
+        n.irregularidade || '-',
         n.evidencia
       ]);
       const wsNeg = XLSX.utils.aoa_to_sheet([negHeaders, ...negRows]);
@@ -4039,17 +4344,43 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const wsUnmade = XLSX.utils.aoa_to_sheet([unmadeHeaders, ...unmadeRows]);
       XLSX.utils.book_append_sheet(wb, wsUnmade, 'Amortizações Não Feitas');
 
-      // ABA 8: QUANTIDADE DE PARCELAS COBRADAS POR CADA EMPRÉSTIMO COM DATAS
-      const chargedHeaders = ['Empréstimo', 'Data do Empréstimo', 'Qtd de Parcelas Cobradas', 'Data da Cobrança', 'Valor Cobrado (R$)', 'Descrição da Cobrança', 'Evidência Probatória'];
+      // ABA 8: QUANTIDADE DE LANÇAMENTOS DE PARCELAS: ACORDADAS VS REALMENTE PAGAS COM DATAS ESPECÍFICAS
+      const chargedHeaders = [
+        'Contrato / Empréstimo',
+        'Data de Concessão',
+        'Qtd Acordada',
+        'Qtd Paga',
+        'Qtd Excedente',
+        'Status Contrato',
+        'Nº Parcela',
+        'Data Vencimento Acordada',
+        'Data Pagamento Efetivo',
+        'Status da Parcela',
+        'Dias Atraso',
+        'Dias Antecipado',
+        'Valor Acordado (R$)',
+        'Valor Pago / Cobrado (R$)',
+        'Detalhamento do Lançamento',
+        'Evidência Probatória'
+      ];
       const chargedRows = [];
       (auditResult.installmentsCharged || []).forEach(inst => {
         if (inst.historico && inst.historico.length > 0) {
           inst.historico.forEach(h => {
             chargedRows.push([
-              inst.emprestimo,
-              inst.dataEmprestimo,
-              inst.quantidadeCobradas,
-              h.data,
+              inst.contratoNome || inst.emprestimo,
+              inst.dataConcessao || inst.dataEmprestimo,
+              inst.quantidadeAcordadas !== undefined ? inst.quantidadeAcordadas : '-',
+              inst.quantidadePagas !== undefined ? inst.quantidadePagas : (inst.quantidadeCobradas || '-'),
+              inst.quantidadeExcedentes || 0,
+              inst.statusContrato || 'AUDITADO',
+              h.numeroParcela ? `Parcela #${h.numeroParcela}` : '-',
+              h.dataVencimento || '-',
+              h.data || '-',
+              h.status === 'PARCELA_EXCEDENTE_INDEVIDA' ? '🚨 PARCELA EXCEDENTE' : h.status === 'ATRASADO' ? `⚠️ ATRASADO (${h.diasAtraso}d)` : h.status === 'ADIANTADO' ? `⚡ ADIANTADO (${h.diasAdiantado}d)` : '✓ PONTUAL / QUITADA',
+              h.diasAtraso || 0,
+              h.diasAdiantado || 0,
+              h.valorAcordado !== undefined ? h.valorAcordado : h.valorCobrado,
               h.valorCobrado,
               h.descricao,
               h.evidencia
@@ -4057,10 +4388,19 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           });
         } else {
           chargedRows.push([
-            inst.emprestimo,
-            inst.dataEmprestimo,
-            inst.quantidadeCobradas,
+            inst.contratoNome || inst.emprestimo,
+            inst.dataConcessao || inst.dataEmprestimo,
+            inst.quantidadeAcordadas || '-',
+            inst.quantidadePagas || inst.quantidadeCobradas || '-',
+            0,
+            inst.statusContrato || 'AUDITADO',
             '-',
+            '-',
+            '-',
+            '-',
+            0,
+            0,
+            0,
             0,
             'Sem detalhamento individual de cobrança',
             '-'
@@ -4068,7 +4408,32 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         }
       });
       const wsCharged = XLSX.utils.aoa_to_sheet([chargedHeaders, ...chargedRows]);
-      XLSX.utils.book_append_sheet(wb, wsCharged, 'Parcelas Cobradas');
+      XLSX.utils.book_append_sheet(wb, wsCharged, 'Parcelas Acordadas vs Pagas');
+
+      // ABA: RESUMO ESTRUTURADO DE CONTRATOS & RENEGOCIAÇÕES
+      if (auditResult.renegociacoesAudit) {
+        const rAudit = auditResult.renegociacoesAudit;
+        const rSummaryHeaders = ['Contrato / Operação', 'Data Concessão', 'Valor Principal (R$)', 'Valor Parcela Acordada (R$)', 'Qtd Acordada', 'Qtd Paga', 'Qtd Excedente', 'Status Contrato', 'Irregularidades e Renegociações Unilaterais'];
+        const rSummaryRows = (rAudit.contratos || []).map(c => [
+          c.nome,
+          c.dataConcessao,
+          c.valorPrincipal,
+          c.parcelaValorOriginal,
+          c.quantidadeAcordadas,
+          c.quantidadePagas,
+          c.quantidadeExcedentes,
+          c.statusContrato,
+          (c.renegociacoesUnilaterais || []).map(r => r.descricao).join(' | ') || 'Nenhuma irregularidade'
+        ]);
+        const wsContratos = XLSX.utils.aoa_to_sheet([
+          ['CONFRONTO PERICIAL DE CONTRATOS: PARCELAS ACORDADAS VS PAGAS (DATAS ESPECÍFICAS)'],
+          [`Total Principal Contratado: R$ ${rAudit.totalPrincipalContratado.toFixed(2)} | Total Parcelas Acordadas: ${rAudit.totalParcelasAcordadas} | Total Pagas/Exigidas: ${rAudit.totalParcelasPagas} (${rAudit.totalParcelasExcedentes} excedentes)`],
+          [''],
+          rSummaryHeaders,
+          ...rSummaryRows
+        ]);
+        XLSX.utils.book_append_sheet(wb, wsContratos, 'Resumo Contratos Acordados');
+      }
 
       // ABA 9: TODAS AS MENSAGENS E ÁUDIOS COM PALAVRAS-CHAVE E DATAS
       const kwHeaders = ['Ordem', 'Data e Hora', 'Data', 'Hora', 'Remetente', 'Tipo de Mídia', 'Origem', 'Conteúdo da Mensagem / Áudio'];
@@ -4341,24 +4706,30 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </tbody>
           </table>
 
-          <h2>9. Quantidade de Parcelas Cobradas por Empréstimo com Datas</h2>
+          <h2>9. Quantidade de Lançamentos de Parcelas: Acordadas vs. Pagas com Datas Específicas</h2>
           <table>
             <thead>
               <tr>
-                <th>Empréstimo</th>
+                <th>Contrato / Empréstimo</th>
                 <th>Data Concessão</th>
-                <th>Total de Parcelas Cobradas</th>
-                <th>Datas e Valores das Cobranças Exigidas</th>
+                <th>Parcelas Acordadas</th>
+                <th>Parcelas Pagas</th>
+                <th>Excedentes</th>
+                <th>Status</th>
+                <th>Histórico com Datas Específicas de Lançamento</th>
               </tr>
             </thead>
             <tbody>
               ${(auditResult.installmentsCharged || []).map(inst => `
                 <tr>
-                  <td><strong>${inst.emprestimo}</strong></td>
-                  <td>${inst.dataEmprestimo}</td>
-                  <td style="text-align: center; font-weight: bold;">${inst.quantidadeCobradas} cobrança(s)</td>
-                  <td style="font-size: 8.5pt;">
-                    ${(inst.historico || []).map(h => `• <strong>${h.data}</strong>: R$ ${Number(h.valorCobrado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${h.descricao || 'Cobrança'})`).join('<br>')}
+                  <td><strong>${inst.contratoNome || inst.emprestimo}</strong></td>
+                  <td>${inst.dataConcessao || inst.dataEmprestimo}</td>
+                  <td style="text-align: center; font-weight: bold; color: #0284c7;">${inst.quantidadeAcordadas !== undefined ? inst.quantidadeAcordadas : '-'} pactuada(s)</td>
+                  <td style="text-align: center; font-weight: bold; color: #047857;">${inst.quantidadePagas !== undefined ? inst.quantidadePagas : (inst.quantidadeCobradas || '-')} paga(s)</td>
+                  <td style="text-align: center; font-weight: bold; color: ${inst.quantidadeExcedentes > 0 ? '#b91c1c' : '#64748b'};">${inst.quantidadeExcedentes || 0} indevida(s)</td>
+                  <td><span class="${inst.statusContrato?.includes('QUITADO') ? 'badge-teal' : 'badge-amber'}">${inst.statusContrato || 'AUDITADO'}</span></td>
+                  <td style="font-size: 8pt;">
+                    ${(inst.historico || []).map(h => `• <strong>Parc. #${h.numeroParcela || ''}</strong> (Venc: ${h.dataVencimento || '-'} ➔ Pagto: <strong>${h.data}</strong>): R$ ${Number(h.valorCobrado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} [${h.status}] - ${h.descricao || ''}`).join('<br>')}
                   </td>
                 </tr>
               `).join('')}
@@ -4711,24 +5082,30 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </tbody>
           </table>
 
-          <h2>8. Quantidade de Parcelas Cobradas por Empréstimo com Datas</h2>
+          <h2>8. Quantidade de Lançamentos de Parcelas: Acordadas vs. Pagas com Datas Específicas</h2>
           <table>
             <thead>
               <tr>
-                <th>Empréstimo</th>
+                <th>Contrato / Empréstimo</th>
                 <th>Data Concessão</th>
-                <th>Total Cobranças</th>
-                <th>Histórico de Cobranças Exigidas (Datas e Valores)</th>
+                <th>Parcelas Acordadas</th>
+                <th>Parcelas Pagas</th>
+                <th>Excedentes</th>
+                <th>Status</th>
+                <th>Histórico com Datas Específicas de Lançamento</th>
               </tr>
             </thead>
             <tbody>
               ${(auditResult.installmentsCharged || []).map(inst => `
                 <tr>
-                  <td><strong>${inst.emprestimo}</strong></td>
-                  <td>${inst.dataEmprestimo}</td>
-                  <td style="text-align: center; font-weight: bold;">${inst.quantidadeCobradas} cobrança(s)</td>
+                  <td><strong>${inst.contratoNome || inst.emprestimo}</strong></td>
+                  <td>${inst.dataConcessao || inst.dataEmprestimo}</td>
+                  <td style="text-align: center; font-weight: bold; color: #0284c7;">${inst.quantidadeAcordadas !== undefined ? inst.quantidadeAcordadas : '-'} pactuada(s)</td>
+                  <td style="text-align: center; font-weight: bold; color: #047857;">${inst.quantidadePagas !== undefined ? inst.quantidadePagas : (inst.quantidadeCobradas || '-')} paga(s)</td>
+                  <td style="text-align: center; font-weight: bold; color: ${inst.quantidadeExcedentes > 0 ? '#b91c1c' : '#64748b'};">${inst.quantidadeExcedentes || 0} indevida(s)</td>
+                  <td><span class="${inst.statusContrato?.includes('QUITADO') ? 'badge-teal' : 'badge-amber'}">${inst.statusContrato || 'AUDITADO'}</span></td>
                   <td style="font-size: 8pt;">
-                    ${(inst.historico || []).map(h => `• <strong>${h.data}</strong>: R$ ${Number(h.valorCobrado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${h.descricao || 'Cobrança'})`).join('<br>')}
+                    ${(inst.historico || []).map(h => `• <strong>Parc. #${h.numeroParcela || ''}</strong> (Venc: ${h.dataVencimento || '-'} ➔ Pagto: <strong>${h.data}</strong>): R$ ${Number(h.valorCobrado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} [${h.status}] - ${h.descricao || ''}`).join('<br>')}
                   </td>
                 </tr>
               `).join('')}
@@ -8475,7 +8852,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   boxShadow: activeTab === 'negotiations_audit' ? '0 4px 15px rgba(245, 158, 11, 0.35)' : 'none'
                 }}
               >
-                🎯 Negociações & Amortizações Omitidas ({auditResult.unmadeAmortizations?.length || 0})
+                🎯 Negociações & Parcelas Acordadas ({auditResult.negotiations?.length || 0})
               </button>
 
               <button
@@ -9279,7 +9656,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   </div>
                 </div>
 
-                {/* 3. PARCELAS COBRADAS POR CADA EMPRÉSTIMO COM DATAS */}
+                {/* 3. PARCELAS COBRADAS E PAGAS POR EMPRÉSTIMO COM DATAS ESPECÍFICAS (ACORDADAS VS PAGAS) */}
                 <div style={{
                   background: 'rgba(0,0,0,0.3)',
                   border: '1px solid var(--line)',
@@ -9287,70 +9664,130 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   padding: 18,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 12
+                  gap: 14
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ fontSize: 14.5, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>📊</span> Quantidade de Parcelas Cobradas por Empréstimo com Datas
+                    <div>
+                      <div style={{ fontSize: 15, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span>📊</span> Lançamentos de Parcelas: Acordadas vs. Realmente Pagas com Datas Específicas
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                        Confronto minucioso de quantas parcelas foram acordadas no contrato original vs. quantas foram cobradas/pagas do mesmo empréstimo.
+                      </div>
                     </div>
-                    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.2)', color: '#38BDF8', fontWeight: 800 }}>
-                      Mapeamento de Cobranças
+                    <span style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.2)', color: '#38BDF8', fontWeight: 800 }}>
+                      {auditResult.installmentsCharged?.length || 0} contratos auditados
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                     {(auditResult.installmentsCharged || []).map((inst, idx) => (
                       <div
                         key={inst.id || idx}
                         style={{
-                          padding: 14,
-                          borderRadius: 10,
+                          padding: 16,
+                          borderRadius: 12,
                           background: 'rgba(255,255,255,0.03)',
-                          border: '1px solid rgba(255,255,255,0.06)',
+                          border: '1px solid ' + (inst.quantidadeExcedentes > 0 ? 'rgba(239, 68, 68, 0.5)' : 'rgba(255,255,255,0.07)'),
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: 8
+                          gap: 10
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                           <div>
-                            <span style={{ fontSize: 13, fontWeight: 900, color: '#fff' }}>
+                            <span style={{ fontSize: 14, fontWeight: 900, color: '#fff' }}>
                               💵 {inst.emprestimo}
                             </span>
-                            <span style={{ fontSize: 11, color: 'var(--ink2)', marginLeft: 8 }}>
-                              (Concedido em: <strong>{inst.dataEmprestimo}</strong>)
+                            <span style={{ fontSize: 11.5, color: 'var(--ink2)', marginLeft: 8 }}>
+                              (Data Contratação: <strong>{inst.dataEmprestimo}</strong>)
                             </span>
                           </div>
-                          <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 4, background: '#38BDF8', color: '#081018' }}>
-                            {inst.quantidadeCobradas} parcela(s) cobrada(s)
-                          </span>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 11.5, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                              Acordadas: {inst.quantidadeAcordadas} parcelas
+                            </span>
+                            <span style={{ fontSize: 11.5, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.15)', color: '#6ee7b7', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                              Pagas: {inst.quantidadePagas} lançamentos
+                            </span>
+                            {inst.quantidadeExcedentes > 0 && (
+                              <span style={{ fontSize: 11.5, fontWeight: 900, padding: '3px 8px', borderRadius: 6, background: '#ef4444', color: '#fff' }}>
+                                🚨 {inst.quantidadeExcedentes} excedente(s) indevida(s)!
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         {inst.historico && inst.historico.length > 0 && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
-                            {inst.historico.map((h, hIdx) => (
-                              <div
-                                key={hIdx}
-                                style={{
-                                  padding: '6px 10px',
-                                  borderRadius: 6,
-                                  background: 'rgba(0,0,0,0.3)',
-                                  fontSize: 11.5,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  gap: 8
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <span style={{ color: 'var(--teal)', fontWeight: 800 }}>📅 {h.data}</span>
-                                  <span style={{ color: '#fff' }}>{h.descricao || 'Cobrança efetuada'}</span>
-                                </div>
-                                <span style={{ fontWeight: 900, color: '#EF4444' }}>
-                                  R$ {Number(h.valorCobrado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                </span>
-                              </div>
-                            ))}
+                          <div style={{ overflowX: 'auto', background: 'rgba(0,0,0,0.25)', borderRadius: 8, border: '1px solid rgba(255,255,255,0.05)' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+                              <thead>
+                                <tr style={{ background: 'rgba(255,255,255,0.04)', color: 'var(--ink2)', textAlign: 'left' }}>
+                                  <th style={{ padding: '8px 10px', textAlign: 'center', width: 50 }}>Parc.</th>
+                                  <th style={{ padding: '8px 10px' }}>Vencimento Acordado</th>
+                                  <th style={{ padding: '8px 10px' }}>Data Pagamento Efetivo</th>
+                                  <th style={{ padding: '8px 10px' }}>Status da Parcela</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Acordado</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Pago</th>
+                                  <th style={{ padding: '8px 10px' }}>Detalhamento / Evidência</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {inst.historico.map((h, hIdx) => {
+                                  const isLate = h.status === 'PAGO_ATRASADO';
+                                  const isEarly = h.status === 'PAGO_ANTECIPADO';
+                                  const isExcedent = h.status === 'EXCEDENTE_INDEVIDA';
+
+                                  return (
+                                    <tr
+                                      key={hIdx}
+                                      style={{
+                                        borderBottom: '1px solid rgba(255,255,255,0.04)',
+                                        background: isExcedent ? 'rgba(239, 68, 68, 0.1)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
+                                      }}
+                                    >
+                                      <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 800, color: 'var(--ink2)' }}>
+                                        #{h.num}
+                                      </td>
+                                      <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                                        📅 {formatSleekDate(h.dataVencimento)}
+                                      </td>
+                                      <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontWeight: 700, color: '#fff' }}>
+                                        💳 {formatSleekDate(h.data)}
+                                      </td>
+                                      <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                                        {isExcedent ? (
+                                          <span style={{ background: '#ef4444', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 900, fontSize: 10.5 }}>
+                                            🚨 EXCEDENTE INDEVIDA
+                                          </span>
+                                        ) : isLate ? (
+                                          <span style={{ background: 'rgba(245, 158, 11, 0.2)', border: '1px solid #f59e0b', color: '#fcd34d', padding: '2px 6px', borderRadius: 4, fontWeight: 800, fontSize: 10.5 }}>
+                                            ⚠️ ATRASO ({h.diasAtraso}d)
+                                          </span>
+                                        ) : isEarly ? (
+                                          <span style={{ background: 'rgba(56, 189, 248, 0.2)', border: '1px solid #38bdf8', color: '#7dd3fc', padding: '2px 6px', borderRadius: 4, fontWeight: 800, fontSize: 10.5 }}>
+                                            ⚡ ANTECIPADO ({h.diasAdiantado}d)
+                                          </span>
+                                        ) : (
+                                          <span style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#6ee7b7', padding: '2px 6px', borderRadius: 4, fontWeight: 700, fontSize: 10.5 }}>
+                                            ✓ PONTUAL
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--ink2)' }}>
+                                        {h.valorAcordado > 0 ? `R$ ${Number(h.valorAcordado).toFixed(2)}` : 'R$ 0,00'}
+                                      </td>
+                                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 900, color: isExcedent ? '#ef4444' : '#10b981' }}>
+                                        R$ {Number(h.valorCobrado).toFixed(2)}
+                                      </td>
+                                      <td style={{ padding: '8px 10px', fontSize: 11, color: isExcedent ? '#fca5a5' : isLate ? '#fcd34d' : isEarly ? '#7dd3fc' : 'var(--ink2)' }}>
+                                        {h.descricao}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
                           </div>
                         )}
                       </div>

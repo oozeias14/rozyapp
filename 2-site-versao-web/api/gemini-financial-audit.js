@@ -124,8 +124,9 @@ export default async function handler(req, res) {
     const taxaMatch = text.match(/(\d+(?:[.,]\d+)?\s*%\s*(?:ao\s*m[êe]s|a\.m\.|de\s*juros)?)/i);
     const taxa = taxaMatch ? taxaMatch[1] : '';
 
-    // 3. Menção a amortização ou abatimento da dívida
-    const isAmort = /(amortiz|abater|abatimento|descontar|quitar\s*principal|abateu|amortizou)/i.test(text);
+    // 3. Menção a amortização, abatimento, renegociação ou parcelas acordadas
+    const isAmort = /(amortiz|abater|abatimento|descontar|quitar\s*principal|abateu|amortizou|amortizaç|amortizac)/i.test(text);
+    const isReneg = /(renegocia|renegociar|renegociad|renegociac|negociaç|negociac|acordo\s*de\s*parcela|parcelas?\s*acordadas?|parcelas?\s*pagas?|lan[çc]amento\s*de\s*parcela)/i.test(text);
 
     // 4. Resumo financeiro
     let resumo = '';
@@ -133,6 +134,7 @@ export default async function handler(req, res) {
       resumo = `Diálogo com valores: ${valores.map(v => `R$ ${v.toFixed(2)}`).join(', ')}`;
       if (taxa) resumo += ` | Taxa citada: ${taxa}`;
       if (isAmort) resumo += ` | Cita amortização/abatimento`;
+      if (isReneg) resumo += ` | Cita renegociação/parcelas acordadas`;
     } else {
       resumo = text.length > 120 ? `${text.slice(0, 117)}...` : text;
     }
@@ -142,6 +144,7 @@ export default async function handler(req, res) {
       valores_mencionados: valores,
       taxa_juros_mencionada: taxa,
       amortizacao_mencionada: isAmort,
+      renegociacao_mencionada: isReneg,
       resumo_financeiro: resumo
     };
   }
@@ -332,7 +335,12 @@ INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
    - Lançamentos duplicados ou valores fictícios incluídos no "Capital de terceiros" ou cartões.
 3. Confronto Oficial: Planilha da Credora vs. Realidade Apurada:
    - Monte um comparativo para cada operação: Valor cobrado na planilha vs. Valor real devido/quitado vs. Diferença indevida (Gato).
-4. Veredito final:
+4. Auditoria Detalhada de Renegociações, Amortizações e Lançamentos de Parcelas:
+   - Identifique com riqueza de detalhes todas as negociações e renegociações de parcelas.
+   - QUANTIDADE DE PARCELAS ACORDADAS originalmente para cada empréstimo e valor de cada parcela.
+   - QUANTIDADE DE PARCELAS REALMENTE PAGAS do mesmo empréstimo com as DATAS ESPECÍFICAS de cada lançamento.
+   - Casos onde a credora forçou renegociações unilaterais de atrasos somando juros ao capital (bola de neve).
+5. Veredito final:
    - Total real emprestado vs. Total comprovadamente pago.
    - Saldo final recalculado sem os gatos financeiros.
    - Demonstração se a devedora já quitou e tem direito à repetição de indébito (restituição de valores pagos a mais).
@@ -420,51 +428,7 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
       "valor_evento": 0.00,
       "juros_periodo": 0.00,
       "amortizacao_capital": 0.00,
-      "saldo_devedor_recalculado": 0.00
-    }
-  ]
-}
-      "emprestimo_referencia": "Nome ou data do empréstimo afetado",
-      "valor_pago": 0.00,
-      "juros_devidos_na_data": 0.00,
-      "valor_direito_amortizacao": 0.00,
-      "prejuizo_ou_irregularidade": "Explicar como o credor ignorou a amortização do principal",
-      "evidencia": "Trecho da cobrança indevida"
-    }
-  ],
-  "parcelas_cobradas_por_emprestimo": [
-    {
-      "emprestimo": "Identificação do Empréstimo",
-      "data_emprestimo": "AAAA-MM-DD",
-      "quantidade_parcelas_cobradas": 0,
-      "historico_cobrancas": [
-        {
-          "data": "AAAA-MM-DD",
-          "valor_cobrado": 0.00,
-          "descricao": "...",
-          "evidencia": "..."
-        }
-      ]
-    }
-  ],
-  "saldo_final_real": 0.00,
-  "status_quitacao": "QUITADO_PAGO_A_MAIS" | "QUITADO_EXATO" | "SALDO_DEVEDOR_RESTANTE",
-  "valor_pago_a_mais_a_restituir": 0.00,
-  "valor_restante_a_pagar": 0.00,
-  "taxa_juros_efetiva_mensal": 0.00,
-  "diagnostico_pericial": "Parecer detalhado explicando as cobranças indevidas, onde o credor errou nos cálculos e o direito do devedor...",
-  "irregularidades_detectadas": [
-    "Descrição de cada erro ou cobrança abusiva encontrada"
-  ],
-  "extrato_cronologico": [
-    {
-      "data": "AAAA-MM-DD",
-      "tipo_evento": "EMPRESTIMO" | "PAGAMENTO_JUROS" | "AMORTIZACAO" | "PAGAMENTO_ANTECIPADO",
-      "descricao": "...",
-      "valor_evento": 0.00,
-      "juros_periodo": 0.00,
-      "amortizacao_capital": 0.00,
-      "saldo_devedor_atualizado": 0.00,
+      "saldo_devedor_recalculado": 0.00,
       "cobrado_pelo_credor": 0.00,
       "diferenca_ou_cobranca_indevida": 0.00,
       "observacao_pericial": "..."
