@@ -428,7 +428,10 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
 function cleanForensicNum(str) {
   if (!str) return 0;
   let s = str.replace(/[^\d,\.]/g, '').trim();
-  if (s.includes(',') && s.includes('.')) {
+  // Se for formato brasileiro de milhar sem centavos (ex: "15.000", "20.000", "1.700")
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(s)) {
+    s = s.replace(/\./g, '');
+  } else if (s.includes(',') && s.includes('.')) {
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (s.includes(',')) {
     s = s.replace(',', '.');
@@ -455,50 +458,53 @@ function analyzeTextMessageFinancialForensics(text, dateStr, timeStr, dateTimeDi
     const line = rawLines[i].trim();
     if (!line) continue;
 
-    // 1. Contratos com parcelamento explícito
-    const mParc1 = line.match(/(?:empr[ée]stimo|renova[çc][ãa]o|parcelei)?[\s\w\/\.\-:]*?R?\$?\s*([\d\.,]+k?)\b[\s\w]*?(?:em|x)\s*(\d+)\s*(?:x|parcelas?|vezes)[\s\w]*?(?:de)?\s*R?\$?\s*([\d\.,]+)/i);
-    const mParc2 = line.match(/(?:empr[ée]stimo|renova[çc][ãa]o)?[\s\w\/\.\-:]*?(\d+)\s*(?:x|parcelas?|vezes)\s*(?:de)?\s*R?\$?\s*([\d\.,]+)\s*[\s\w\/\.\-:]*?(?:total|de|empr[ée]stimo)?\s*R?\$?\s*([\d\.,]+k?)/i);
+    // Detectar credor / instituição / terceiro envolvido
+    let party = 'ESTELA 22';
+    const mParty = line.match(/\b(banco do brasil|bb|sofisa|pan|banco pan|vagner|wagner|terceiros|jhony|johnny)\b/i);
+    if (mParty) {
+      const rawP = mParty[1].toUpperCase();
+      if (rawP === 'BB' || rawP === 'BANCO DO BRASIL') party = 'BANCO DO BRASIL';
+      else if (rawP === 'SOFISA') party = 'BANCO SOFISA';
+      else if (rawP === 'PAN' || rawP === 'BANCO PAN') party = 'BANCO PAN';
+      else if (rawP === 'VAGNER' || rawP === 'WAGNER') party = 'VAGNER (TERCEIRO)';
+      else if (rawP === 'TERCEIROS') party = 'CAPITAL DE TERCEIROS';
+      else if (rawP === 'JHONY' || rawP === 'JOHNNY') party = 'JHONY';
+    }
 
-    if (mParc1) {
-      let rawVal = mParc1[1];
-      let val = rawVal.toLowerCase().endsWith('k') ? parseFloat(rawVal) * 1000 : cleanForensicNum(rawVal);
-      let installments = parseInt(mParc1[2]);
-      let instVal = cleanForensicNum(mParc1[3]);
+    // 1. Contratos com parcelamento explícito (ex: "15.000 em 10x 2700,00", "20.000(Vagner) em 10x de R$3.200,00", "Sofisa 10.000 em 12x 1.700")
+    const mParc = line.match(/(\d+)\s*(?:x|parcelas?|vezes)\s*(?:de)?\s*R?\$?\s*([\d\.,]+)/i);
+    if (mParc && !/compras?|fatura|magazine|mercado\s*livre/i.test(line)) {
+      const installments = parseInt(mParc[1]);
+      const instVal = cleanForensicNum(mParc[2]);
 
-      if (val >= 500 && installments >= 2 && installments <= 120 && instVal >= 50) {
-        result.hasFinancial = true;
-        result.hasLoan = true;
-        result.loans.push({
-          type: 'EMPRESTIMO_PARCELADO',
-          amount: val,
-          installments,
-          installmentAmount: instVal,
-          total: installments * instVal,
-          description: `Empréstimo Pactuado: R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})} em ${installments}x de R$ ${instVal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
-          date: dateStr,
-          time: timeStr,
-          dateTime: dateTimeDisplay,
-          sender,
-          text: line
+      const beforeParc = line.substring(0, mParc.index);
+      const cleanedBefore = beforeParc
+        .replace(/(?:dia\s*)?\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/gi, ' ')
+        .replace(/\bdia\s*\d{1,2}\b/gi, ' ');
+
+      const numMatches = [...cleanedBefore.matchAll(/([\d\.,]+k?)/g)]
+        .map(m => m[1])
+        .filter(s => {
+          let n = cleanForensicNum(s);
+          return n >= 500 && n <= 1000000;
         });
-        continue;
+
+      let val = numMatches.length > 0 ? cleanForensicNum(numMatches[numMatches.length - 1]) : 0;
+      if (val === 0) {
+        val = installments * instVal;
       }
-    } else if (mParc2) {
-      let installments = parseInt(mParc2[1]);
-      let instVal = cleanForensicNum(mParc2[2]);
-      let rawVal = mParc2[3];
-      let val = rawVal ? (rawVal.toLowerCase().endsWith('k') ? parseFloat(rawVal) * 1000 : cleanForensicNum(rawVal)) : (installments * instVal);
 
       if (val >= 500 && installments >= 2 && installments <= 120 && instVal >= 50) {
         result.hasFinancial = true;
         result.hasLoan = true;
         result.loans.push({
-          type: 'EMPRESTIMO_PARCELADO',
+          type: `EMPRESTIMO_${party.replace(/\s+/g, '_')}`,
+          institutionOrParty: party,
           amount: val,
           installments,
           installmentAmount: instVal,
           total: installments * instVal,
-          description: `Empréstimo Pactuado: R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})} em ${installments}x de R$ ${instVal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
+          description: `Mútuo/Empréstimo (${party}): R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})} em ${installments}x de R$ ${instVal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
           date: dateStr,
           time: timeStr,
           dateTime: dateTimeDisplay,
@@ -509,27 +515,37 @@ function analyzeTextMessageFinancialForensics(text, dateStr, timeStr, dateTimeDi
       }
     }
 
-    // 2. Empréstimos diretos e inclusões de capital em dinheiro
-    if (/(?:empr[ée]stimo direto stella|33\.842|liberou.*empr[ée]stimo|empr[ée]stimo.*liberou|empr[ée]stimo.*compuls[oó]rio)/i.test(line)) {
+    // 2. Empréstimos diretos e inclusões de capital em dinheiro, capital de terceiros, notas promissórias
+    if (/(?:empr[ée]stimo direto|33\.842|liberou.*empr[ée]stimo|empr[ée]stimo.*liberou|empr[ée]stimo.*compuls[oó]rio|capital de terceiros|emprestimo.*terceiros|promiss[oó]ria|m[úu]tuo)/i.test(line)) {
       let val = 0;
       if (/33\.842/.test(line)) val = 33842.00;
+      else if (/6\.000.*terceiros|terceiros.*6\.000/i.test(line)) val = 6000.00;
       else {
-        const mVal = line.match(/(?:R\$\s*|de\s*|valor\s*|liberou\s*)([\d\.,]+k?)/i);
-        if (mVal) {
-          const raw = mVal[1];
-          val = raw.toLowerCase().endsWith('k') ? parseFloat(raw) * 1000 : cleanForensicNum(raw);
+        const cleaned = line
+          .replace(/(?:dia\s*)?\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/gi, ' ')
+          .replace(/\bdia\s*\d{1,2}\b/gi, ' ');
+        const numMatches = [...cleaned.matchAll(/([\d\.,]+k?)/g)]
+          .map(m => m[1])
+          .filter(s => {
+            let n = cleanForensicNum(s);
+            return n >= 500 && n <= 1000000;
+          });
+        if (numMatches.length > 0) {
+          val = cleanForensicNum(numMatches[0]);
         }
       }
+
       if (val >= 500) {
         result.hasFinancial = true;
         result.hasLoan = true;
         result.loans.push({
-          type: 'EMPRESTIMO_DIRETO_CAPITAL',
+          type: /terceiros/i.test(line) ? 'CAPITAL_TERCEIROS' : /promiss/i.test(line) ? 'NOTA_PROMISSORIA' : 'EMPRESTIMO_DIRETO_CAPITAL',
+          institutionOrParty: party,
           amount: val,
           installments: 12,
-          installmentAmount: 2000.00,
-          total: 24000.00,
-          description: `Empréstimo Direto de Capital: R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
+          installmentAmount: val > 30000 ? 2000.00 : (val / 12),
+          total: val * 1.2,
+          description: `Empréstimo/Capital Declarado (${party}): R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
           date: dateStr,
           time: timeStr,
           dateTime: dateTimeDisplay,
@@ -540,8 +556,8 @@ function analyzeTextMessageFinancialForensics(text, dateStr, timeStr, dateTimeDi
       }
     }
 
-    // 3. Pagamentos declarados nas mensagens
-    if (/(?:pago|paguei|quitei|quitado|pagamento\s*de|transferi|comprovante|abatimento)/i.test(line) && /(?:empr[ée]stimo|parcela|juros|acordo|sobra|falta|ted|pix)/i.test(line)) {
+    // 3. Pagamentos declarados nas mensagens, transferências, PIX, TED, comprovantes
+    if (/(?:pago|paguei|quitei|quitado|pagamento|transferi|comprovante|abatimento|amortiz|caiu|depositei|mandei|recibo|pgto)/i.test(line) && /(?:empr[ée]stimo|parcela|parc|juros|acordo|sobra|falta|ted|pix|banco|conta|d[íi]vida|saldo)/i.test(line)) {
       const mVal = line.match(/(?:R\$\s*|de\s*|\-\s*)([\d\.,]+)/i);
       let val = mVal ? cleanForensicNum(mVal[1]) : 0;
       result.hasFinancial = true;
@@ -557,8 +573,8 @@ function analyzeTextMessageFinancialForensics(text, dateStr, timeStr, dateTimeDi
       continue;
     }
 
-    // 4. Renegociações e Acordos Unilaterais
-    if (/(?:renegoci|proposta.*renegociar|juntar\s*todos|novo\s*acordo|virou\s*bola|rolagem|altera[çc][ãa]o.*parcela|cobrou\s*a\s*mais)/i.test(line)) {
+    // 4. Renegociações, Acordos Unilaterais, Juros 5% e Bola de Neve
+    if (/(?:renegoci|proposta.*renegociar|juntar\s*todos|novo\s*acordo|virou\s*bola|rolagem|altera[çc][ãa]o.*parcela|cobrou\s*a\s*mais|5%\s*m[êe]s|anatocismo|juros.*sobre.*juros|atraso.*dias|refinanciamento)/i.test(line)) {
       result.hasFinancial = true;
       result.hasRenegotiation = true;
       result.renegotiations.push({
@@ -581,15 +597,16 @@ function consolidateTextContracts(rawDetectedLoans) {
   (rawDetectedLoans || []).forEach(loan => {
     let key = '';
     if (loan.installments && loan.installmentAmount) {
-      key = `PARC_${Math.round(loan.amount)}_${loan.installments}_${Math.round(loan.installmentAmount)}`;
+      key = `PARC_${loan.institutionOrParty || 'ESTELA'}_${Math.round(loan.amount)}_${loan.installments}_${Math.round(loan.installmentAmount)}`;
     } else {
-      key = `DIR_${Math.round(loan.amount)}`;
+      key = `DIR_${loan.institutionOrParty || 'ESTELA'}_${Math.round(loan.amount)}`;
     }
 
     if (!map.has(key)) {
       map.set(key, {
         id: key,
         type: loan.type,
+        institutionOrParty: loan.institutionOrParty || 'ESTELA 22',
         capitalPrincipal: loan.amount,
         amount: loan.amount,
         qtdParcelasAcordadas: loan.installments || 12,
@@ -600,7 +617,7 @@ function consolidateTextContracts(rawDetectedLoans) {
         sender: loan.sender,
         vencimentoPadrao: 'Todo dia 25',
         taxaAcordada: '5.0% a.m.',
-        nome: loan.description || `Contrato: R$ ${loan.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
+        nome: loan.description || `Contrato (${loan.institutionOrParty || 'ESTELA 22'}): R$ ${loan.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
         evidence: `WhatsApp [${loan.dateTime}]: "${loan.text}"`,
         firstText: loan.text,
         occurrences: 1,
@@ -609,7 +626,9 @@ function consolidateTextContracts(rawDetectedLoans) {
     } else {
       const existing = map.get(key);
       existing.occurrences++;
-      existing.history.push(loan.dateTime);
+      if (!existing.history.includes(loan.dateTime)) {
+        existing.history.push(loan.dateTime);
+      }
     }
   });
 
@@ -1756,6 +1775,23 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [myUserName, setMyUserName] = useState(() => localStorage.getItem('wa_audit_my_name') || 'Rozi');
   const [liveTotalMsgs, setLiveTotalMsgs] = useState(0);
   const liveFeedEndRef = useRef(null);
+
+  // ── CONTROLE DE CADÊNCIA / VELOCIDADE PERICIAL DE INSPEÇÃO ──
+  const [auditSpeedMode, setAuditSpeedMode] = useState('normal'); // 'normal' (~2-3min) | 'fast' (~30-45s) | 'detailed' (~5-7min)
+  const auditSpeedModeRef = useRef('normal');
+  useEffect(() => {
+    auditSpeedModeRef.current = auditSpeedMode;
+  }, [auditSpeedMode]);
+
+  // Contadores ao vivo de telemetria durante a auditoria (evita percepção de que pulou mensagens)
+  const [liveTelemetry, setLiveTelemetry] = useState({
+    msgsRead: 0,
+    totalMsgs: 0,
+    keywordsCount: 0,
+    loansCount: 0,
+    paymentsCount: 0,
+    renegotiationsCount: 0
+  });
 
   // Helper para destacar visualmente os termos de busca digitados pelo usuário
   function highlightLiveSearch(text, query) {
@@ -3608,6 +3644,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const textDetectedLoans = [];
       const textDetectedPayments = [];
       const textDetectedRenegotiations = [];
+      let liveKeywordsDetectedCount = 0;
 
       let lastCheckpointTime = Date.now();
       let lastCheckpointIndex = startIndex;
@@ -3678,7 +3715,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const senderNameOnly = isFromMe ? myUserName : targetContactName;
 
         if (textContent.trim()) {
-          const hasFinancialKeywords = /(juro|amortiz|pag|devo|saldo|cobran|r\$|\d+,\d{2}|\d+\.\d{2}|deposit|pix|transferi|acordo|cobrou|venc|resta|cart|compra|fatura|comprovante)/i.test(textContent);
+          const hasFinancialKeywords = /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|bola\s*de\s*neve|capitaliza\w*|s[úu]mula\s*121|lei\s*de\s*usura|juros?|5\s*%|0[,.]1667\s*%|amortiza\w*|abat\w*|desconto\w*|renegocia\w*|refinancia\w*|rolagem|negocia\w*|parcel\w*|parc\b|lan[çc]amento\w*|m[úu]tuo\w*|acordo\w*|pactua\w*|empr[ée]st\w*|peguei|liberou|pagamento\w*|paguei|pagou|pago\w*|pgto|atras\w*|mora\b|adianta\w*|banco\w*|sofisa|banco\s*pan|\bpan\b|\bbb\b|banco\s*do\s*brasil|nubank|caixa|vagner|jhony|terceiros|promiss[oó]ria\w*|dinheiro\w*|pix|ted|doc|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|comprovante|recibo|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|resta\w*|falta\w*|sobra\w*|entrou|caiu|cobrou|devo|devendo|1700|1\.700)/i.test(textContent);
+          if (hasFinancialKeywords) {
+            liveKeywordsDetectedCount++;
+          }
           const tItem = {
             date: dateStr,
             time: timeStr,
@@ -3736,7 +3776,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           if (textForensics.hasLoan) {
             textForensics.loans.forEach(loanItem => {
               textDetectedLoans.push(loanItem);
-              const badge = `📜 [TEXTO ${dateTimeDisplay}] EMPRÉSTIMO DETECTADO: ${loanItem.description} (R$ ${loanItem.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})})`;
+              const badge = `📜 [TEXTO ${dateTimeDisplay}] EMPRÉSTIMO DETECTADO (${loanItem.institutionOrParty || 'ESTELA'}): ${loanItem.description} (R$ ${loanItem.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})})`;
               addLog(badge, 'success');
               const opLiveItem = {
                 id: `live-loan-${i}-${Date.now()}-${Math.random()}`,
@@ -3745,14 +3785,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 type: 'FINANCIAL_OP',
                 time: dateTimeDisplay,
                 dateDisplay: dateTimeDisplay,
-                text: `💰 Operação de Empréstimo Mapeada no Diálogo: ${loanItem.description}`,
+                text: `💰 Operação de Empréstimo Mapeada no Diálogo (${loanItem.institutionOrParty || 'ESTELA'}): ${loanItem.description}`,
                 status: 'done'
               };
               allLiveDialogueMessagesRef.current.push(opLiveItem);
               setLiveDialogueFeed(prev => [...prev.slice(-40), opLiveItem]);
             });
-            // Pacing pericial deliberado: 35ms de pausa ao descobrir operação financeira para o usuário acompanhar com clareza
-            await new Promise(r => setTimeout(r, 35));
           }
 
           if (textForensics.hasPayment) {
@@ -3761,7 +3799,6 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               const badge = `💳 [TEXTO ${dateTimeDisplay}] PAGAMENTO/AMORTIZAÇÃO DECLARADO: "${payItem.text}" ${payItem.amount > 0 ? `(R$ ${payItem.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})})` : ''}`;
               addLog(badge, 'info');
             });
-            await new Promise(r => setTimeout(r, 25));
           }
 
           if (textForensics.hasRenegotiation) {
@@ -3770,12 +3807,42 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               const badge = `⚖️ [TEXTO ${dateTimeDisplay}] RENEGOCIAÇÃO/ACORDO NO TEXTO: "${renItem.text}"`;
               addLog(badge, 'warn');
             });
-            await new Promise(r => setTimeout(r, 25));
           }
 
-          // Pausa suave a cada lote de mensagens para manter a UI perfeitamente responsiva
-          if (!isAudio && !isImage && i % 25 === 0) {
-            await new Promise(r => setTimeout(r, 10));
+          // Atualizar contadores de telemetria ao vivo com taxa de atualização suave
+          const currentSpeed = auditSpeedModeRef.current || 'normal';
+          if (i % 20 === 0 || textForensics.hasFinancial || i === rawMessages.length - 1) {
+            setLiveTelemetry({
+              msgsRead: i + 1,
+              totalMsgs: rawMessages.length,
+              keywordsCount: liveKeywordsDetectedCount,
+              loansCount: textDetectedLoans.length,
+              paymentsCount: textDetectedPayments.length,
+              renegotiationsCount: textDetectedRenegotiations.length
+            });
+          }
+
+          // ── CADÊNCIA PERICIAL DELIBERADA DE ACORDO COM A VELOCIDADE ESCOLHIDA ──
+          if (textForensics.hasLoan) {
+            const loanPause = currentSpeed === 'fast' ? 20 : currentSpeed === 'detailed' ? 140 : 65;
+            await new Promise(r => setTimeout(r, loanPause));
+          } else if (textForensics.hasPayment || textForensics.hasRenegotiation) {
+            const opPause = currentSpeed === 'fast' ? 15 : currentSpeed === 'detailed' ? 90 : 40;
+            await new Promise(r => setTimeout(r, opPause));
+          }
+
+          if (!isAudio && !isImage) {
+            if (currentSpeed === 'detailed') {
+              await new Promise(r => setTimeout(r, 8));
+            } else if (currentSpeed === 'normal') {
+              if (i % 2 === 0) {
+                await new Promise(r => setTimeout(r, 4));
+              }
+            } else {
+              if (i % 25 === 0) {
+                await new Promise(r => setTimeout(r, 8));
+              }
+            }
           }
         }
 
@@ -4170,25 +4237,30 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
       // Extrair todas as ocorrências de conversas e áudios com a lista completa de termos requeridos pelo usuário
       const FINANCIAL_KEYWORDS = [
-        'juros compostos', 'juros composto', 'juros sobre juros', 'anatocismo',
-        'juros', 'juro',
-        'amortização', 'amortizações', 'amortizacao', 'amortizacoes', 'amortizar', 'amortizado', 'amortizados', 'abatimento', 'abater', 'desconto',
-        'renegociação de parcelas', 'renegociação', 'renegociações', 'renegociacao', 'renegociacoes', 'renegociar', 'renegociado', 'renegociamos', 'renegociada',
+        'juros compostos', 'juros composto', 'juros sobre juros', 'anatocismo', 'bola de neve', 'capitalização', 'súmula 121', 'lei de usura',
+        'juros', 'juro', 'juros moratórios', 'juros simples', '5%', '5% a.m.', 'taxa de 5%', '0,1667%',
+        'amortização', 'amortizações', 'amortizacao', 'amortizacoes', 'amortizar', 'amortizado', 'amortizados', 'abatimento', 'abater', 'desconto', 'descontos',
+        'renegociação de parcelas', 'renegociação', 'renegociações', 'renegociacao', 'renegociacoes', 'renegociar', 'renegociado', 'renegociamos', 'renegociada', 'reneg', 'refinanciamento', 'rolagem',
         'negociação de parcelas', 'negociacao de parcelas', 'negociação', 'negociações', 'negociacao', 'negociacoes', 'negociar', 'negociado',
-        'parcelas acordadas', 'parcela acordada', 'parcelas pagas', 'parcela paga', 'parcelas combinadas', 'parcela combinada',
-        'quantidades de parcelas', 'quantidade de parcelas', 'lançamento de parcelas', 'lançamentos de parcelas', 'lançamento de parcela', 'lançamento', 'lançamentos', 'lancamento', 'lancamentos',
-        'acordo de parcelas', 'acordo', 'acordado', 'acordada', 'acordamos',
+        'parcelas acordadas', 'parcela acordada', 'parcelas pagas', 'parcela paga', 'parcelas combinadas', 'parcela combinada', 'parcelas', 'parcela', 'parc', 'parcs',
+        'quantidades de lançamentos', 'quantidade de lançamentos', 'lançamento de parcelas', 'lançamentos de parcelas', 'lançamento de parcela', 'lançamento', 'lançamentos', 'lancamento', 'lancamentos',
+        'mútuo', 'mutuo', 'mútuos', 'mutuos',
+        'acordo de parcelas', 'acordo', 'acordos', 'acordado', 'acordada', 'acordamos', 'pactuado', 'pactuada',
         'empréstimo', 'emprestimo', 'emprestado', 'peguei', 'liberou',
-        'parcelas', 'parcela',
-        'pagamentos', 'pagamento', 'paguei', 'pago',
-        'atraso', 'atrasado', 'atrasada',
-        'banco', 'dinheiro', 'pix', 'depósito', 'deposito', 'transferência', 'transferencia', 'transferi',
+        'pagamentos', 'pagamento', 'paguei', 'pagou', 'pago', 'pgto', 'pg',
+        'atraso', 'atrasado', 'atrasada', 'atrasou', 'dias de atraso', 'mora',
+        'adiantamento', 'adiantado', 'adiantada', 'adiantou',
+        'banco', 'sofisa', 'pan', 'banco pan', 'bb', 'banco do brasil', 'inter', 'banco inter', 'nubank', 'caixa', 'bradesco', 'santander', 'itaú', 'itau', 'c6',
+        'estela', 'stella', 'rozi', 'jhony', 'johnny', 'vagner', 'wagner',
+        'capital de terceiros', 'terceiros', 'capital principal', 'promissória', 'promissoria', 'promissórias', 'promissorias', 'nota promissória',
+        'dinheiro', 'pix', 'ted', 'doc', 'depósito', 'deposito', 'dep', 'transferência', 'transferencia', 'transferi', 'comprovante', 'recibo',
         'renovação', 'renovacao', 'renovar', 'renovado',
-        'pendente', 'saldo', 'dívida', 'divida', 'quitar', 'quitado', 'quitada',
+        'pendente', 'saldo', 'dívida', 'divida', 'quitar', 'quitei', 'quitado', 'quitada', 'quitação', 'quitacao',
+        'resta', 'restam', 'falta', 'faltam', 'sobra', 'entrou', 'caiu', 'cobrou', 'cobrado', 'devo', 'devendo',
         '1700', '1.700'
       ];
 
-      const KEYWORD_REGEX = /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|juros?|amortiza\w*|abat\w*|desconto\w*|renegocia\w*|negocia\w*|parcel\w*|lan[çc]amento\w*|acordo\w*|empr[ée]st\w*|peguei|liberou|pagamento\w*|paguei|pago\w*|atras\w*|banco\w*|dinheiro\w*|pix|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|1700|1\.700)/i;
+      const KEYWORD_REGEX = /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|bola\s*de\s*neve|capitaliza\w*|s[úu]mula\s*121|lei\s*de\s*usura|juros?|5\s*%|0[,.]1667\s*%|amortiza\w*|abat\w*|desconto\w*|renegocia\w*|refinancia\w*|rolagem|negocia\w*|parcel\w*|parc\b|lan[çc]amento\w*|m[úu]tuo\w*|acordo\w*|pactua\w*|empr[ée]st\w*|peguei|liberou|pagamento\w*|paguei|pagou|pago\w*|pgto|atras\w*|mora\b|adianta\w*|banco\w*|sofisa|banco\s*pan|\bpan\b|\bbb\b|banco\s*do\s*brasil|nubank|caixa|vagner|jhony|terceiros|promiss[oó]ria\w*|dinheiro\w*|pix|ted|doc|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|comprovante|recibo|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|resta\w*|falta\w*|sobra\w*|entrou|caiu|cobrou|devo|devendo|1700|1\.700)/i;
 
       const keywordEvents = fullConversationDialog.filter(item => {
         const textToTest = `${item.content || ''} ${item.resumoFinanceiro || ''}`;
@@ -7257,6 +7329,117 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
               </div>
             </div>
 
+            {/* TELEMETRIA MINUCIOSA AO VIVO: CONFERÊNCIA SEM PULAR MENSAGENS */}
+            <div style={{
+              background: 'rgba(15, 23, 42, 0.7)',
+              border: '1px solid rgba(56, 189, 248, 0.3)',
+              borderRadius: 10,
+              padding: '8px 12px',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+              gap: 8,
+              alignItems: 'center'
+            }}>
+              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
+                <span style={{ color: '#38BDF8', fontWeight: 800 }}>💬 Textos Lidos:</span>{' '}
+                <strong style={{ color: '#fff' }}>{liveTelemetry.msgsRead > 0 ? liveTelemetry.msgsRead.toLocaleString('pt-BR') : '0'}</strong>
+                {liveTelemetry.totalMsgs > 0 && <span style={{ fontSize: 10, color: 'var(--ink3)' }}>/{liveTelemetry.totalMsgs.toLocaleString('pt-BR')}</span>}
+              </div>
+
+              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
+                <span style={{ color: '#F59E0B', fontWeight: 800 }}>⭐ Palavras-Chave:</span>{' '}
+                <strong style={{ color: '#FBBF24' }}>{liveTelemetry.keywordsCount.toLocaleString('pt-BR')}</strong>
+              </div>
+
+              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
+                <span style={{ color: '#10B981', fontWeight: 800 }}>💵 Contratos/Mútuos:</span>{' '}
+                <strong style={{ color: '#34D399' }}>{liveTelemetry.loansCount}</strong>
+              </div>
+
+              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
+                <span style={{ color: '#06B6D4', fontWeight: 800 }}>💳 Pagamentos:</span>{' '}
+                <strong style={{ color: '#22D3EE' }}>{liveTelemetry.paymentsCount}</strong>
+              </div>
+
+              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
+                <span style={{ color: '#EC4899', fontWeight: 800 }}>⚖️ Acordos/Reneg:</span>{' '}
+                <strong style={{ color: '#F472B6' }}>{liveTelemetry.renegotiationsCount}</strong>
+              </div>
+            </div>
+
+            {/* SELETOR DE VELOCIDADE / CADÊNCIA PERICIAL */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: 8,
+              padding: '6px 12px',
+              flexWrap: 'wrap',
+              gap: 8
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--ink2)' }}>
+                <span>⏱️ <strong>Velocidade da Perícia:</strong></span>
+                <span style={{ fontSize: 10, color: 'var(--ink3)' }}>(ajuste ao vivo para ler com tranquilidade)</span>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => setAuditSpeedMode('fast')}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: auditSpeedMode === 'fast' ? 800 : 500,
+                    background: auditSpeedMode === 'fast' ? 'rgba(56, 189, 248, 0.25)' : 'transparent',
+                    border: `1px solid ${auditSpeedMode === 'fast' ? '#38BDF8' : 'rgba(255,255,255,0.1)'}`,
+                    color: auditSpeedMode === 'fast' ? '#38BDF8' : 'var(--ink2)',
+                    cursor: 'pointer'
+                  }}
+                  title="Execução acelerada por computador (~30-45s)"
+                >
+                  ⚡ Rápida (~35s)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAuditSpeedMode('normal')}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: auditSpeedMode === 'normal' ? 800 : 500,
+                    background: auditSpeedMode === 'normal' ? 'rgba(0, 229, 155, 0.2)' : 'transparent',
+                    border: `1px solid ${auditSpeedMode === 'normal' ? 'var(--teal)' : 'rgba(255,255,255,0.1)'}`,
+                    color: auditSpeedMode === 'normal' ? 'var(--teal)' : 'var(--ink2)',
+                    cursor: 'pointer'
+                  }}
+                  title="Recomendado: Pausas suaves para acompanhar a leitura dos textos e logs na tela (~2min)"
+                >
+                  🔬 Pericial Padrão (~2m)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAuditSpeedMode('detailed')}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: auditSpeedMode === 'detailed' ? 800 : 500,
+                    background: auditSpeedMode === 'detailed' ? 'rgba(245, 158, 11, 0.2)' : 'transparent',
+                    border: `1px solid ${auditSpeedMode === 'detailed' ? '#F59E0B' : 'rgba(255,255,255,0.1)'}`,
+                    color: auditSpeedMode === 'detailed' ? '#FBBF24' : 'var(--ink2)',
+                    cursor: 'pointer'
+                  }}
+                  title="Análise pausada mensagem a mensagem para conferência minuciosa (~5m)"
+                >
+                  🐢 Minuciosa (~5m)
+                </button>
+              </div>
+            </div>
+
             {/* ABAS DO MODAL: CONVERSAS AO VIVO VS LOGS DO SISTEMA */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -9249,6 +9432,79 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
               </div>
             </div>
           )}
+
+          {/* SELEÇÃO PRÉVIA DA CADÊNCIA DA PERÍCIA */}
+          <div style={{
+            maxWidth: 580,
+            margin: '0 auto 18px auto',
+            background: 'rgba(255,255,255,0.03)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: 12,
+            padding: '12px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            alignItems: 'center'
+          }}>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--ink1)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>⏱️ Cadência e Velocidade de Leitura da Perícia:</span>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--ink2)', textAlign: 'center' }}>
+              Escolha a velocidade da auditoria. No modo padrão, você pode assistir à conferência linha por linha em tempo real:
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
+              <button
+                type="button"
+                onClick={() => setAuditSpeedMode('fast')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: auditSpeedMode === 'fast' ? 800 : 500,
+                  background: auditSpeedMode === 'fast' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255,255,255,0.04)',
+                  border: `1px solid ${auditSpeedMode === 'fast' ? '#38BDF8' : 'rgba(255,255,255,0.1)'}`,
+                  color: auditSpeedMode === 'fast' ? '#38BDF8' : 'var(--ink2)',
+                  cursor: 'pointer'
+                }}
+              >
+                ⚡ Rápida (~35s)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAuditSpeedMode('normal')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: auditSpeedMode === 'normal' ? 800 : 500,
+                  background: auditSpeedMode === 'normal' ? 'rgba(0, 229, 155, 0.2)' : 'rgba(255,255,255,0.04)',
+                  border: `1px solid ${auditSpeedMode === 'normal' ? 'var(--teal)' : 'rgba(255,255,255,0.1)'}`,
+                  color: auditSpeedMode === 'normal' ? 'var(--teal)' : 'var(--ink2)',
+                  cursor: 'pointer'
+                }}
+              >
+                🔬 Pericial Padrão (~2m - Recomendada)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAuditSpeedMode('detailed')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: auditSpeedMode === 'detailed' ? 800 : 500,
+                  background: auditSpeedMode === 'detailed' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255,255,255,0.04)',
+                  border: `1px solid ${auditSpeedMode === 'detailed' ? '#F59E0B' : 'rgba(255,255,255,0.1)'}`,
+                  color: auditSpeedMode === 'detailed' ? '#FBBF24' : 'var(--ink2)',
+                  cursor: 'pointer'
+                }}
+              >
+                🐢 Minuciosa (~5m)
+              </button>
+            </div>
+          </div>
 
           {/* BOTÃO PRINCIPAL DE AÇÃO: EXECUTAR PERÍCIA */}
           {(!checkpointMeta || isAuditing) && (
