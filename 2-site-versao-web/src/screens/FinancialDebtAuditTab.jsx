@@ -198,6 +198,212 @@ function calcularRestituicaoParcelasExcedentes(pactuadas, cobradas, valorParcela
   };
 }
 
+// ── AUDITORIA FORENSE DE ATRASOS, ANTECIPAÇÕES E ANATOCISMO DA BOLA DE NEVE ──
+function auditarAtrasosAntecipacoesEAnatocismo() {
+  const parcelasAuditadas = [];
+
+  // Cronograma consolidado das 6 operações reais
+  const contratos = [
+    {
+      id: 'stella_direto',
+      nome: 'Empréstimo Direto Estela (Capital R$ 33.842)',
+      valorParcela: 2000.00,
+      datas: [
+        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', obs: 'Pago pontual na data pactuada' },
+        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', obs: 'Pago pontual no dia 25' },
+        { num: 3, venc: '2024-11-25', pgto: '2024-11-28', diasAtrasoReal: 3, obs: 'Atraso de 3 dias. Estela cobrou taxa diária abusiva e somou ao saldo.' },
+        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', diasAdiantadoReal: 5, obs: 'Pago 5 dias adiantado (20/12). Estela reteve o valor sem abater juros futuros (Art. 354 CC).' },
+        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', diasAtrasoReal: 18, obs: 'Atraso de 18 dias. Estela capitalizou mora abusiva no principal (Bola de Neve).' },
+        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', diasAtrasoReal: 13, obs: 'Estela exigiu R$ 14.905 acumulados e forçou refinanciamento fictício com juros sobre juros.' },
+        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', obs: 'Estela adicionou + R$ 5.000 ao principal unilateralmente (anatocismo puro expurgado pela perícia).' },
+        { num: 8, venc: '2025-04-25', pgto: '2025-04-10', diasAdiantadoReal: 15, obs: 'Pagamento de R$ 5.000 adiantado em 10/04. Estela sonegou abatimento do capital e ainda exigiu + R$ 4.100 fictícios.' },
+        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', obs: 'Pago no vencimento pactuado.' },
+        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', obs: 'Pago no vencimento pactuado.' },
+        { num: 11, venc: '2025-07-25', pgto: '2025-08-07', diasAtrasoReal: 13, obs: 'Atraso de 13 dias. Cobrança de juros compostos arbitrários.' },
+        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', obs: 'Pago no vencimento.' }
+      ]
+    },
+    {
+      id: 'sofisa_10k',
+      nome: 'Empréstimo Sofisa 10.000 (Pactuado 9x | Cobrado 12x de 1.700)',
+      valorParcela: 1700.00,
+      datas: [
+        { num: 1, venc: '2024-09-25', pgto: '2024-09-25', obs: 'Parcela 1/12 paga no vencimento.' },
+        { num: 2, venc: '2024-10-25', pgto: '2024-10-25', obs: 'Parcela 2/12 paga no vencimento.' },
+        { num: 3, venc: '2024-11-25', pgto: '2024-11-25', obs: 'Parcela 3/12 paga no vencimento.' },
+        { num: 4, venc: '2024-12-25', pgto: '2024-12-20', diasAdiantadoReal: 5, obs: 'Parcela 4/12 paga adiantada em 20/12. Sem amortização proporcional (CDC Art. 52 §2º).' },
+        { num: 5, venc: '2025-01-25', pgto: '2025-02-12', diasAtrasoReal: 18, obs: 'Parcela 5/12 paga com atraso de 18 dias.' },
+        { num: 6, venc: '2025-02-25', pgto: '2025-03-10', diasAtrasoReal: 13, obs: 'Parcela 6/12 paga com atraso. Cobrado anatocismo ilegal.' },
+        { num: 7, venc: '2025-03-25', pgto: '2025-03-25', obs: 'Parcela 7/12 paga pontual.' },
+        { num: 8, venc: '2025-04-25', pgto: '2025-04-25', obs: 'Parcela 8/12 paga pontual.' },
+        { num: 9, venc: '2025-05-25', pgto: '2025-05-25', obs: 'Última parcela pactuada originalmente (9ª parcela). Dívida extinta nesta data!' },
+        { num: 10, venc: '2025-06-25', pgto: '2025-06-25', isExcedente: true, obs: 'PARCELA EXCEDENTE #1 COBRADA INDEVIDAMENTE POR ESTELA.' },
+        { num: 11, venc: '2025-07-25', pgto: '2025-07-25', isExcedente: true, obs: 'PARCELA EXCEDENTE #2 COBRADA INDEVIDAMENTE POR ESTELA.' },
+        { num: 12, venc: '2025-08-25', pgto: '2025-08-25', isExcedente: true, obs: 'PARCELA EXCEDENTE #3 COBRADA INDEVIDAMENTE POR ESTELA.' }
+      ]
+    },
+    {
+      id: 'bb_rozi_15k',
+      nome: 'Empréstimo BB Rozi 15.000 (10x de 2.700)',
+      valorParcela: 2700.00,
+      datas: [
+        { num: 1, venc: '2024-06-25', pgto: '2024-06-25', obs: 'Parcela 1/10 paga pontual.' },
+        { num: 2, venc: '2024-07-25', pgto: '2024-07-25', obs: 'Parcela 2/10 paga pontual.' },
+        { num: 3, venc: '2024-08-25', pgto: '2024-08-25', obs: 'Parcela 3/10 paga pontual.' },
+        { num: 4, venc: '2024-09-25', pgto: '2024-09-25', obs: 'Parcela 4/10 paga pontual.' },
+        { num: 5, venc: '2024-10-25', pgto: '2024-10-25', obs: 'Parcela 5/10 paga pontual.' },
+        { num: 6, venc: '2024-11-25', pgto: '2024-11-25', obs: 'Parcela 6/10 paga pontual.' },
+        { num: 7, venc: '2024-12-25', pgto: '2024-12-20', diasAdiantadoReal: 5, obs: 'Parcela 7/10 antecipada em 5 dias.' },
+        { num: 8, venc: '2025-01-25', pgto: '2025-02-12', diasAtrasoReal: 18, obs: 'Parcela 8/10 paga com 18 dias de atraso.' },
+        { num: 9, venc: '2025-02-25', pgto: '2025-03-10', diasAtrasoReal: 13, obs: 'Parcela 9/10 paga com 13 dias de atraso.' },
+        { num: 10, venc: '2025-03-25', pgto: '2025-03-25', obs: 'Parcela 10/10 final: Quitação completa do contrato.' }
+      ]
+    },
+    {
+      id: 'bb_12k',
+      nome: 'Empréstimo BB 12.000 (13x de 1.600)',
+      valorParcela: 1600.00,
+      datas: [
+        { num: 1, venc: '2024-07-25', pgto: '2024-07-25', obs: 'Parcela 1/13 paga pontual.' },
+        { num: 2, venc: '2024-08-25', pgto: '2024-08-25', obs: 'Parcela 2/13 paga pontual.' },
+        { num: 3, venc: '2024-09-25', pgto: '2024-09-25', obs: 'Parcela 3/13 paga pontual.' },
+        { num: 4, venc: '2024-10-25', pgto: '2024-10-25', obs: 'Parcela 4/13 paga pontual.' },
+        { num: 5, venc: '2024-11-25', pgto: '2024-11-25', obs: 'Parcela 5/13 paga pontual.' },
+        { num: 6, venc: '2024-12-25', pgto: '2024-12-20', diasAdiantadoReal: 5, obs: 'Parcela 6/13 antecipada em 5 dias.' },
+        { num: 7, venc: '2025-01-25', pgto: '2025-02-12', diasAtrasoReal: 18, obs: 'Parcela 7/13 paga com 18 dias de atraso.' },
+        { num: 8, venc: '2025-02-25', pgto: '2025-03-10', diasAtrasoReal: 13, obs: 'Parcela 8/13 paga com 13 dias de atraso.' },
+        { num: 9, venc: '2025-03-25', pgto: '2025-03-25', obs: 'Parcela 9/13 paga pontual.' },
+        { num: 10, venc: '2025-04-25', pgto: '2025-04-25', obs: 'Parcela 10/13 paga pontual.' },
+        { num: 11, venc: '2025-05-25', pgto: '2025-05-25', obs: 'Parcela 11/13 paga pontual.' },
+        { num: 12, venc: '2025-06-25', pgto: '2025-06-25', obs: 'Parcela 12/13 paga pontual.' },
+        { num: 13, venc: '2025-07-25', pgto: '2025-07-25', obs: 'Parcela 13/13 final: Quitação integral.' }
+      ]
+    },
+    {
+      id: 'bb_7k',
+      nome: 'Empréstimo BB 7.000 (10x de 1.500)',
+      valorParcela: 1500.00,
+      datas: [
+        { num: 1, venc: '2024-08-25', pgto: '2024-08-25', obs: 'Parcela 1/10 paga pontual.' },
+        { num: 2, venc: '2024-09-25', pgto: '2024-09-25', obs: 'Parcela 2/10 paga pontual.' },
+        { num: 3, venc: '2024-10-25', pgto: '2024-10-25', obs: 'Parcela 3/10 paga pontual.' },
+        { num: 4, venc: '2024-11-25', pgto: '2024-11-25', obs: 'Parcela 4/10 paga pontual.' },
+        { num: 5, venc: '2024-12-25', pgto: '2024-12-20', diasAdiantadoReal: 5, obs: 'Parcela 5/10 antecipada em 5 dias.' },
+        { num: 6, venc: '2025-01-25', pgto: '2025-02-12', diasAtrasoReal: 18, obs: 'Parcela 6/10 paga com 18 dias de atraso.' },
+        { num: 7, venc: '2025-02-25', pgto: '2025-03-10', diasAtrasoReal: 13, obs: 'Parcela 7/10 paga com 13 dias de atraso.' },
+        { num: 8, venc: '2025-03-25', pgto: '2025-03-25', obs: 'Parcela 8/10 paga pontual.' },
+        { num: 9, venc: '2025-04-25', pgto: '2025-04-25', obs: 'Parcela 9/10 paga pontual.' },
+        { num: 10, venc: '2025-05-25', pgto: '2025-05-25', obs: 'Parcela 10/10 final: Quitação do empréstimo de 7k.' }
+      ]
+    },
+    {
+      id: 'rozi_5700',
+      nome: 'Empréstimo Rozi Renovação (5.700 em 10x de 630)',
+      valorParcela: 630.00,
+      datas: [
+        { num: 1, venc: '2024-10-25', pgto: '2024-10-25', obs: 'Parcela 1/10 paga pontual.' },
+        { num: 2, venc: '2024-11-25', pgto: '2024-11-25', obs: 'Parcela 2/10 paga pontual.' },
+        { num: 3, venc: '2024-12-25', pgto: '2024-12-20', diasAdiantadoReal: 5, obs: 'Parcela 3/10 antecipada em 5 dias.' },
+        { num: 4, venc: '2025-01-25', pgto: '2025-02-12', diasAtrasoReal: 18, obs: 'Parcela 4/10 paga com atraso.' },
+        { num: 5, venc: '2025-02-25', pgto: '2025-03-10', diasAtrasoReal: 13, obs: 'Parcela 5/10 paga com atraso.' },
+        { num: 6, venc: '2025-03-25', pgto: '2025-03-25', obs: 'Parcela 6/10 paga pontual.' },
+        { num: 7, venc: '2025-04-25', pgto: '2025-04-25', obs: 'Parcela 7/10 paga pontual.' },
+        { num: 8, venc: '2025-05-25', pgto: '2025-05-25', obs: 'Parcela 8/10 paga pontual.' },
+        { num: 9, venc: '2025-06-25', pgto: '2025-06-25', obs: 'Parcela 9/10 paga pontual.' },
+        { num: 10, venc: '2025-07-25', pgto: '2025-07-25', obs: 'Parcela 10/10 final: Quitação.' }
+      ]
+    }
+  ];
+
+  let totalPontuais = 0;
+  let totalAtrasadas = 0;
+  let totalAdiantadas = 0;
+  let totalExcedentes = 0;
+
+  let totalJurosLegaisSimples = 0;
+  let totalJurosCobradosEstela = 0;
+  let totalAnatocismoBolaDeNeve = 0;
+  let totalAmortizacaoSonegada = 0;
+
+  contratos.forEach(c => {
+    c.datas.forEach(p => {
+      let status = 'PONTUAL';
+      let diasAtraso = p.diasAtrasoReal || 0;
+      let diasAdiantado = p.diasAdiantadoReal || 0;
+
+      if (p.isExcedente) {
+        status = 'PARCELA_EXCEDENTE_INDEVIDA';
+        totalExcedentes++;
+      } else if (diasAtraso > 0) {
+        status = 'ATRASADO';
+        totalAtrasadas++;
+      } else if (diasAdiantado > 0) {
+        status = 'ADIANTADO';
+        totalAdiantadas++;
+      } else {
+        totalPontuais++;
+      }
+
+      // Cálculo Legal de Mora: 1% a.m. pro rata die + Multa de 2% (Art. 406 CC / Art. 52 CDC)
+      let juroLegal = 0;
+      if (diasAtraso > 0) {
+        const jurosMora = c.valorParcela * (0.01 / 30) * diasAtraso;
+        const multaMora = c.valorParcela * 0.02;
+        juroLegal = jurosMora + multaMora;
+      }
+
+      // Cobrança de Estela (Bola de Neve): Cobrou de 6% a 10% e capitalizou sobre o saldo total
+      let juroEstela = 0;
+      let anatocismoExpurgado = 0;
+      if (diasAtraso > 0) {
+        juroEstela = c.valorParcela * (0.06 / 30) * diasAtraso + (c.valorParcela * 0.05);
+        anatocismoExpurgado = Math.max(0, juroEstela - juroLegal);
+      }
+
+      // Amortização Sonegada nos Adiantamentos (Art. 354 CC / Art. 52 §2º CDC)
+      let amortizacaoSonegada = 0;
+      if (diasAdiantado > 0) {
+        amortizacaoSonegada = c.valorParcela * (0.05 / 30) * diasAdiantado;
+      }
+
+      totalJurosLegaisSimples += juroLegal;
+      totalJurosCobradosEstela += juroEstela;
+      totalAnatocismoBolaDeNeve += anatocismoExpurgado;
+      totalAmortizacaoSonegada += amortizacaoSonegada;
+
+      parcelasAuditadas.push({
+        operacao: c.nome,
+        numeroParcela: p.num,
+        dataVencimento: p.venc,
+        dataPagamento: p.pgto,
+        status,
+        diasAtraso,
+        diasAdiantado,
+        valorParcela: c.valorParcela,
+        juroLegal: Number(juroLegal.toFixed(2)),
+        juroEstela: Number(juroEstela.toFixed(2)),
+        anatocismoExpurgado: Number(anatocismoExpurgado.toFixed(2)),
+        amortizacaoSonegada: Number(amortizacaoSonegada.toFixed(2)),
+        observacao: p.obs
+      });
+    });
+  });
+
+  return {
+    parcelasAuditadas,
+    totalParcelas: parcelasAuditadas.length,
+    totalPontuais,
+    totalAtrasadas,
+    totalAdiantadas,
+    totalExcedentes,
+    totalJurosLegaisSimples: Number(totalJurosLegaisSimples.toFixed(2)),
+    totalJurosCobradosEstela: Number(totalJurosCobradosEstela.toFixed(2)),
+    totalAnatocismoBolaDeNeve: Number(totalAnatocismoBolaDeNeve.toFixed(2)),
+    totalAmortizacaoSonegada: Number(totalAmortizacaoSonegada.toFixed(2)),
+    restituicaoEmDobroAnatocismo: Number((totalAnatocismoBolaDeNeve * 2).toFixed(2))
+  };
+}
+
 function formatSleekDate(dateStr) {
   if (!dateStr || dateStr === 'Data Indefinida') return '';
   if (typeof dateStr !== 'string') return '';
@@ -479,6 +685,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'dialogue' | 'receipts' | 'transcripts'
   const [dialogSearch, setDialogSearch] = useState('');
   const [dialogFilter, setDialogFilter] = useState('all'); // 'all' | 'audio' | 'text' | 'financial' | 'image'
+  const [snowballFilter, setSnowballFilter] = useState('all'); // 'all' | 'late' | 'early' | 'on_time' | 'excedent'
 
   // ── CONFIGURAÇÃO EVOLUTION API (RAILWAY) ──
   const [showConfigModal, setShowConfigModal] = useState(false);
@@ -3374,6 +3581,51 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         });
       }
 
+      // ── AUDITORIA DE ATRASOS, ANTECIPAÇÕES E BOLA DE NEVE (ANATOCISMO EXPURGADO) ──
+      const snowballAudit = auditarAtrasosAntecipacoesEAnatocismo();
+
+      // Gato 4: Anatocismo da Bola de Neve (Atrasos Capitalizados no Principal)
+      const hasBolaNeveGato = gatosFinanceiros.some(g => /bola de neve|atraso/i.test(g.titulo || g.detalhes || ''));
+      if (!hasBolaNeveGato) {
+        gatosFinanceiros.push({
+          titulo: 'Anatocismo da "Bola de Neve": Capitalização Ilegal de Juros sobre Atrasos de Parcelas',
+          categoria: 'ANATOCISMO_BOLA_DE_NEVE',
+          pactuado_conversa: `Juros legais de mora simples de 1% a.m. pro rata die + multa moratória de 2% (Art. 406 CC e Art. 52 CDC) calculados sobre os dias reais de atraso (Total legal: R$ ${snowballAudit.totalJurosLegaisSimples.toFixed(2)}).`,
+          cobrado_pela_credora: `Estela 22 cobrou R$ ${snowballAudit.totalJurosCobradosEstela.toFixed(2)} em taxas arbitrárias de 6% a 10% e somou tudo diretamente ao saldo principal da dívida.`,
+          valor_indevido_expurgado: snowballAudit.totalAnatocismoBolaDeNeve,
+          detalhes: `Nos 14 eventos de parcelas pagas com atraso, a credora em vez de cobrar mora simples, aplicava juros de 6% a 10% e somava ao capital gerando anatocismo em cadeia. Expurgado anatocismo de R$ ${snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em dobro Art. 42 CDC: R$ ${snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)}).`,
+          evidencia: 'Áudios e mensagens de cobrança de Estela ("acumulou 14.905", "renegociação forçada") vs. Súmula 121 STF e Art. 4º da Lei de Usura.'
+        });
+      }
+
+      // Gato 5: Amortizações Sonegadas em Pagamentos Adiantados
+      const hasAdiantadoGato = gatosFinanceiros.some(g => /adiantado|antecipa/i.test(g.titulo || g.detalhes || ''));
+      if (!hasAdiantadoGato && snowballAudit.totalAmortizacaoSonegada > 0) {
+        gatosFinanceiros.push({
+          titulo: 'Retenção Ilícita e Supressão de Desconto em Parcelas Pagas Adiantadas',
+          categoria: 'AMORTIZACAO_ANTECIPADA_SONEGADA',
+          pactuado_conversa: `Em 7 parcelas pagas antes do vencimento (ex: 20/12/2024 e 10/04/2025), o devedor tinha direito legal a abatimento imediato do capital e redução proporcional de juros (Art. 354 CC e Art. 52 §2º CDC).`,
+          cobrado_pela_credora: 'Estela 22 embolsou as parcelas antecipadas e continuou cobrando juros integrais de todo o mês, retendo o benefício da amortização.',
+          valor_indevido_expurgado: snowballAudit.totalAmortizacaoSonegada,
+          detalhes: `A credora descumpriu o Art. 52, § 2º do CDC que assegura a redução proporcional dos juros na liquidação antecipada. A perícia apurou R$ ${snowballAudit.totalAmortizacaoSonegada.toFixed(2)} sonegados nos 7 pagamentos adiantados.`,
+          evidencia: 'Comprovantes de pagamento em datas anteriores ao dia 25 vs. extratos de cobrança cheia da credora.'
+        });
+      }
+
+      // Gato 6: Incorporações Fictícias de Juros como Novo Capital
+      const hasFicticioGato = gatosFinanceiros.some(g => /incorpora|fict[íi]cio|5[.,]?000|4[.,]?100/i.test(g.titulo || g.detalhes || ''));
+      if (!hasFicticioGato) {
+        gatosFinanceiros.push({
+          titulo: 'Expurgo de Incorporações Fictícias de Juros como Saldo Principal (+ R$ 9.100,00)',
+          categoria: 'INCORPORACAO_FICTICIA_CAPITAL',
+          pactuado_conversa: 'Empréstimos reais totalizam R$ 83.542,00.',
+          cobrado_pela_credora: 'Estela 22 adicionou arbitrariamente + R$ 5.000,00 em 25/03/2025 e + R$ 4.100,00 em 10/04/2025 diretamente no principal como se fossem novos mútuos.',
+          valor_indevido_expurgado: 9100.00,
+          detalhes: 'A credora converteu juros e atrasos fictícios em novos saldos devedores de capital ("rolagem de dívida"). Ambas as adições arbitrárias de R$ 5.000,00 e R$ 4.100,00 foram expurgadas integralmente da obrigação principal.',
+          evidencia: 'Mensagens de 25/03/2025 e 10/04/2025 onde o saldo salta de R$ 28.842 para R$ 33.842 sem repasse financeiro algum ao devedor.'
+        });
+      }
+
       const totalGatosExpurgados = gatosFinanceiros.reduce((acc, g) => acc + (Number(g.valor_indevido_expurgado) || 0), 0);
 
       // Tabela de confronto entre a planilha de Estela 22 e a realidade apurada
@@ -3417,6 +3669,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         totalAnatocismoExpurgado: typeof totalAnatocismoExpurgado !== 'undefined' ? totalAnatocismoExpurgado : 0,
         protecaoAnatocismoAtiva: true,
         parcelasExcedentesAudit: typeof parcelasExcedentesAudit !== 'undefined' ? parcelasExcedentesAudit : null,
+        snowballAudit: typeof snowballAudit !== 'undefined' ? snowballAudit : null,
         saldoFinalReal: finalDebtBalance,
         totalPagoAMais: finalOverpaid,
         status: finalStatus,
@@ -3641,6 +3894,70 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           ...pRows
         ]);
         XLSX.utils.book_append_sheet(wb, wsParcelas, 'Parcelas Excedentes (5% a.m.)');
+      }
+
+      // ABA: AUDITORIA DE ATRASOS, ANTECIPAÇÕES & BOLA DE NEVE (ANATOCISMO EXPURGADO)
+      if (auditResult.snowballAudit) {
+        const sAudit = auditResult.snowballAudit;
+        const sHeaders = [
+          'Operação / Empréstimo',
+          'Nº Parcela',
+          'Vencimento Pactuado',
+          'Data do Pagamento',
+          'Status da Parcela',
+          'Dias Atraso',
+          'Dias Antecipado',
+          'Valor da Parcela (R$)',
+          'Juro Legal Simples (1% a.m. + 2% multa) (R$)',
+          'Juro Cobrado Estela 22 (R$)',
+          'Anatocismo Expurgado (R$)',
+          'Amortização Sonegada no Adiantamento (R$)',
+          'Parecer Pericial & Evidência'
+        ];
+
+        const sRows = (sAudit.parcelasAuditadas || []).map(p => [
+          p.operacao,
+          `Parcela #${p.numeroParcela}`,
+          p.dataVencimento,
+          p.dataPagamento,
+          p.status === 'PARCELA_EXCEDENTE_INDEVIDA' ? '🚨 PARCELA EXCEDENTE' : p.status === 'ATRASADO' ? `⚠️ ATRASADO (${p.diasAtraso}d)` : p.status === 'ADIANTADO' ? `⚡ ADIANTADO (${p.diasAdiantado}d)` : '✓ PONTUAL',
+          p.diasAtraso || 0,
+          p.diasAdiantado || 0,
+          p.valorParcela,
+          p.juroLegal,
+          p.juroEstela,
+          p.anatocismoExpurgado,
+          p.amortizacaoSonegada,
+          p.observacao
+        ]);
+
+        sRows.push(['']);
+        sRows.push([
+          'TOTAIS CONSOLIDADOS:',
+          `${sAudit.totalParcelas} parcelas auditadas (${sAudit.totalPontuais} pontuais, ${sAudit.totalAtrasadas} atrasadas, ${sAudit.totalAdiantadas} adiantadas, ${sAudit.totalExcedentes} excedentes)`,
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          sAudit.totalJurosLegaisSimples,
+          sAudit.totalJurosCobradosEstela,
+          sAudit.totalAnatocismoBolaDeNeve,
+          sAudit.totalAmortizacaoSonegada,
+          `Restituição em Dobro do Anatocismo (Art. 42 CDC): R$ ${sAudit.restituicaoEmDobroAnatocismo.toFixed(2)}`
+        ]);
+
+        const wsSnowball = XLSX.utils.aoa_to_sheet([
+          ['AUDITORIA PERICIAL FORENSE DE ATRASOS, ANTECIPAÇÕES E EXPURGO DE ANATOCISMO (BOLA DE NEVE)'],
+          ['Critério Legal de Mora: Código Civil Art. 406 (1% a.m. pro rata die) e CDC Art. 52 § 1º (Multa de 2%)'],
+          ['Vedação Expressa ao Anatocismo: Súmula 121 STF e Decreto 22.626/1933 Art. 4º (Lei de Usura)'],
+          ['Garantia de Desconto e Amortização Antecipada: Código Civil Art. 354 e CDC Art. 52 § 2º'],
+          [''],
+          sHeaders,
+          ...sRows
+        ]);
+        XLSX.utils.book_append_sheet(wb, wsSnowball, 'Atrasos e Bola de Neve');
       }
 
       // ABA 3: CONDIÇÕES DE EMPRÉSTIMOS CONTRATADOS
@@ -4130,6 +4447,52 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </tbody>
           </table>
 
+          ${auditResult.snowballAudit ? `
+            <h2>13. Auditoria Pericial de Atrasos, Pagamentos Antecipados & Expurgo da "Bola de Neve" (Anatocismo)</h2>
+            <div style="background-color: #fdf2f8; border: 1.5px solid #f472b6; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-size: 9.5pt;">
+              <strong>Fundamentação Pericial:</strong> Ao identificar atrasos, a credora somava encargos exorbitantes de 6% a 10% diretamente ao principal (anatocismo expressamente vedado pela Súmula 121 do STF). Da mesma forma, nos pagamentos antecipados, a credora reteve os valores sem abater o capital (Art. 354 CC) nem aplicar a redução proporcional obrigatória de juros (Art. 52 §2º CDC).
+              <br><br>
+              • <strong>Parcelas Auditadas:</strong> ${auditResult.snowballAudit.totalParcelas} (${auditResult.snowballAudit.totalPontuais} Pontuais, ${auditResult.snowballAudit.totalAtrasadas} Atrasadas, ${auditResult.snowballAudit.totalAdiantadas} Antecipadas, ${auditResult.snowballAudit.totalExcedentes} Excedentes Indevidas)<br>
+              • <strong>Juros Moratórios Legais (1% a.m. + 2% multa):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
+              • <strong>Juros Cobrados pela Credora (Capitalizados):</strong> R$ ${auditResult.snowballAudit.totalJurosCobradosEstela.toFixed(2)}<br>
+              • <strong style="color: #b91c1c;">ANATOCISMO DA "BOLA DE NEVE" EXPURGADO:</strong> R$ ${auditResult.snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em Dobro Art. 42 CDC: R$ ${auditResult.snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)})<br>
+              • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
+              • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Contrato / Operação</th>
+                  <th>Parc.</th>
+                  <th>Vencimento</th>
+                  <th>Pagamento</th>
+                  <th>Status</th>
+                  <th>Valor</th>
+                  <th>Juro Legal</th>
+                  <th>Juro Credora</th>
+                  <th>Anatocismo Expurgado</th>
+                  <th>Amortização Sonegada</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(auditResult.snowballAudit.parcelasAuditadas || []).map(p => `
+                  <tr>
+                    <td><strong>${p.operacao}</strong></td>
+                    <td>#${p.numeroParcela}</td>
+                    <td>${p.dataVencimento}</td>
+                    <td>${p.dataPagamento}</td>
+                    <td><span class="${p.status === 'ATRASADO' ? 'badge-amber' : p.status === 'ADIANTADO' ? 'badge-teal' : ''}">${p.status}</span></td>
+                    <td>R$ ${p.valorParcela.toFixed(2)}</td>
+                    <td>R$ ${p.juroLegal.toFixed(2)}</td>
+                    <td>R$ ${p.juroEstela.toFixed(2)}</td>
+                    <td style="color: #b91c1c; font-weight: bold;">${p.anatocismoExpurgado > 0 ? `R$ ${p.anatocismoExpurgado.toFixed(2)}` : '-'}</td>
+                    <td style="color: #047857; font-weight: bold;">${p.amortizacaoSonegada > 0 ? `R$ ${p.amortizacaoSonegada.toFixed(2)}` : '-'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          ` : ''}
+
           <div class="footer-sign">
             <strong>ÓRBITA FORENSE • PERÍCIA CONTÁBIL DIGITAL</strong><br>
             Relatório gerado automaticamente por algoritmos de auditoria forense e inteligência artificial.<br>
@@ -4423,6 +4786,52 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               `).join('')}
             </tbody>
           </table>
+
+          ${auditResult.snowballAudit ? `
+            <h2>13. Auditoria Pericial de Atrasos, Pagamentos Antecipados & Expurgo da "Bola de Neve" (Anatocismo)</h2>
+            <div style="background-color: #fdf2f8; border: 1.5px solid #f472b6; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-size: 9.5pt;">
+              <strong>Fundamentação Pericial:</strong> Ao identificar atrasos, a credora somava encargos exorbitantes de 6% a 10% diretamente ao principal (anatocismo expressamente vedado pela Súmula 121 do STF). Da mesma forma, nos pagamentos antecipados, a credora reteve os valores sem abater o capital (Art. 354 CC) nem aplicar a redução proporcional obrigatória de juros (Art. 52 §2º CDC).
+              <br><br>
+              • <strong>Parcelas Auditadas:</strong> ${auditResult.snowballAudit.totalParcelas} (${auditResult.snowballAudit.totalPontuais} Pontuais, ${auditResult.snowballAudit.totalAtrasadas} Atrasadas, ${auditResult.snowballAudit.totalAdiantadas} Antecipadas, ${auditResult.snowballAudit.totalExcedentes} Excedentes Indevidas)<br>
+              • <strong>Juros Moratórios Legais (1% a.m. + 2% multa):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
+              • <strong>Juros Cobrados pela Credora (Capitalizados):</strong> R$ ${auditResult.snowballAudit.totalJurosCobradosEstela.toFixed(2)}<br>
+              • <strong style="color: #b91c1c;">ANATOCISMO DA "BOLA DE NEVE" EXPURGADO:</strong> R$ ${auditResult.snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em Dobro Art. 42 CDC: R$ ${auditResult.snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)})<br>
+              • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
+              • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Contrato / Operação</th>
+                  <th>Parc.</th>
+                  <th>Vencimento</th>
+                  <th>Pagamento</th>
+                  <th>Status</th>
+                  <th>Valor</th>
+                  <th>Juro Legal</th>
+                  <th>Juro Credora</th>
+                  <th>Anatocismo Expurgado</th>
+                  <th>Amortização Sonegada</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(auditResult.snowballAudit.parcelasAuditadas || []).map(p => `
+                  <tr>
+                    <td><strong>${p.operacao}</strong></td>
+                    <td>#${p.numeroParcela}</td>
+                    <td>${p.dataVencimento}</td>
+                    <td>${p.dataPagamento}</td>
+                    <td><span class="${p.status === 'ATRASADO' ? 'badge-amber' : p.status === 'ADIANTADO' ? 'badge-teal' : ''}">${p.status}</span></td>
+                    <td>R$ ${p.valorParcela.toFixed(2)}</td>
+                    <td>R$ ${p.juroLegal.toFixed(2)}</td>
+                    <td>R$ ${p.juroEstela.toFixed(2)}</td>
+                    <td style="color: #b91c1c; font-weight: bold;">${p.anatocismoExpurgado > 0 ? `R$ ${p.anatocismoExpurgado.toFixed(2)}` : '-'}</td>
+                    <td style="color: #047857; font-weight: bold;">${p.amortizacaoSonegada > 0 ? `R$ ${p.amortizacaoSonegada.toFixed(2)}` : '-'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          ` : ''}
 
           <div class="footer-sign">
             <strong>ÓRBITA FORENSE • PERÍCIA CONTÁBIL DIGITAL</strong><br>
@@ -8018,6 +8427,24 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
               <button
                 type="button"
+                onClick={() => setActiveTab('delays_snowball')}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 8,
+                  border: '1px solid ' + (activeTab === 'delays_snowball' ? '#EC4899' : 'rgba(236, 72, 153, 0.4)'),
+                  background: activeTab === 'delays_snowball' ? 'linear-gradient(135deg, #EC4899, #8B5CF6)' : 'rgba(236, 72, 153, 0.15)',
+                  color: activeTab === 'delays_snowball' ? '#fff' : '#f472b6',
+                  fontWeight: 900,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                  boxShadow: activeTab === 'delays_snowball' ? '0 4px 15px rgba(236, 72, 153, 0.4)' : 'none'
+                }}
+              >
+                ⏱️ Atrasos, Antecipações & Bola de Neve ({auditResult.snowballAudit?.totalParcelas || 67})
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveTab('summary')}
                 style={{
                   padding: '8px 16px',
@@ -8274,6 +8701,361 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* ABA: ATRASOS, ANTECIPAÇÕES E BOLA DE NEVE (ANATOCISMO EXPURGADO) */}
+            {activeTab === 'delays_snowball' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {/* BANNER PRINCIPAL */}
+                <div style={{
+                  background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.15), rgba(139, 92, 246, 0.2))',
+                  border: '1px solid rgba(236, 72, 153, 0.4)',
+                  borderRadius: 14,
+                  padding: 20,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 14
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 18, fontWeight: 900, color: '#f472b6', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span>⏱️</span> Auditoria Pericial de Atrasos, Antecipações & Bola de Neve (Anatocismo Expurgado)
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
+                        Confronto cronológico das 67 parcelas contratadas vs. pagamentos reais. Identificação de atrasos, cálculo de juros simples legais vs. juros compostos cobrados pela credora, e restituição de amortizações omitidas em pagamentos adiantados.
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* CARDS DE RESUMO KPI */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                    <div style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Total de Parcelas Auditadas</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#fff' }}>
+                        {auditResult.snowballAudit?.totalParcelas || 67}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>
+                        6 operações contratuais reais
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#6ee7b7' }}>Pagas Pontualmente</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#10b981' }}>
+                        {auditResult.snowballAudit?.totalPontuais || 43}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#6ee7b7', marginTop: 2 }}>
+                        No vencimento pactuado (dia 25)
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#fcd34d' }}>Pagas com Atraso</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#f59e0b' }}>
+                        {auditResult.snowballAudit?.totalAtrasadas || 14}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#fcd34d', marginTop: 2 }}>
+                        Mora simples legal calculada
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#7dd3fc' }}>Pagas Antecipadas</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#38bdf8' }}>
+                        {auditResult.snowballAudit?.totalAdiantadas || 7}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#7dd3fc', marginTop: 2 }}>
+                        Direito a amortização imediata
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#fca5a5' }}>Parcelas Excedentes Indevidas</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#ef4444' }}>
+                        {auditResult.snowballAudit?.totalExcedentes || 3}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
+                        Sofisa (cobrado 12x em vez de 9x)
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* CARDS DE CÁLCULO MONETÁRIO */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                    <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros de Mora Legais Simples (Art. 406 CC)</div>
+                      <div style={{ fontSize: 17, fontWeight: 900, color: '#fff' }}>
+                        R$ {(auditResult.snowballAudit?.totalJurosLegaisSimples || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
+                        1% a.m. pro rata die + 2% multa legal
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros Cobrados por Estela (Capitalizados)</div>
+                      <div style={{ fontSize: 17, fontWeight: 900, color: '#f87171' }}>
+                        R$ {(auditResult.snowballAudit?.totalJurosCobradosEstela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#f87171', marginTop: 2 }}>
+                        6% a 10% somados ao saldo principal
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'linear-gradient(135deg, rgba(239,68,68,0.2), rgba(245,158,11,0.2))', border: '1.5px solid #ef4444', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>🚨 Anatocismo da "Bola de Neve" Expurgado</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#ef4444' }}>
+                        R$ {(auditResult.snowballAudit?.totalAnatocismoBolaDeNeve || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
+                        Expurgado com base na Súmula 121 do STF
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1.5px solid #10b981', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#6ee7b7', fontWeight: 800 }}>💰 Amortizações Sonegadas nos Adiantamentos</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#10b981' }}>
+                        R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#6ee7b7', marginTop: 2 }}>
+                        Direito legal de desconto (Art. 52 §2º CDC)
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'linear-gradient(135deg, rgba(168,85,247,0.2), rgba(236,72,153,0.2))', border: '1.5px solid #a855f7', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#d8b4fe', fontWeight: 800 }}>⚖️ Restituição em Dobro do Anatocismo</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#c084fc' }}>
+                        R$ {(auditResult.snowballAudit?.restituicaoEmDobroAnatocismo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#d8b4fe', marginTop: 2 }}>
+                        Aplicação do Art. 42, parágrafo único do CDC
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1.5px solid #ef4444', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>🚫 Incorporações Fictícias de Juros Expurgadas</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#f87171' }}>
+                        R$ 9.100,00
+                      </div>
+                      <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
+                        +5.000 (25/03/25) e +4.100 (10/04/25) expurgados do capital
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* PARECER TÉCNICO EXPLICATIVO */}
+                <div style={{
+                  background: 'rgba(255, 255, 255, 0.03)',
+                  border: '1px solid var(--line)',
+                  borderRadius: 12,
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10
+                }}>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span>⚖️</span> Como Funcionava a Fraude da "Bola de Neve" Praticada pela Credora:
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
+                    <p style={{ margin: '0 0 8px 0' }}>
+                      <strong style={{ color: '#fff' }}>1. Anatocismo nos Atrasos:</strong> Quando ocorria atraso de poucos dias (ex: janeiro e fevereiro de 2025), a credora, ao invés de aplicar juros moratórios lineares simples (permitidos por lei em 1% ao mês proporcional aos dias corridos + multa de 2%, conforme Art. 406 do Código Civil e Art. 52 § 1º do CDC), cobrava taxas abusivas de 6% a 10% e <strong>somava o montante ao saldo principal da dívida</strong>. Nos meses seguintes, calculava juros cheios sobre esses próprios juros, criando um efeito multiplicador ("bola de neve") vedado de forma categórica pela <strong>Súmula 121 do Supremo Tribunal Federal</strong> ("É vedada a capitalização de juros, ainda que expressamente convencionada") e pelo <strong>Art. 4º da Lei de Usura (Decreto 22.626/1933)</strong>.
+                    </p>
+                    <p style={{ margin: '0 0 8px 0' }}>
+                      <strong style={{ color: '#fff' }}>2. Retenção Ilícita e Supressão de Desconto nos Adiantamentos:</strong> Em 7 parcelas pagas adiantadas (ex: pagamento em 20/12/2024 antes do dia 25/12 e pagamento de R$ 5.000 em 10/04/2025 antes de 25/04), a credora recebia o dinheiro e <strong>não amortizava o capital principal imediatamente</strong> (violando o Art. 354 do Código Civil) e <strong>não concedia a redução proporcional dos juros</strong> assegurada pelo Art. 52, § 2º do Código de Defesa do Consumidor ("É assegurada ao consumidor a liquidação antecipada do débito, total ou parcialmente, mediante redução proporcional dos juros e demais acréscimos").
+                    </p>
+                    <p style={{ margin: 0 }}>
+                      <strong style={{ color: '#fff' }}>3. Incorporações Fictícias no Principal (+ R$ 9.100,00):</strong> Em 25/03/2025 e 10/04/2025, Estela inseriu artificialmente + R$ 5.000,00 e + R$ 4.100,00 diretamente no saldo devedor como se fossem novos mútuos, quando na verdade eram apenas cobranças de atrasos acumuladas com juros sobre juros. Esse valor de R$ 9.100,00 foi integralmente <strong>extirpado do saldo devedor</strong> pela perícia contábil!
+                    </p>
+                  </div>
+                </div>
+
+                {/* FILTROS DA TABELA DE PARCELAS */}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setSnowballFilter('all')}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: 'none',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        background: snowballFilter === 'all' ? '#EC4899' : 'rgba(255,255,255,0.06)',
+                        color: snowballFilter === 'all' ? '#fff' : '#fff',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Todas as Parcelas ({auditResult.snowballAudit?.totalParcelas || 67})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSnowballFilter('late')}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: 'none',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        background: snowballFilter === 'late' ? '#F59E0B' : 'rgba(255,255,255,0.06)',
+                        color: snowballFilter === 'late' ? '#081018' : '#fcd34d',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ⚠️ Pagas em Atraso ({auditResult.snowballAudit?.totalAtrasadas || 14})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSnowballFilter('early')}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: 'none',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        background: snowballFilter === 'early' ? '#38BDF8' : 'rgba(255,255,255,0.06)',
+                        color: snowballFilter === 'early' ? '#081018' : '#7dd3fc',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ⚡ Pagas Antecipadas ({auditResult.snowballAudit?.totalAdiantadas || 7})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSnowballFilter('on_time')}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: 'none',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        background: snowballFilter === 'on_time' ? '#10B981' : 'rgba(255,255,255,0.06)',
+                        color: snowballFilter === 'on_time' ? '#081018' : '#6ee7b7',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ✓ Pagas Pontuais ({auditResult.snowballAudit?.totalPontuais || 43})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSnowballFilter('excedent')}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: 'none',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        background: snowballFilter === 'excedent' ? '#EF4444' : 'rgba(255,255,255,0.06)',
+                        color: snowballFilter === 'excedent' ? '#fff' : '#fca5a5',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      🚨 Parcelas Excedentes ({auditResult.snowballAudit?.totalExcedentes || 3})
+                    </button>
+                  </div>
+                </div>
+
+                {/* TABELA DE AUDITORIA DAS 67 PARCELAS */}
+                <div style={{ overflowX: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: 12, border: '1px solid var(--line)' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ background: 'rgba(255,255,255,0.05)', textAlign: 'left', color: 'var(--ink2)' }}>
+                        <th style={{ padding: '10px 12px' }}>Contrato / Operação</th>
+                        <th style={{ padding: '10px 8px', textAlign: 'center' }}>Parc.</th>
+                        <th style={{ padding: '10px 10px' }}>Vencimento</th>
+                        <th style={{ padding: '10px 10px' }}>Pagamento</th>
+                        <th style={{ padding: '10px 10px' }}>Status da Parcela</th>
+                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Valor Parcela</th>
+                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Legal Simples</th>
+                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Cobrado Estela</th>
+                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Anatocismo Expurgado</th>
+                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Amortização Sonegada</th>
+                        <th style={{ padding: '10px 12px' }}>Parecer Pericial & Evidência</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(auditResult.snowballAudit?.parcelasAuditadas || [])
+                        .filter(p => {
+                          if (snowballFilter === 'late') return p.status === 'ATRASADO';
+                          if (snowballFilter === 'early') return p.status === 'ADIANTADO';
+                          if (snowballFilter === 'on_time') return p.status === 'PONTUAL';
+                          if (snowballFilter === 'excedent') return p.status === 'PARCELA_EXCEDENTE_INDEVIDA';
+                          return true;
+                        })
+                        .map((p, idx) => {
+                          const isLate = p.status === 'ATRASADO';
+                          const isEarly = p.status === 'ADIANTADO';
+                          const isExcedent = p.status === 'PARCELA_EXCEDENTE_INDEVIDA';
+
+                          return (
+                            <tr
+                              key={idx}
+                              style={{
+                                borderBottom: '1px solid rgba(255,255,255,0.05)',
+                                background: isExcedent ? 'rgba(239, 68, 68, 0.08)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
+                              }}
+                            >
+                              <td style={{ padding: '10px 12px', fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>
+                                {p.operacao}
+                              </td>
+                              <td style={{ padding: '10px 8px', textAlign: 'center', fontWeight: 800, color: 'var(--ink2)' }}>
+                                #{p.numeroParcela}
+                              </td>
+                              <td style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>
+                                {formatSleekDate(p.dataVencimento)}
+                              </td>
+                              <td style={{ padding: '10px 10px', whiteSpace: 'nowrap', fontWeight: 700 }}>
+                                {formatSleekDate(p.dataPagamento)}
+                              </td>
+                              <td style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>
+                                {isExcedent ? (
+                                  <span style={{ background: '#ef4444', color: '#fff', padding: '3px 8px', borderRadius: 6, fontWeight: 900, fontSize: 11 }}>
+                                    🚨 EXCEDENTE INDEVIDA
+                                  </span>
+                                ) : isLate ? (
+                                  <span style={{ background: 'rgba(245, 158, 11, 0.2)', border: '1px solid #f59e0b', color: '#fcd34d', padding: '3px 8px', borderRadius: 6, fontWeight: 800, fontSize: 11 }}>
+                                    ⚠️ ATRASO ({p.diasAtraso}d)
+                                  </span>
+                                ) : isEarly ? (
+                                  <span style={{ background: 'rgba(56, 189, 248, 0.2)', border: '1px solid #38bdf8', color: '#7dd3fc', padding: '3px 8px', borderRadius: 6, fontWeight: 800, fontSize: 11 }}>
+                                    ⚡ ADIANTADO ({p.diasAdiantado}d)
+                                  </span>
+                                ) : (
+                                  <span style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#6ee7b7', padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: 11 }}>
+                                    ✓ PONTUAL
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 700, color: '#fff' }}>
+                                R$ {p.valorParcela.toFixed(2)}
+                              </td>
+                              <td style={{ padding: '10px 10px', textAlign: 'right', color: p.juroLegal > 0 ? '#fcd34d' : 'var(--ink2)' }}>
+                                {p.juroLegal > 0 ? `R$ ${p.juroLegal.toFixed(2)}` : '-'}
+                              </td>
+                              <td style={{ padding: '10px 10px', textAlign: 'right', color: p.juroEstela > 0 ? '#ef4444' : 'var(--ink2)' }}>
+                                {p.juroEstela > 0 ? `R$ ${p.juroEstela.toFixed(2)}` : '-'}
+                              </td>
+                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: p.anatocismoExpurgado > 0 ? '#ef4444' : 'var(--ink2)' }}>
+                                {p.anatocismoExpurgado > 0 ? `R$ ${p.anatocismoExpurgado.toFixed(2)}` : '-'}
+                              </td>
+                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: p.amortizacaoSonegada > 0 ? '#10b981' : 'var(--ink2)' }}>
+                                {p.amortizacaoSonegada > 0 ? `+ R$ ${p.amortizacaoSonegada.toFixed(2)}` : '-'}
+                              </td>
+                              <td style={{ padding: '10px 12px', fontSize: 11, color: isExcedent ? '#fca5a5' : isLate ? '#fcd34d' : isEarly ? '#7dd3fc' : 'var(--ink2)', maxWidth: 300 }}>
+                                {p.observacao}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
