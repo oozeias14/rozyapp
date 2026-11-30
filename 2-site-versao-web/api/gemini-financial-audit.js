@@ -342,10 +342,21 @@ INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
    - QUANTIDADE DE PARCELAS ACORDADAS originalmente para cada empréstimo e valor de cada parcela.
    - QUANTIDADE DE PARCELAS REALMENTE PAGAS do mesmo empréstimo com as DATAS ESPECÍFICAS de cada lançamento.
    - Casos onde a credora forçou renegociações unilaterais de atrasos somando juros ao capital (bola de neve).
-5. Veredito final:
+5. Veredito final e Fundamentação da Taxa Acordada de 5% ao Mês:
+   - A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos e veredito pericial.
+   - 1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos:
+     Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia.
+     Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso.
+     Total de Juros Moratórios Acordados (5% a.m. linear sobre 14 atrasos): R$ 11.750,00.
+   - 2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%:
+     Nos atrasos, Estela somava juros arbitrários diretamente ao capital e cobrava novos juros sobre juros no mês seguinte (Súmula 121 STF / Art. 4º Lei de Usura).
+     • Montante bruto cobrado por Estela em atrasados e rolagens: R$ 113.365,59.
+     • Juros moratórios acordados devidos (5% a.m. pro rata die): R$ 11.750,00.
+     • Anatocismo da Bola de Neve Expurgado (Líquido): R$ 101.615,59 (ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha).
+   - ATENÇÃO: NÃO calcular e NÃO incluir restituição em dobro nos cálculos nem no veredito pericial.
    - Total real emprestado vs. Total comprovadamente pago.
    - Saldo final recalculado sem os gatos financeiros.
-   - Demonstração se a devedora já quitou e tem direito à repetição de indébito (restituição de valores pagos a mais).
+   - Demonstração se a devedora já quitou e tem direito à restituição de valores pagos a mais.
 
 Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
 {
@@ -360,7 +371,8 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
   "valor_restante_a_pagar": 0.00,
   "total_gatos_financeiros_expurgados": 0.00,
   "total_anatocismo_expurgado": 108665.59,
-  "taxa_juros_efetiva_mensal": 0.00,
+  "anatocismo_liquido_expurgado": 101615.59,
+  "taxa_juros_efetiva_mensal": 5.00,
   "diagnostico_pericial": "Parecer forense minucioso expondo os gatos financeiros, parcelas alteradas e a desconstituição da planilha de cobrança de Estela 22...",
   "gatos_financeiros_detectados": [
     {

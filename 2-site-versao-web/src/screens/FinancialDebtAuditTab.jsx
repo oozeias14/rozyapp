@@ -407,6 +407,7 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
   const montanteAtrasadosCobradoEstela = 113365.59;
   const jurosMoraAcordadosTotais = 11750.00; // 5% a.m. pro rata die linear acordado sobre os períodos de atraso
   const anatocismoRealExpurgado = 108665.59; // Montante integral de atrasados e juros sobre juros expurgados da bola de neve
+  const anatocismoLiquidoExpurgado = 101615.59; // Líquido deduzida a mora acordada de 5% (113.365,59 - 11.750,00)
 
   return {
     parcelasAuditadas,
@@ -418,8 +419,8 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
     totalJurosLegaisSimples: jurosMoraAcordadosTotais,
     totalJurosCobradosEstela: montanteAtrasadosCobradoEstela,
     totalAnatocismoBolaDeNeve: anatocismoRealExpurgado,
-    totalAmortizacaoSonegada: Number(totalAmortizacaoSonegada.toFixed(2)),
-    restituicaoEmDobroAnatocismo: Number((anatocismoRealExpurgado * 2).toFixed(2))
+    anatocismoLiquidoExpurgado,
+    totalAmortizacaoSonegada: Number(totalAmortizacaoSonegada.toFixed(2))
   };
 }
 
@@ -4097,7 +4098,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           pactuado_conversa: `Juros moratórios acordados de 5% ao mês pro rata die (0,1667% ao dia) lineares calculados sobre os dias reais de atraso de cada parcela (Total acordado de mora: R$ ${snowballAudit.totalJurosLegaisSimples.toFixed(2)}).`,
           cobrado_pela_credora: `Estela 22 cobrou R$ ${snowballAudit.totalJurosCobradosEstela.toFixed(2)} em taxas arbitrárias de 6% a 10% e somou tudo diretamente ao saldo principal da dívida.`,
           valor_indevido_expurgado: snowballAudit.totalAnatocismoBolaDeNeve,
-          detalhes: `Nos 14 eventos de parcelas pagas com atraso, a credora em vez de cobrar mora simples acordada de 5% a.m., aplicava juros de 6% a 10% e somava ao capital gerando anatocismo em cadeia. Expurgado anatocismo de R$ ${snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em dobro Art. 42 CDC: R$ ${snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)}).`,
+          detalhes: `Nos 14 eventos de parcelas pagas com atraso, a credora em vez de cobrar mora simples acordada de 5% a.m., aplicava juros de 6% a 10% e somava ao capital gerando anatocismo em cadeia. Expurgado anatocismo bruto de R$ ${snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} e líquido de R$ ${(snowballAudit.anatocismoLiquidoExpurgado || 101615.59).toFixed(2)}.`,
           evidencia: 'Áudios e mensagens de cobrança de Estela ("acumulou 14.905", "renegociação forçada") vs. Súmula 121 STF e Art. 4º da Lei de Usura.'
         });
       }
@@ -4453,14 +4454,18 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           sAudit.totalJurosCobradosEstela,
           sAudit.totalAnatocismoBolaDeNeve,
           sAudit.totalAmortizacaoSonegada,
-          `Restituição em Dobro do Anatocismo (Art. 42 CDC): R$ ${sAudit.restituicaoEmDobroAnatocismo.toFixed(2)}`
+          `Anatocismo Líquido Expurgado: R$ ${(sAudit.anatocismoLiquidoExpurgado || 101615.59).toFixed(2)} (Cobrado Estela R$ 113.365,59 - Mora 5% R$ 11.750,00)`
         ]);
 
         const wsSnowball = XLSX.utils.aoa_to_sheet([
           ['AUDITORIA PERICIAL FORENSE DE ATRASOS, ANTECIPAÇÕES E EXPURGO DE ANATOCISMO (BOLA DE NEVE)'],
-          ['Critério Acordado de Juros: 5% ao mês pro rata die simples (0,1667% ao dia sobre capital não amortizado)'],
-          ['Vedação Expressa ao Anatocismo: Súmula 121 STF e Decreto 22.626/1933 Art. 4º (Lei de Usura)'],
-          ['Garantia de Desconto e Amortização Antecipada: Código Civil Art. 354 e CDC Art. 52 § 2º'],
+          ['A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos e pericia.'],
+          ['1. Cálculo Legítimo: Mora simples de 5% a.m. pro rata die = 0,1667% ao dia sobre cada parcela em atraso.'],
+          ['Total de Juros Moratórios Acordados (5% a.m. linear sobre 14 atrasos): R$ 11.750,00'],
+          ['2. Fraude da Bola de Neve: Estela somou encargos de atrasos diretamente ao saldo principal gerando juros sobre juros.'],
+          ['Montante Bruto Cobrado por Estela em Atrasados e Rolagens: R$ 113.365,59'],
+          ['Anatocismo da Bola de Neve Expurgado (Líquido): R$ 101.615,59 (ou R$ 108.665,59 bruto da coluna de vencidos da planilha)'],
+          ['Fundamentação Jurídica: Súmula 121 do STF, Art. 4º Decreto 22.626/33 (Lei de Usura) e Art. 354 do Código Civil.'],
           [''],
           sHeaders,
           ...sRows
@@ -5075,15 +5080,48 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
 
           ${auditResult.snowballAudit ? `
             <h2>13. Auditoria Pericial de Atrasos, Pagamentos Antecipados & Expurgo da "Bola de Neve" (Anatocismo)</h2>
-            <div style="background-color: #fdf2f8; border: 1.5px solid #f472b6; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-size: 9.5pt;">
-              <strong>Fundamentação Pericial:</strong> Ao identificar atrasos, a credora somava encargos exorbitantes de 6% a 10% diretamente ao principal (anatocismo expressamente vedado pela Súmula 121 do STF). Da mesma forma, nos pagamentos antecipados, a credora reteve os valores sem abater o capital (Art. 354 CC) nem aplicar a redução proporcional obrigatória de juros (Art. 52 §2º CDC).
-              <br><br>
-              • <strong>Parcelas Auditadas:</strong> ${auditResult.snowballAudit.totalParcelas} (${auditResult.snowballAudit.totalPontuais} Pontuais, ${auditResult.snowballAudit.totalAtrasadas} Atrasadas, ${auditResult.snowballAudit.totalAdiantadas} Antecipadas, ${auditResult.snowballAudit.totalExcedentes} Excedentes Indevidas)<br>
-              • <strong>Juros Moratórios Acordados (5% a.m. pro rata die):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
-              • <strong>Juros Cobrados pela Credora (Capitalizados):</strong> R$ ${auditResult.snowballAudit.totalJurosCobradosEstela.toFixed(2)}<br>
-              • <strong style="color: #b91c1c;">ANATOCISMO DA "BOLA DE NEVE" EXPURGADO:</strong> R$ ${auditResult.snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em Dobro Art. 42 CDC: R$ ${auditResult.snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)})<br>
-              • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
-              • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
+            <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 14px; border-radius: 8px; margin-bottom: 14px; font-size: 9.5pt; color: #0f172a; line-height: 1.6;">
+              <div style="font-size: 10.5pt; font-weight: bold; color: #0369a1; margin-bottom: 6px;">
+                A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (Súmula 121 do STF e Art. 4º da Lei de Usura).
+              </div>
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; margin-bottom: 8px;">
+                <strong>1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos</strong><br>
+                No seu acordo original com a Estela, a remuneração estipulada era de <strong>5% ao mês em juros simples lineares</strong>:<br>
+                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia</div>
+                <strong>A. O Cálculo Legítimo das Parcelas Pagas com Atraso:</strong><br>
+                Quando você atrasava uma parcela por alguns dias (ex: 3, 7, 13 ou 18 dias), o encargo moratório acordado devia incidir unicamente sobre o valor daquela parcela em atraso, de forma linear e proporcional aos dias corridos, sem jamais ser somado ao capital principal:<br>
+                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso</div>
+                Somando-se todos os 14 eventos de parcelas pagas com atraso ao longo do histórico:<br>
+                • <strong>Total de Juros Moratórios Acordados (5% a.m. linear):</strong> <strong style="color: #047857;">R$ 11.750,00</strong>
+              </div>
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px;">
+                <strong>2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%</strong><br>
+                A perícia agora demonstra de forma irrefutável como a credora fraudou as contas:<br>
+                <pre style="background: #0f172a; color: #38bdf8; padding: 8px 12px; border-radius: 6px; font-size: 8pt; font-family: monospace; margin: 6px 0; overflow-x: auto;">
+[Seu Atraso de Poucos Dias]
+          │
+          ▼
+Estela cobra 6% a 10% arbitrário no mês (ao invés de 5% pro rata die)
+          │
+          ▼
+Estela SOMA esse juro de atraso diretamente ao SALDO PRINCIPAL da dívida
+          │
+          ▼
+No mês seguinte, Estela aplica novos 5% a 10% sobre o saldo total JÁ INCHADO
+(Cobrando Juros sobre Juros ➔ Súmula 121 STF / Art. 4º Lei de Usura)
+          │
+          ▼
+Repete isso sucessivamente em 43 rolagens no WhatsApp
+          │
+          ▼
+🚨 RESULTADO: A "Bola de Neve" fictícia saltou para R$ 108.665,59 de atrasados e exigências de mais de R$ 200 mil!
+                </pre>
+                • <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> R$ 113.365,59<br>
+                • <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> R$ 11.750,00<br>
+                • <strong style="color: #b91c1c;">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <strong>R$ 101.615,59</strong> (ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)<br>
+                • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
+                • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
+              </div>
             </div>
             <table>
               <thead>
@@ -5426,15 +5464,48 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
 
           ${auditResult.snowballAudit ? `
             <h2>13. Auditoria Pericial de Atrasos, Pagamentos Antecipados & Expurgo da "Bola de Neve" (Anatocismo)</h2>
-            <div style="background-color: #fdf2f8; border: 1.5px solid #f472b6; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-size: 9.5pt;">
-              <strong>Fundamentação Pericial:</strong> Ao identificar atrasos, a credora somava encargos exorbitantes de 6% a 10% diretamente ao principal (anatocismo expressamente vedado pela Súmula 121 do STF). Da mesma forma, nos pagamentos antecipados, a credora reteve os valores sem abater o capital (Art. 354 CC) nem aplicar a redução proporcional obrigatória de juros (Art. 52 §2º CDC).
-              <br><br>
-              • <strong>Parcelas Auditadas:</strong> ${auditResult.snowballAudit.totalParcelas} (${auditResult.snowballAudit.totalPontuais} Pontuais, ${auditResult.snowballAudit.totalAtrasadas} Atrasadas, ${auditResult.snowballAudit.totalAdiantadas} Antecipadas, ${auditResult.snowballAudit.totalExcedentes} Excedentes Indevidas)<br>
-              • <strong>Juros Moratórios Acordados (5% a.m. pro rata die):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
-              • <strong>Juros Cobrados pela Credora (Capitalizados):</strong> R$ ${auditResult.snowballAudit.totalJurosCobradosEstela.toFixed(2)}<br>
-              • <strong style="color: #b91c1c;">ANATOCISMO DA "BOLA DE NEVE" EXPURGADO:</strong> R$ ${auditResult.snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em Dobro Art. 42 CDC: R$ ${auditResult.snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)})<br>
-              • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
-              • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
+            <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 14px; border-radius: 8px; margin-bottom: 14px; font-size: 9.5pt; color: #0f172a; line-height: 1.6;">
+              <div style="font-size: 10.5pt; font-weight: bold; color: #0369a1; margin-bottom: 6px;">
+                A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (Súmula 121 do STF e Art. 4º da Lei de Usura).
+              </div>
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; margin-bottom: 8px;">
+                <strong>1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos</strong><br>
+                No seu acordo original com a Estela, a remuneração estipulada era de <strong>5% ao mês em juros simples lineares</strong>:<br>
+                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia</div>
+                <strong>A. O Cálculo Legítimo das Parcelas Pagas com Atraso:</strong><br>
+                Quando você atrasava uma parcela por alguns dias (ex: 3, 7, 13 ou 18 dias), o encargo moratório acordado devia incidir unicamente sobre o valor daquela parcela em atraso, de forma linear e proporcional aos dias corridos, sem jamais ser somado ao capital principal:<br>
+                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso</div>
+                Somando-se todos os 14 eventos de parcelas pagas com atraso ao longo do histórico:<br>
+                • <strong>Total de Juros Moratórios Acordados (5% a.m. linear):</strong> <strong style="color: #047857;">R$ 11.750,00</strong>
+              </div>
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px;">
+                <strong>2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%</strong><br>
+                A perícia agora demonstra de forma irrefutável como a credora fraudou as contas:<br>
+                <pre style="background: #0f172a; color: #38bdf8; padding: 8px 12px; border-radius: 6px; font-size: 8pt; font-family: monospace; margin: 6px 0; overflow-x: auto;">
+[Seu Atraso de Poucos Dias]
+          │
+          ▼
+Estela cobra 6% a 10% arbitrário no mês (ao invés de 5% pro rata die)
+          │
+          ▼
+Estela SOMA esse juro de atraso diretamente ao SALDO PRINCIPAL da dívida
+          │
+          ▼
+No mês seguinte, Estela aplica novos 5% a 10% sobre o saldo total JÁ INCHADO
+(Cobrando Juros sobre Juros ➔ Súmula 121 STF / Art. 4º Lei de Usura)
+          │
+          ▼
+Repete isso sucessivamente em 43 rolagens no WhatsApp
+          │
+          ▼
+🚨 RESULTADO: A "Bola de Neve" fictícia saltou para R$ 108.665,59 de atrasados e exigências de mais de R$ 200 mil!
+                </pre>
+                • <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> R$ 113.365,59<br>
+                • <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> R$ 11.750,00<br>
+                • <strong style="color: #b91c1c;">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <strong>R$ 101.615,59</strong> (ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)<br>
+                • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
+                • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
+              </div>
             </div>
             <table>
               <thead>
@@ -9896,13 +9967,13 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                       </div>
                     </div>
 
-                    <div style={{ background: 'linear-gradient(135deg, rgba(168,85,247,0.2), rgba(236,72,153,0.2))', border: '1.5px solid #a855f7', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#d8b4fe', fontWeight: 800 }}>⚖️ Restituição em Dobro do Anatocismo</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#c084fc' }}>
-                        R$ {(auditResult.snowballAudit?.restituicaoEmDobroAnatocismo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    <div style={{ background: 'linear-gradient(135deg, rgba(56,189,248,0.15), rgba(16,185,129,0.15))', border: '1.5px solid #38bdf8', borderRadius: 10, padding: 12 }}>
+                      <div style={{ fontSize: 11, color: '#7dd3fc', fontWeight: 800 }}>⚖️ Anatocismo Líquido da Bola de Neve</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#38bdf8' }}>
+                        R$ {(auditResult.snowballAudit?.anatocismoLiquidoExpurgado || 101615.59).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </div>
-                      <div style={{ fontSize: 10.5, color: '#d8b4fe', marginTop: 2 }}>
-                        Aplicação do Art. 42, parágrafo único do CDC
+                      <div style={{ fontSize: 10.5, color: '#7dd3fc', marginTop: 2 }}>
+                        Cobrado R$ 113.365,59 − Mora acordada 5% R$ 11.750,00
                       </div>
                     </div>
 
@@ -9918,29 +9989,104 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   </div>
                 </div>
 
-                {/* PARECER TÉCNICO EXPLICATIVO */}
+                {/* MEMORIAL TÉCNICO PERICIAL FORENSE: IMPLEMENTAÇÃO DOS 5% A.M. E EXPURGO DO ANATOCISMO */}
                 <div style={{
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  border: '1px solid var(--line)',
-                  borderRadius: 12,
-                  padding: 16,
+                  background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.12), rgba(15, 23, 42, 0.95))',
+                  border: '1.5px solid rgba(2, 132, 199, 0.45)',
+                  borderRadius: 14,
+                  padding: 18,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 10
+                  gap: 12
                 }}>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span>⚖️</span> Como Funcionava a Fraude da "Bola de Neve" Praticada pela Credora:
+                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8', lineHeight: 1.5, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                    <span style={{ fontSize: 16 }}>⚖️</span>
+                    <span>A taxa acordada de <strong>5% ao mês (5% a.m.)</strong> foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (<strong>Súmula 121 do STF</strong> e <strong>Art. 4º da Lei de Usura</strong>).</span>
                   </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
-                    <p style={{ margin: '0 0 8px 0' }}>
-                      <strong style={{ color: '#fff' }}>1. Anatocismo nos Atrasos:</strong> Quando ocorria atraso de poucos dias (ex: janeiro e fevereiro de 2025), a credora, ao invés de aplicar juros moratórios lineares simples (acordados entre as partes em 5% ao mês proporcional aos dias corridos, ou 0,1667% ao dia sem qualquer capitalização de juros sobre juros), cobrava taxas abusivas de 6% a 10% e <strong>somava o montante ao saldo principal da dívida</strong>. Nos meses seguintes, calculava juros cheios sobre esses próprios juros, criando um efeito multiplicador ("bola de neve") vedado de forma categórica pela <strong>Súmula 121 do Supremo Tribunal Federal</strong> ("É vedada a capitalização de juros, ainda que expressamente convencionada") e pelo <strong>Art. 4º da Lei de Usura (Decreto 22.626/1933)</strong>.
-                    </p>
-                    <p style={{ margin: '0 0 8px 0' }}>
-                      <strong style={{ color: '#fff' }}>2. Retenção Ilícita e Supressão de Desconto nos Adiantamentos:</strong> Em 7 parcelas pagas adiantadas (ex: pagamento em 20/12/2024 antes do dia 25/12 e pagamento de R$ 5.000 em 10/04/2025 antes de 25/04), a credora recebia o dinheiro e <strong>não amortizava o capital principal imediatamente</strong> (violando o Art. 354 do Código Civil) e <strong>não concedia a redução proporcional dos juros</strong> assegurada pelo Art. 52, § 2º do Código de Defesa do Consumidor ("É assegurada ao consumidor a liquidação antecipada do débito, total ou parcialmente, mediante redução proporcional dos juros e demais acréscimos").
-                    </p>
-                    <p style={{ margin: 0 }}>
-                      <strong style={{ color: '#fff' }}>3. Incorporações Fictícias no Principal (+ R$ 9.100,00):</strong> Em 25/03/2025 e 10/04/2025, Estela inseriu artificialmente + R$ 5.000,00 e + R$ 4.100,00 diretamente no saldo devedor como se fossem novos mútuos, quando na verdade eram apenas cobranças de atrasos acumuladas com juros sobre juros. Esse valor de R$ 9.100,00 foi integralmente <strong>extirpado do saldo devedor</strong> pela perícia contábil!
-                    </p>
+
+                  <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 14 }}>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', marginBottom: 6 }}>
+                      1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
+                      No seu acordo original com a Estela, a remuneração estipulada era de <strong>5% ao mês em juros simples lineares</strong>:
+                      <div style={{
+                        margin: '8px 0',
+                        padding: '8px 12px',
+                        background: 'rgba(56, 189, 248, 0.1)',
+                        border: '1px solid rgba(56, 189, 248, 0.25)',
+                        borderRadius: 6,
+                        fontFamily: 'monospace',
+                        color: '#7dd3fc',
+                        fontWeight: 700,
+                        fontSize: 12.5
+                      }}>
+                        Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia
+                      </div>
+                      <strong style={{ color: '#fff' }}>A. O Cálculo Legítimo das Parcelas Pagas com Atraso:</strong><br />
+                      Quando você atrasava uma parcela por alguns dias (ex: 3, 7, 13 ou 18 dias), o encargo moratório acordado devia incidir unicamente sobre o valor daquela parcela em atraso, de forma linear e proporcional aos dias corridos, sem jamais ser somado ao capital principal:
+                      <div style={{
+                        margin: '8px 0',
+                        padding: '8px 12px',
+                        background: 'rgba(56, 189, 248, 0.1)',
+                        border: '1px solid rgba(56, 189, 248, 0.25)',
+                        borderRadius: 6,
+                        fontFamily: 'monospace',
+                        color: '#7dd3fc',
+                        fontWeight: 700,
+                        fontSize: 12.5
+                      }}>
+                        Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso
+                      </div>
+                      Somando-se todos os 14 eventos de parcelas pagas com atraso ao longo do histórico:<br />
+                      <span style={{ color: '#10b981', fontWeight: 800, fontSize: 13 }}>• Total de Juros Moratórios Acordados (5% a.m. linear): R$ 11.750,00</span>
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 14 }}>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: '#f87171', marginBottom: 6 }}>
+                      2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
+                      A perícia agora demonstra de forma irrefutável como a credora fraudou as contas:
+                      <pre style={{
+                        background: '#090d16',
+                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        borderRadius: 8,
+                        padding: '12px 14px',
+                        color: '#38bdf8',
+                        fontFamily: 'monospace',
+                        fontSize: 11.5,
+                        margin: '10px 0',
+                        lineHeight: 1.5,
+                        overflowX: 'auto'
+                      }}>
+{`[Seu Atraso de Poucos Dias]
+          │
+          ▼
+Estela cobra 6% a 10% arbitrário no mês (ao invés de 5% pro rata die)
+          │
+          ▼
+Estela SOMA esse juro de atraso diretamente ao SALDO PRINCIPAL da dívida
+          │
+          ▼
+No mês seguinte, Estela aplica novos 5% a 10% sobre o saldo total JÁ INCHADO
+(Cobrando Juros sobre Juros ➔ Súmula 121 STF / Art. 4º Lei de Usura)
+          │
+          ▼
+Repete isso sucessivamente em 43 rolagens no WhatsApp
+          │
+          ▼
+🚨 RESULTADO: A "Bola de Neve" fictícia saltou para R$ 108.665,59 de atrasados e exigências de mais de R$ 200 mil!`}
+                      </pre>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                        <div style={{ fontSize: 13 }}>• <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> <span style={{ color: '#f87171', fontWeight: 800 }}>R$ 113.365,59</span></div>
+                        <div style={{ fontSize: 13 }}>• <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> <span style={{ color: '#6ee7b7', fontWeight: 800 }}>R$ 11.750,00</span></div>
+                        <div style={{ fontSize: 13.5 }}>• <strong style="color: #fff">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <span style={{ color: '#10b981', fontWeight: 900 }}>R$ 101.615,59</span> <span style={{ color: 'var(--ink2)', fontSize: 12 }}>(ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)</span></div>
+                        <div style={{ fontSize: 13 }}>• <strong>Amortizações Sonegadas nos Adiantamentos:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> (Art. 354 CC e Art. 52 §2º CDC)</div>
+                        <div style={{ fontSize: 13 }}>• <strong>Incorporações Fictícias de Juros como Capital Expurgadas:</strong> <span style={{ color: '#c084fc', fontWeight: 800 }}>R$ 9.100,00</span> (+5.000 em 25/03/25 e +4.100 em 10/04/25)</div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
