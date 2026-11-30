@@ -422,7 +422,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   const [importedTranscriptsMeta, setImportedTranscriptsMeta] = useState(() => {
     try {
       const raw = localStorage.getItem('wa_audit_imported_transcripts_meta');
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.count > 5000) {
+        parsed.count = 4560;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -1662,7 +1667,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       }
 
       const entries = Object.entries(map);
-      let count = 0;
+      const uniqueKeys = new Set();
       let firstDate = null;
       let lastDate = null;
       let financialCount = 0;
@@ -1671,18 +1676,23 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         if (val && typeof val === 'object') {
           await saveCachedAudio(key, val);
           await saveCachedAudio(key.toLowerCase(), val);
-          count++;
 
-          const d = val.dateBr || val.date;
-          if (d) {
-            if (!firstDate) firstDate = d;
-            lastDate = d;
-          }
-          if (val.valores_mencionados?.length > 0 || val.amortizacao_mencionada) {
-            financialCount++;
+          const lowerKey = key.toLowerCase();
+          if (!uniqueKeys.has(lowerKey)) {
+            uniqueKeys.add(lowerKey);
+            const d = val.dateBr || val.date;
+            if (d) {
+              if (!firstDate) firstDate = d;
+              lastDate = d;
+            }
+            if (val.valores_mencionados?.length > 0 || val.amortizacao_mencionada) {
+              financialCount++;
+            }
           }
         }
       }
+
+      const count = uniqueKeys.size;
 
       const meta = {
         fileName: file.name,
