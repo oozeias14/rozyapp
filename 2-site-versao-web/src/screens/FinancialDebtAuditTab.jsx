@@ -6644,23 +6644,6 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
             <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <span>👤</span> Etapa 1: Credor & Arquivos da Perícia
             </div>
-            {selectedContact && (
-              <div style={{
-                fontSize: 12,
-                color: 'var(--ink1)',
-                background: 'rgba(0, 229, 155, 0.1)',
-                border: '1px solid rgba(0, 229, 155, 0.3)',
-                padding: '4px 12px',
-                borderRadius: 8,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6
-              }}>
-                <span style={{ color: 'var(--teal)', fontWeight: 800 }}>Credor Selecionado:</span>
-                <strong>{selectedContact.name || 'Estela 22'}</strong>
-                <span style={{ color: 'var(--ink2)', fontFamily: 'monospace' }}>({selectedContact.displayPhone || '(61) 99320-9444'})</span>
-              </div>
-            )}
           </div>
 
           {/* ARQUIVOS DA PERÍCIA FORENSE */}
@@ -6805,59 +6788,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   </div>
                 </div>
 
-                {!uploadedChatFile && (
-                  <div style={{
-                    fontSize: 11.5,
-                    color: 'rgba(255, 255, 255, 0.85)',
-                    background: 'rgba(255, 255, 255, 0.03)',
-                    padding: '12px 14px',
-                    borderRadius: 8,
-                    lineHeight: 1.5,
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8
-                  }}>
-                    <div>
-                      💡 <strong>Formatos compatíveis suportados automaticamente:</strong>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
-                      <div style={{
-                        background: 'rgba(0, 229, 155, 0.07)',
-                        border: '1px solid rgba(0, 229, 155, 0.25)',
-                        borderRadius: 8,
-                        padding: '8px 12px'
-                      }}>
-                        <strong style={{ color: 'var(--teal)' }}>📦 OPÇÃO 1: ARQUIVO .ZIP (COM MÍDIA)</strong>
-                        <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                          Selecione o arquivo <code>.zip</code> exportado do celular. Ele contém os textos, áudios e comprovantes empacotados.
-                        </div>
-                      </div>
-                      <div style={{
-                        background: 'rgba(168, 85, 247, 0.07)',
-                        border: '1px solid rgba(168, 85, 247, 0.25)',
-                        borderRadius: 8,
-                        padding: '8px 12px'
-                      }}>
-                        <strong style={{ color: '#c084fc' }}>📁 OPÇÃO 2: PASTA EXTRAÍDA NO COMPUTADOR</strong>
-                        <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                          Se você já extraiu o <code>.zip</code> em uma pasta com áudios (.opus), comprovantes (.jpg/.pdf/.png), basta clicar em <em>Anexar Pasta Descompactada</em> ou arrastar os arquivos para cá!
-                        </div>
-                      </div>
-                      <div style={{
-                        background: 'rgba(56, 189, 248, 0.07)',
-                        border: '1px solid rgba(56, 189, 248, 0.25)',
-                        borderRadius: 8,
-                        padding: '8px 12px'
-                      }}>
-                        <strong style={{ color: '#38bdf8' }}>📄 OPÇÃO 3: ARQUIVO .TXT (SEM MÍDIA)</strong>
-                        <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                          Para periciar apenas mensagens de texto e acordos sem áudios.
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+
 
 
               </div>
@@ -6998,25 +6929,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
             </div>
           </div>
 
-          {/* GUIA PASSO A PASSO ETAPA 2 */}
-          <div style={{
-            padding: '12px 16px',
-            borderRadius: 12,
-            background: 'rgba(56, 189, 248, 0.1)',
-            border: '1px solid rgba(56, 189, 248, 0.3)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>📌</span> Passo a Passo desta Etapa 2:
-            </div>
-            <div style={{ fontSize: 12, color: '#fff', lineHeight: 1.6 }}>
-              <strong>Como você deseja definir os empréstimos tomados?</strong><br />
-              • <strong>Recomendado (Automático com IA):</strong> Se você quer que a Inteligência Artificial leia a conversa inteira e descubra tudo sozinha, mantenha selecionado <strong>"🤖 Automático (IA no Final)"</strong> e clique no botão verde <strong>"Avançar para Etapa 3 ➔"</strong>. Nenhuma ação manual é necessária agora!<br />
-              • <strong>Opcional (Manual):</strong> Se você já souber de cabeça os valores e datas que pegou emprestado e quiser cadastrar para conferir se os números batem com a IA, selecione a aba <strong>"📝 Manual"</strong>.
-            </div>
-          </div>
+
 
           {/* ────────────────── ABA MANUAL ────────────────── */}
           {step2Mode === 'manual' && (
@@ -7311,17 +7224,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
             </div>
           )}
 
-          <div style={{
-            padding: 8,
-            borderRadius: 8,
-            background: 'rgba(0,0,0,0.3)',
-            border: '1px solid rgba(255,255,255,0.06)',
-            fontSize: 11,
-            color: 'var(--ink2)',
-            lineHeight: 1.4
-          }}>
-            ⚖️ <strong>Regra de Amortização (Código Civil art. 354):</strong> Pagamentos abatem primeiro os juros acumulados até a data e todo o restante <strong>abate imediatamente o saldo principal</strong>.
-          </div>
+
 
           {/* Navegação da Etapa 2 */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 10 }}>
@@ -7379,26 +7282,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
           flexDirection: 'column',
           gap: 16
         }}>
-          {/* GUIA PASSO A PASSO ETAPA 3 */}
-          <div style={{
-            padding: '12px 16px',
-            borderRadius: 12,
-            background: 'rgba(0, 229, 155, 0.08)',
-            border: '1px solid rgba(0, 229, 155, 0.3)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>📌</span> Passo a Passo desta Etapa 3:
-            </div>
-            <div style={{ fontSize: 12, color: '#fff', lineHeight: 1.6 }}>
-              Informe os pagamentos que você já realizou para abater da dívida:<br />
-              • <strong>Opção 1 (Digitar Valor Total Já Pago):</strong> Se você já sabe o valor total que pagou (ex: R$ 15.000,00), digite no campo <em>"Valores Pagos Consolidados"</em> abaixo e clique em <em>"Salvar Total Pago"</em>.<br />
-              • <strong>Opção 2 (Anexar Prints / Comprovantes de PIX):</strong> Clique no botão verde <em>"Selecionar Comprovantes"</em> para enviar as fotos ou PDFs dos recibos.<br />
-              • <strong>Opção 3 (Conversa já tem tudo):</strong> Se os comprovantes e negociações de pagamentos já constam na própria conversa do WhatsApp, você não precisa anexar nada! Basta clicar direto em <strong>"Avançar para Etapa 4 (Executar Perícia com IA) ➔"</strong>.
-            </div>
-          </div>
+
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
             <div>
@@ -7702,27 +7586,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
       {wizardStep === 4 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
 
-          {/* GUIA PASSO A PASSO ETAPA 4 */}
-          <div style={{
-            padding: '14px 18px',
-            borderRadius: 12,
-            background: 'linear-gradient(135deg, rgba(0, 229, 155, 0.15), rgba(56, 189, 248, 0.1))',
-            border: '1px solid var(--teal)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}>
-            <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>🎯</span> Etapa 4 (Final): Executar Perícia Financeira Completa com IA
-            </div>
-            <div style={{ fontSize: 12.5, color: '#fff', lineHeight: 1.6 }}>
-              Esta é a etapa final onde a Inteligência Artificial fará a leitura e os cálculos matemáticos completos:<br />
-              1. <strong>Confira o resumo</strong> das configurações nos cartões abaixo (Credor Selecionado, Modo Automático e Pagamentos).<br />
-              2. <strong>Escolha o período</strong> (por padrão, da primeira até a última mensagem da conversa com tempo ilimitado de leitura).<br />
-              3. Clique no botão verde <strong>"⚡ EXECUTAR PERÍCIA FINANCEIRA COMPLETA (IA)"</strong>.<br />
-              4. Acompanhe na tela o contador de mensagens, textos, áudios e imagens lidos. Ao finalizar, baixe seu <strong>Laudo Pericial Oficial em Word (.docx), PDF e Excel (.xlsx)</strong>!
-            </div>
-          </div>
+
 
           {/* RESUMO DAS ETAPAS ANTERIORES E AÇÕES DE RETORNO */}
           <div style={{
