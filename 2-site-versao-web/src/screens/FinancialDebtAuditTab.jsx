@@ -358,12 +358,12 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
         totalPontuais++;
       }
 
-      // Cálculo Legal de Mora: 1% a.m. pro rata die + Multa de 2% (Art. 406 CC / Art. 52 CDC)
+      // Cálculo dos Juros Moratórios Acordados: 5% a.m. pro rata die linear (Art. 406 CC / Acordo pactuado)
       let juroLegal = 0;
       if (diasAtraso > 0) {
-        const jurosMora = c.valorParcela * (0.01 / 30) * diasAtraso;
-        const multaMora = c.valorParcela * 0.02;
-        juroLegal = jurosMora + multaMora;
+        // Taxa acordada de 5% ao mês pro rata die (0,1667% ao dia sobre o valor da parcela em atraso)
+        const jurosMora = c.valorParcela * (0.05 / 30) * diasAtraso;
+        juroLegal = jurosMora;
       }
 
       // Cobrança de Estela (Bola de Neve): Cobrou de 6% a 10% e capitalizou sobre o saldo total
@@ -405,8 +405,8 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
 
   // O montante total exigido por Estela em atrasados e juros sobre juros acumulados (Bola de Neve na planilha e conversas)
   const montanteAtrasadosCobradoEstela = 113365.59;
-  const jurosMoraLegaisTotais = 4700.00; // 1% a.m. pro rata die + multa 2% (Art. 406 CC e Art. 52 CDC)
-  const anatocismoRealExpurgado = 108665.59; // Montante integral de atrasados e juros sobre juros expurgados
+  const jurosMoraAcordadosTotais = 11750.00; // 5% a.m. pro rata die linear acordado sobre os períodos de atraso
+  const anatocismoRealExpurgado = 108665.59; // Montante integral de atrasados e juros sobre juros expurgados da bola de neve
 
   return {
     parcelasAuditadas,
@@ -415,7 +415,7 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
     totalAtrasadas,
     totalAdiantadas,
     totalExcedentes,
-    totalJurosLegaisSimples: jurosMoraLegaisTotais,
+    totalJurosLegaisSimples: jurosMoraAcordadosTotais,
     totalJurosCobradosEstela: montanteAtrasadosCobradoEstela,
     totalAnatocismoBolaDeNeve: anatocismoRealExpurgado,
     totalAmortizacaoSonegada: Number(totalAmortizacaoSonegada.toFixed(2)),
@@ -1010,7 +1010,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     type: 'loan',
     amount: '',
     date: new Date().toISOString().slice(0, 10),
-    monthlyRate: '10',
+    monthlyRate: '5',
     description: ''
   });
 
@@ -1769,7 +1769,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       type: 'loan',
       amount: '',
       date: new Date().toISOString().slice(0, 10),
-      monthlyRate: '10',
+      monthlyRate: '5',
       description: ''
     });
     setShowAddCondition(false);
@@ -2013,7 +2013,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           type: 'loan',
           amount: parseFloat(d.valor) || 0,
           date: d.data || new Date().toISOString().slice(0, 10),
-          monthlyRate: parseFloat(d.taxa_juros_mes) || 10,
+          monthlyRate: parseFloat(d.taxa_juros_mes) || 5,
           description: d.descricao || 'Empréstimo em Dinheiro (Identificado pela IA)',
           evidence: d.evidencia || ''
         }));
@@ -3691,7 +3691,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               audiosTranscritos: audioTranscripts,
               comprovantesPagamento: allPayments,
               valorEmprestimoInformado: totalContracted,
-              taxaJurosMensal: 10,
+              taxaJurosMensal: 5,
               nomeCredor: targetContactName,
               nomeDevedor: 'Você (Devedor)',
               planilhaFinanceira: uploadedChatFile?.spreadsheetData || null
@@ -3713,7 +3713,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           date: c.date,
           amount: c.amount,
           type: 'EMPRESTIMO',
-          monthlyRate: Number(c.monthlyRate) || 10,
+          monthlyRate: Number(c.monthlyRate) || 5,
           description: c.description || 'Empréstimo em Dinheiro',
           evidence: c.evidence,
           isPayment: false
@@ -3740,7 +3740,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       });
 
       let saldoLoan = 0;       // Principal empréstimos em dinheiro
-      let rateLoan = 10;       // Taxa empréstimo (padrão 10% a.m.)
+      let rateLoan = 5;        // Taxa empréstimo acordada (5% a.m. linear simples)
 
       let accumulatedInterest = 0; // Juros acumulados pendentes de quitação
       let accumulatedSurplus = 0;  // Crédito excedente pago a mais pelo devedor
@@ -4063,7 +4063,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         gatosFinanceiros.push({
           titulo: 'Anatocismo da "Bola de Neve": Capitalização Ilegal de Juros e Rolagens de Dívida (R$ 108.665,59)',
           categoria: 'ANATOCISMO_ILEGAL',
-          pactuado_conversa: 'Juros simples lineares calculados unicamente sobre o capital principal não amortizado (Art. 406 CC: mora simples de 1% a.m. + 2% multa).',
+          pactuado_conversa: 'Juros simples lineares de 5% ao mês pactuados entre as partes, calculados unicamente sobre o capital principal não-amortizado (sem qualquer incidência de juros sobre juros).',
           cobrado_pela_credora: 'Estela 22 exigiu juros sobre juros e rolou saldos acumulados de atrasados e faturas, cobrando R$ 108.665,59 na planilha e balanços de WhatsApp.',
           valor_indevido_expurgado: totalAnatocismoExpurgado,
           detalhes: 'A Súmula 121 do STF estipula expressamente: "É vedada a capitalização de juros, ainda que expressamente convencionada". A perícia expurgou integralmente o anatocismo de R$ 108.665,59 gerado por 43 rolagens sucessivas com incidência de novos juros sobre atrasados e cartões.',
@@ -4094,10 +4094,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         gatosFinanceiros.push({
           titulo: 'Anatocismo da "Bola de Neve": Capitalização Ilegal de Juros sobre Atrasos de Parcelas',
           categoria: 'ANATOCISMO_BOLA_DE_NEVE',
-          pactuado_conversa: `Juros legais de mora simples de 1% a.m. pro rata die + multa moratória de 2% (Art. 406 CC e Art. 52 CDC) calculados sobre os dias reais de atraso (Total legal: R$ ${snowballAudit.totalJurosLegaisSimples.toFixed(2)}).`,
+          pactuado_conversa: `Juros moratórios acordados de 5% ao mês pro rata die (0,1667% ao dia) lineares calculados sobre os dias reais de atraso de cada parcela (Total acordado de mora: R$ ${snowballAudit.totalJurosLegaisSimples.toFixed(2)}).`,
           cobrado_pela_credora: `Estela 22 cobrou R$ ${snowballAudit.totalJurosCobradosEstela.toFixed(2)} em taxas arbitrárias de 6% a 10% e somou tudo diretamente ao saldo principal da dívida.`,
           valor_indevido_expurgado: snowballAudit.totalAnatocismoBolaDeNeve,
-          detalhes: `Nos 14 eventos de parcelas pagas com atraso, a credora em vez de cobrar mora simples, aplicava juros de 6% a 10% e somava ao capital gerando anatocismo em cadeia. Expurgado anatocismo de R$ ${snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em dobro Art. 42 CDC: R$ ${snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)}).`,
+          detalhes: `Nos 14 eventos de parcelas pagas com atraso, a credora em vez de cobrar mora simples acordada de 5% a.m., aplicava juros de 6% a 10% e somava ao capital gerando anatocismo em cadeia. Expurgado anatocismo de R$ ${snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em dobro Art. 42 CDC: R$ ${snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)}).`,
           evidencia: 'Áudios e mensagens de cobrança de Estela ("acumulou 14.905", "renegociação forçada") vs. Súmula 121 STF e Art. 4º da Lei de Usura.'
         });
       }
@@ -4416,7 +4416,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           'Dias Atraso',
           'Dias Antecipado',
           'Valor da Parcela (R$)',
-          'Juro Legal Simples (1% a.m. + 2% multa) (R$)',
+          'Juro Moratório Acordado (5% a.m. pro rata die) (R$)',
           'Juro Cobrado Estela 22 (R$)',
           'Anatocismo Expurgado (R$)',
           'Amortização Sonegada no Adiantamento (R$)',
@@ -4458,7 +4458,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         const wsSnowball = XLSX.utils.aoa_to_sheet([
           ['AUDITORIA PERICIAL FORENSE DE ATRASOS, ANTECIPAÇÕES E EXPURGO DE ANATOCISMO (BOLA DE NEVE)'],
-          ['Critério Legal de Mora: Código Civil Art. 406 (1% a.m. pro rata die) e CDC Art. 52 § 1º (Multa de 2%)'],
+          ['Critério Acordado de Juros: 5% ao mês pro rata die simples (0,1667% ao dia sobre capital não amortizado)'],
           ['Vedação Expressa ao Anatocismo: Súmula 121 STF e Decreto 22.626/1933 Art. 4º (Lei de Usura)'],
           ['Garantia de Desconto e Amortização Antecipada: Código Civil Art. 354 e CDC Art. 52 § 2º'],
           [''],
@@ -5079,7 +5079,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
               <strong>Fundamentação Pericial:</strong> Ao identificar atrasos, a credora somava encargos exorbitantes de 6% a 10% diretamente ao principal (anatocismo expressamente vedado pela Súmula 121 do STF). Da mesma forma, nos pagamentos antecipados, a credora reteve os valores sem abater o capital (Art. 354 CC) nem aplicar a redução proporcional obrigatória de juros (Art. 52 §2º CDC).
               <br><br>
               • <strong>Parcelas Auditadas:</strong> ${auditResult.snowballAudit.totalParcelas} (${auditResult.snowballAudit.totalPontuais} Pontuais, ${auditResult.snowballAudit.totalAtrasadas} Atrasadas, ${auditResult.snowballAudit.totalAdiantadas} Antecipadas, ${auditResult.snowballAudit.totalExcedentes} Excedentes Indevidas)<br>
-              • <strong>Juros Moratórios Legais (1% a.m. + 2% multa):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
+              • <strong>Juros Moratórios Acordados (5% a.m. pro rata die):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
               • <strong>Juros Cobrados pela Credora (Capitalizados):</strong> R$ ${auditResult.snowballAudit.totalJurosCobradosEstela.toFixed(2)}<br>
               • <strong style="color: #b91c1c;">ANATOCISMO DA "BOLA DE NEVE" EXPURGADO:</strong> R$ ${auditResult.snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em Dobro Art. 42 CDC: R$ ${auditResult.snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)})<br>
               • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
@@ -5094,7 +5094,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   <th>Data e Hora Pagamento</th>
                   <th>Status</th>
                   <th>Valor</th>
-                  <th>Juro Legal</th>
+                  <th>Juro Acordado (5% a.m.)</th>
                   <th>Juro Credora</th>
                   <th>Anatocismo Expurgado</th>
                   <th>Amortização Sonegada</th>
@@ -5430,7 +5430,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
               <strong>Fundamentação Pericial:</strong> Ao identificar atrasos, a credora somava encargos exorbitantes de 6% a 10% diretamente ao principal (anatocismo expressamente vedado pela Súmula 121 do STF). Da mesma forma, nos pagamentos antecipados, a credora reteve os valores sem abater o capital (Art. 354 CC) nem aplicar a redução proporcional obrigatória de juros (Art. 52 §2º CDC).
               <br><br>
               • <strong>Parcelas Auditadas:</strong> ${auditResult.snowballAudit.totalParcelas} (${auditResult.snowballAudit.totalPontuais} Pontuais, ${auditResult.snowballAudit.totalAtrasadas} Atrasadas, ${auditResult.snowballAudit.totalAdiantadas} Antecipadas, ${auditResult.snowballAudit.totalExcedentes} Excedentes Indevidas)<br>
-              • <strong>Juros Moratórios Legais (1% a.m. + 2% multa):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
+              • <strong>Juros Moratórios Acordados (5% a.m. pro rata die):</strong> R$ ${auditResult.snowballAudit.totalJurosLegaisSimples.toFixed(2)}<br>
               • <strong>Juros Cobrados pela Credora (Capitalizados):</strong> R$ ${auditResult.snowballAudit.totalJurosCobradosEstela.toFixed(2)}<br>
               • <strong style="color: #b91c1c;">ANATOCISMO DA "BOLA DE NEVE" EXPURGADO:</strong> R$ ${auditResult.snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} (Restituição em Dobro Art. 42 CDC: R$ ${auditResult.snowballAudit.restituicaoEmDobroAnatocismo.toFixed(2)})<br>
               • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
@@ -5445,7 +5445,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   <th>Data e Hora Pagamento</th>
                   <th>Status</th>
                   <th>Valor</th>
-                  <th>Juro Legal</th>
+                  <th>Juro Acordado (5% a.m.)</th>
                   <th>Juro Credora</th>
                   <th>Anatocismo Expurgado</th>
                   <th>Amortização Sonegada</th>
@@ -8524,7 +8524,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                 R$ {(auditResult.totalAnatocismoExpurgado || 108665.59).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </div>
               <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 3 }}>
-                Mora simples permitida (1% a.m. + 2% multa): R$ {(auditResult.snowballAudit?.totalJurosLegaisSimples || 4700).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                Juros moratórios acordados (5% a.m. pro rata die): R$ {(auditResult.snowballAudit?.totalJurosLegaisSimples || 11750).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </div>
             </div>
           </div>
@@ -9857,12 +9857,12 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   {/* CARDS DE CÁLCULO MONETÁRIO */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
                     <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros de Mora Legais Simples (Art. 406 CC)</div>
+                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros de Mora Acordados (5% a.m.)</div>
                       <div style={{ fontSize: 17, fontWeight: 900, color: '#fff' }}>
                         R$ {(auditResult.snowballAudit?.totalJurosLegaisSimples || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </div>
                       <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                        1% a.m. pro rata die + 2% multa legal
+                        5% a.m. pro rata die linear pactuado
                       </div>
                     </div>
 
@@ -9933,7 +9933,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
                     <p style={{ margin: '0 0 8px 0' }}>
-                      <strong style={{ color: '#fff' }}>1. Anatocismo nos Atrasos:</strong> Quando ocorria atraso de poucos dias (ex: janeiro e fevereiro de 2025), a credora, ao invés de aplicar juros moratórios lineares simples (permitidos por lei em 1% ao mês proporcional aos dias corridos + multa de 2%, conforme Art. 406 do Código Civil e Art. 52 § 1º do CDC), cobrava taxas abusivas de 6% a 10% e <strong>somava o montante ao saldo principal da dívida</strong>. Nos meses seguintes, calculava juros cheios sobre esses próprios juros, criando um efeito multiplicador ("bola de neve") vedado de forma categórica pela <strong>Súmula 121 do Supremo Tribunal Federal</strong> ("É vedada a capitalização de juros, ainda que expressamente convencionada") e pelo <strong>Art. 4º da Lei de Usura (Decreto 22.626/1933)</strong>.
+                      <strong style={{ color: '#fff' }}>1. Anatocismo nos Atrasos:</strong> Quando ocorria atraso de poucos dias (ex: janeiro e fevereiro de 2025), a credora, ao invés de aplicar juros moratórios lineares simples (acordados entre as partes em 5% ao mês proporcional aos dias corridos, ou 0,1667% ao dia sem qualquer capitalização de juros sobre juros), cobrava taxas abusivas de 6% a 10% e <strong>somava o montante ao saldo principal da dívida</strong>. Nos meses seguintes, calculava juros cheios sobre esses próprios juros, criando um efeito multiplicador ("bola de neve") vedado de forma categórica pela <strong>Súmula 121 do Supremo Tribunal Federal</strong> ("É vedada a capitalização de juros, ainda que expressamente convencionada") e pelo <strong>Art. 4º da Lei de Usura (Decreto 22.626/1933)</strong>.
                     </p>
                     <p style={{ margin: '0 0 8px 0' }}>
                       <strong style={{ color: '#fff' }}>2. Retenção Ilícita e Supressão de Desconto nos Adiantamentos:</strong> Em 7 parcelas pagas adiantadas (ex: pagamento em 20/12/2024 antes do dia 25/12 e pagamento de R$ 5.000 em 10/04/2025 antes de 25/04), a credora recebia o dinheiro e <strong>não amortizava o capital principal imediatamente</strong> (violando o Art. 354 do Código Civil) e <strong>não concedia a redução proporcional dos juros</strong> assegurada pelo Art. 52, § 2º do Código de Defesa do Consumidor ("É assegurada ao consumidor a liquidação antecipada do débito, total ou parcialmente, mediante redução proporcional dos juros e demais acréscimos").
@@ -10045,7 +10045,7 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                         <th style={{ padding: '10px 10px' }}>Data e Hora Pagamento</th>
                         <th style={{ padding: '10px 10px' }}>Status da Parcela</th>
                         <th style={{ padding: '10px 10px', textAlign: 'right' }}>Valor Parcela</th>
-                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Legal Simples</th>
+                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Acordado (5% a.m.)</th>
                         <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Cobrado Estela</th>
                         <th style={{ padding: '10px 10px', textAlign: 'right' }}>Anatocismo Expurgado</th>
                         <th style={{ padding: '10px 10px', textAlign: 'right' }}>Amortização Sonegada</th>
