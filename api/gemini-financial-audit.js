@@ -311,6 +311,7 @@ Retorne EXCLUSIVAMENTE um JSON válido com esta estrutura:
         comprovantesDuplicadosIgnorados = [],
         pagamentosNaoBancariosConversa = [],
         conciliacaoParcelasVsPagamentos = null,
+        separacaoEmprestimosVsCartoes = null,
         emprestimosDetectadosNosTextos = [],
         pagamentosDetectadosNosTextos = [],
         renegociacoesDetectadasNosTextos = [],
@@ -365,6 +366,12 @@ ${JSON.stringify(pagamentosNaoBancariosConversa.slice(0, 80), null, 2)}
 ${conciliacaoParcelasVsPagamentos ? `
 CONCILIAÇÃO TEMPORAL PARCELAS PREVISTAS × PAGAMENTOS MAIS PRÓXIMOS (IMPACTO NO CÁLCULO DA DÍVIDA COM JUROS SIMPLES 5% A.M. = 0,1667%/DIA):
 ${JSON.stringify(conciliacaoParcelasVsPagamentos, null, 2)}
+` : ''}
+
+${separacaoEmprestimosVsCartoes ? `
+SEPARAÇÃO PERICIAL AUDITADA DOS PAGAMENTOS À CREDORA (EMPRÉSTIMOS vs. CARTÕES DE CRÉDITO DELA vs. OUTROS — FECHADA NO CENTAVO):
+${JSON.stringify(separacaoEmprestimosVsCartoes, null, 2)}
+REGRA OBRIGATÓRIA: Apresente expressamente esta separação entre o que foi pago de EMPRÉSTIMOS e o que foi pago das faturas dos CARTÕES DE CRÉDITO da credora no seu diagnóstico pericial, sem misturar faturas de cartão de crédito com saldo principal de empréstimos!
 ` : ''}
 
 ${emprestimosDetectadosNosTextos && emprestimosDetectadosNosTextos.length > 0 ? `

@@ -4,7 +4,8 @@ import {
   computeFileSha256Browser,
   deduplicatePaymentReceipts,
   analyzeNonBankAndConfirmedPayments,
-  reconcileInstallmentsWithPayments
+  reconcileInstallmentsWithPayments,
+  classifyReceiptsLoanVsCard
 } from '../utils/paymentReconciliationEngine';
 import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliationPanel';
 import { 
@@ -4549,9 +4550,31 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
       const dedupPack = deduplicatePaymentReceipts(combinedRawVault);
 
+      const combinedDialogForLoanVsCard = [
+        ...textRecords.map(t => ({
+          date: t.date || t.isoDate || '',
+          dateTime: t.dateTime || `${t.date || ''} ${t.time || ''}`.trim(),
+          sender: t.sender || 'Participante',
+          text: t.text || '',
+          isAudio: false
+        })),
+        ...audioTranscripts.map(a => ({
+          date: a.date || a.isoDate || '',
+          dateTime: a.dateTime || `${a.date || ''} ${a.time || ''}`.trim(),
+          sender: a.sender || 'Participante',
+          text: a.transcription || a.text || '',
+          isAudio: true
+        }))
+      ];
+      const loanVsCardAudit = classifyReceiptsLoanVsCard(dedupPack.validReceipts, combinedDialogForLoanVsCard);
+
       if (dedupPack.validReceipts.length > 0) {
         addLog(
           `🧾 COFRE DE COMPROVANTES AUDITADO: ${dedupPack.validReceipts.length} comprovante(s) válido(s) único(s) (Total: R$ ${dedupPack.summary.valorTotalValidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) | 🚫 ${dedupPack.duplicateReceipts.length} duplicado(s) bloqueado(s) (evitou somar R$ ${dedupPack.summary.valorEvitadoDuplicados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} repetidos).`,
+          'success'
+        );
+        addLog(
+          `🏦×💳 SEPARAÇÃO EMPRÉSTIMOS vs CARTÕES (${loanVsCardAudit.summary.totalComprovantes} PIX = R$ ${loanVsCardAudit.summary.totalGeralPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}): Empréstimos R$ ${loanVsCardAudit.summary.totalEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${loanVsCardAudit.summary.percentualEmprestimos}%) | Cartões de Crédito R$ ${loanVsCardAudit.summary.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${loanVsCardAudit.summary.percentualCartoesCredito}%) | Outros R$ ${loanVsCardAudit.summary.totalOutros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`,
           'success'
         );
         dedupPack.validReceipts.forEach(r => {
@@ -4744,6 +4767,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               comprovantesPagamento: allPayments,
               comprovantesDuplicadosIgnorados: dedupPack.duplicateReceipts,
               pagamentosNaoBancariosConversa: nonBankConfirmedPayments,
+              separacaoEmprestimosVsCartoes: loanVsCardAudit.items.length > 0 ? {
+                resumo: loanVsCardAudit.summary,
+                porAno: loanVsCardAudit.byYear
+              } : null,
               emprestimosDetectadosNosTextos: consolidatedTextContracts,
               pagamentosDetectadosNosTextos: textDetectedPayments,
               renegociacoesDetectadasNosTextos: textDetectedRenegotiations,
@@ -5306,6 +5333,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         vaultReceiptsSummary: dedupPack.summary,
         nonBankConfirmedPayments: nonBankConfirmedPayments,
         reconciliationResult: reconciliationResult,
+        loanVsCardAudit: loanVsCardAudit,
         totalTextMessagesAudited: rawMessages.length,
         saldoFinalReal: finalDebtBalance,
         totalPagoAMais: finalOverpaid,
@@ -5814,6 +5842,37 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         XLSX.utils.book_append_sheet(wb, wsRecon, 'Conciliacao Parcelas 5pct');
       }
 
+      // ABA: SEPARACAO PERICIAL EMPRESTIMOS VS CARTOES DE CREDITO
+      const lvcExport = (auditResult.loanVsCardAudit && (auditResult.loanVsCardAudit.items || []).length > 0)
+        ? auditResult.loanVsCardAudit
+        : classifyReceiptsLoanVsCard(auditResult.deduplicatedReceipts || [], []);
+      if (lvcExport && (lvcExport.items || []).length > 0) {
+        const s = lvcExport.summary;
+        const lvcRows = [
+          ['SEPARACAO PERICIAL: EMPRESTIMOS vs. CARTOES DE CREDITO (FAVORECIDA: STELLAMAR HORRANA)'],
+          [`Total Geral Comprovado: R$ ${s.totalGeralPago.toFixed(2)} (${s.totalComprovantes} PIX) | Emprestimos: R$ ${s.totalEmprestimos.toFixed(2)} (${s.percentualEmprestimos}%) | Cartoes de Credito: R$ ${s.totalCartoesCredito.toFixed(2)} (${s.percentualCartoesCredito}%) | Outros: R$ ${s.totalOutros.toFixed(2)} (${s.percentualOutros}%)`],
+          [''],
+          ['RESUMO ANO A ANO', 'Qtd PIX', 'Total Pago (R$)', 'Emprestimos (R$)', 'Cartoes de Credito (R$)', 'Outros (R$)']
+        ];
+        (lvcExport.byYear || []).forEach(y => {
+          lvcRows.push([y.year, y.count, y.total, y.emp, y.card, y.other]);
+        });
+        lvcRows.push(['TOTAL GERAL', s.totalComprovantes, s.totalGeralPago, s.totalEmprestimos, s.totalCartoesCredito, s.totalOutros]);
+        lvcRows.push(['']);
+        lvcRows.push([
+          'N', 'Data', 'Hora:Min:Seg', 'Categoria', 'Total PIX (R$)', 'Parte Emprestimos (R$)',
+          'Parte Cartoes (R$)', 'Parte Outros (R$)', 'Detalhamento', 'Pagador', 'Banco', 'ID E2E', 'Arquivo', 'Evidencia (PIX / Chat / Audio)'
+        ]);
+        lvcExport.items.forEach(it => {
+          lvcRows.push([
+            it.idx, it.dateBr, it.time, it.category, it.totalValue, it.emprestimoValue,
+            it.cartaoValue, it.outrosValue, it.detail, it.payer, it.bank, it.e2e, it.fileName, it.evidence
+          ]);
+        });
+        const wsLvc = XLSX.utils.aoa_to_sheet(lvcRows);
+        XLSX.utils.book_append_sheet(wb, wsLvc, 'Emprestimos vs Cartoes');
+      }
+
       // ABA 4: COMPROVANTES E PAGAMENTOS IDENTIFICADOS
       const receiptsHeaders = ['Data e Hora', 'Valor Pago (R$)', 'Origem', 'ID Transação / Autenticação', 'Evidência / Detalhes'];
       const receiptsRows = auditResult.receipts.map(r => [
@@ -6286,6 +6345,83 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
             </tbody>
           </table>
           ` : ''}
+
+          ${(() => {
+            const lvc = (auditResult.loanVsCardAudit && (auditResult.loanVsCardAudit.items || []).length > 0)
+              ? auditResult.loanVsCardAudit
+              : classifyReceiptsLoanVsCard(auditResult.deduplicatedReceipts || [], []);
+            if (!lvc || !(lvc.items || []).length) return '';
+            const s = lvc.summary;
+            return `
+          <h2>3.6. Separação Pericial: Empréstimos vs. Cartões de Crédito (Favorecida: Stellamar Horrana)</h2>
+          <p style="font-size: 9.5pt; color: #334155;">
+            Do total comprovado de <strong>R$ ${s.totalGeralPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em <strong>${s.totalComprovantes}</strong> comprovantes bancários únicos:
+            <strong>Empréstimos (Parcelas, Quitações e Juros)</strong> somam <strong>R$ ${s.totalEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualEmprestimos.toFixed(2)}%)</strong>,
+            <strong>Cartões de Crédito Dela</strong> somam <strong>R$ ${s.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualCartoesCredito.toFixed(2)}%)</strong> e
+            <strong>Outros (Móveis/Comissão/Sobra)</strong> somam <strong>R$ ${s.totalOutros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualOutros.toFixed(2)}%)</strong>.
+          </p>
+          <table>
+            <thead>
+              <tr style="background-color: #1e293b; color: #ffffff;">
+                <th>Ano</th>
+                <th>Qtd. PIX</th>
+                <th>Total Pago (R$)</th>
+                <th>Empréstimos (R$)</th>
+                <th>Cartões de Crédito (R$)</th>
+                <th>Outros (R$)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(lvc.byYear || []).map(y => `
+                <tr>
+                  <td><strong>${y.year}</strong></td>
+                  <td>${y.count}</td>
+                  <td><strong>R$ ${y.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
+                  <td>R$ ${y.emp.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                  <td>R$ ${y.card.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                  <td>R$ ${y.other.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                </tr>
+              `).join('')}
+              <tr style="background-color: #e2e8f0; font-weight: bold;">
+                <td>TOTAL</td>
+                <td>${s.totalComprovantes}</td>
+                <td>R$ ${s.totalGeralPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                <td>R$ ${s.totalEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualEmprestimos.toFixed(2)}%)</td>
+                <td>R$ ${s.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualCartoesCredito.toFixed(2)}%)</td>
+                <td>R$ ${s.totalOutros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualOutros.toFixed(2)}%)</td>
+              </tr>
+            </tbody>
+          </table>
+          <table>
+            <thead>
+              <tr style="background-color: #0f766e; color: #ffffff;">
+                <th>#</th>
+                <th>Data e Hora (HH:mm:ss)</th>
+                <th>Categoria</th>
+                <th>Total PIX</th>
+                <th>Empréstimo</th>
+                <th>Cartão</th>
+                <th>Outros</th>
+                <th>Detalhamento e Evidência</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${lvc.items.map(it => `
+                <tr>
+                  <td>${it.idx}</td>
+                  <td><strong>${it.dateBr}</strong> ${it.time}</td>
+                  <td>${it.category}</td>
+                  <td><strong>R$ ${it.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
+                  <td>${it.emprestimoValue > 0 ? 'R$ ' + it.emprestimoValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
+                  <td>${it.cartaoValue > 0 ? 'R$ ' + it.cartaoValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
+                  <td>${it.outrosValue > 0 ? 'R$ ' + it.outrosValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
+                  <td style="font-size: 8pt;"><strong>${it.detail}</strong>${it.evidence ? ` — ${it.evidence}` : ''}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+            `;
+          })()}
 
 
           <h2>4. Cronologia de Mensagens e Áudios com Palavras-Chave Identificadas (Empréstimo, Renegociação, Amortização, Parcelas)</h2>
@@ -11604,6 +11740,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 invalidReceipts={(auditResult.invalidReceipts && auditResult.invalidReceipts.length > 0) ? auditResult.invalidReceipts : vaultDedup.invalidReceipts}
                 nonBankConfirmedPayments={auditResult.nonBankConfirmedPayments || []}
                 reconciliationResult={auditResult.reconciliationResult || null}
+                loanVsCardAudit={auditResult.loanVsCardAudit || null}
                 onUploadFolder={handleUploadVaultReceiptsFolder}
                 onImportJson={handleImportAnalyzedReceiptsJson}
                 onClearVault={handleClearVaultReceipts}

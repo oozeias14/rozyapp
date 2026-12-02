@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   NON_BANK_PAYMENT_CATEGORIES,
-  simulateSingleInstallmentImpact
+  simulateSingleInstallmentImpact,
+  classifyReceiptsLoanVsCard,
+  buildLoanVsCardCsv
 } from '../utils/paymentReconciliationEngine';
 
 function fmtBRL(v) {
@@ -14,16 +16,42 @@ export default function ReceiptsAndReconciliationPanel({
   invalidReceipts = [],
   nonBankConfirmedPayments = [],
   reconciliationResult = null,
+  loanVsCardAudit = null,
   onUploadFolder,
   onImportJson,
   onClearVault,
   vaultProcessing = false,
   vaultProgress = null
 }) {
-  const [subTab, setSubTab] = useState('reconciliation'); // 'reconciliation' | 'receipts' | 'duplicates' | 'nonbank' | 'simulator'
+  const [subTab, setSubTab] = useState('loan_vs_card'); // 'loan_vs_card' | 'reconciliation' | 'receipts' | 'duplicates' | 'nonbank' | 'simulator'
   const [searchTerm, setSearchTerm] = useState('');
   const [nonBankCatFilter, setNonBankCatFilter] = useState('ALL');
   const [reconStatusFilter, setReconStatusFilter] = useState('ALL');
+  const [lvcCategoryFilter, setLvcCategoryFilter] = useState('ALL'); // 'ALL' | 'EMPRESTIMO' | 'CARTAO' | 'MISTO_DECOMPOSTO' | 'OUTROS'
+  const [lvcYearFilter, setLvcYearFilter] = useState('ALL');
+
+  const computedLoanVsCard = useMemo(() => {
+    if (loanVsCardAudit && Array.isArray(loanVsCardAudit.items) && loanVsCardAudit.items.length === deduplicatedReceipts.length) {
+      return loanVsCardAudit;
+    }
+    return classifyReceiptsLoanVsCard(deduplicatedReceipts, []);
+  }, [loanVsCardAudit, deduplicatedReceipts]);
+
+  const lvcSummary = computedLoanVsCard?.summary || {};
+  const lvcByYear = computedLoanVsCard?.byYear || [];
+  const lvcItems = computedLoanVsCard?.items || [];
+
+  const handleDownloadLoanVsCardCsv = () => {
+    if (!lvcItems.length) return;
+    const csv = buildLoanVsCardCsv(computedLoanVsCard);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `separacao_emprestimos_vs_cartoes_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   // Simulador interativo (já pré-preenchido com o exemplo do usuário: R$ 1.000 em 02/05/2020)
   const [simDueDate, setSimDueDate] = useState('2020-05-02');
@@ -54,6 +82,17 @@ export default function ReceiptsAndReconciliationPanel({
   );
 
   const q = searchTerm.trim().toLowerCase();
+
+  const filteredLvcItems = useMemo(() => {
+    return lvcItems.filter(it => {
+      if (lvcCategoryFilter !== 'ALL' && it.category !== lvcCategoryFilter) return false;
+      if (lvcYearFilter !== 'ALL' && String(it.date || '').slice(0, 4) !== lvcYearFilter) return false;
+      if (!q) return true;
+      return `${it.idx} ${it.dateBr} ${it.time} ${it.category} ${it.totalValue} ${it.emprestimoValue} ${it.cartaoValue} ${it.outrosValue} ${it.detail} ${it.evidence} ${it.payer} ${it.bank} ${it.e2e} ${it.fileName}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [lvcItems, lvcCategoryFilter, lvcYearFilter, q]);
 
   const filteredReceipts = useMemo(() => {
     if (!q) return deduplicatedReceipts;
@@ -284,6 +323,7 @@ export default function ReceiptsAndReconciliationPanel({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
+            { id: 'loan_vs_card', label: `🏦 Empréstimos vs 💳 Cartões (${lvcItems.length})` },
             { id: 'reconciliation', label: `⚖️ Conciliação Parcelas × Pagtos (${reconRows.length})` },
             { id: 'receipts', label: `🧾 Comprovantes Válidos (${deduplicatedReceipts.length})` },
             { id: 'duplicates', label: `🚫 Duplicados Bloqueados (${duplicateReceiptsBlocked.length})` },
@@ -315,7 +355,7 @@ export default function ReceiptsAndReconciliationPanel({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="🔍 Buscar por data, hora, valor, E2E, lote, carro, recebi..."
+            placeholder="🔍 Buscar por data, hora, valor, Itaú, Carrefour, Pan, E2E..."
             style={{
               minWidth: 270,
               padding: '8px 12px',
@@ -328,6 +368,277 @@ export default function ReceiptsAndReconciliationPanel({
           />
         )}
       </div>
+
+      {/* ── SUB-ABA 0: SEPARAÇÃO PERICIAL EMPRÉSTIMOS vs. CARTÕES DE CRÉDITO ── */}
+      {subTab === 'loan_vs_card' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* 3 CARDS DE COMPOSIÇÃO COM BARRA DE PORCENTAGEM */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <div style={{ background: 'rgba(16, 185, 129, 0.13)', border: '1px solid rgba(16, 185, 129, 0.4)', borderRadius: 12, padding: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 900, color: '#34D399' }}>🏦 EMPRÉSTIMOS (PARCELAS & JUROS)</span>
+                <span style={{ fontSize: 12, fontWeight: 900, color: '#34D399' }}>{(lvcSummary.percentualEmprestimos || 0).toFixed(2)}%</span>
+              </div>
+              <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 6 }}>{fmtBRL(lvcSummary.totalEmprestimos)}</div>
+              <div style={{ width: '100%', height: 6, borderRadius: 4, background: 'rgba(255,255,255,0.08)', marginTop: 8, overflow: 'hidden' }}>
+                <div style={{ width: `${Math.min(100, lvcSummary.percentualEmprestimos || 0)}%`, height: '100%', background: '#10B981' }} />
+              </div>
+              <div style={{ fontSize: 11, color: '#A7F3D0', marginTop: 6 }}>
+                {lvcSummary.qtdExclusivoEmprestimo || 0} PIX exclusivos ({fmtBRL(lvcSummary.valorExclusivoEmprestimo)}) + parte de {lvcSummary.qtdMistosDecompostos || 0} PIX mistos
+              </div>
+            </div>
+
+            <div style={{ background: 'rgba(168, 85, 247, 0.13)', border: '1px solid rgba(168, 85, 247, 0.42)', borderRadius: 12, padding: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 900, color: '#C084FC' }}>💳 CARTÕES DE CRÉDITO DELA</span>
+                <span style={{ fontSize: 12, fontWeight: 900, color: '#C084FC' }}>{(lvcSummary.percentualCartoesCredito || 0).toFixed(2)}%</span>
+              </div>
+              <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 6 }}>{fmtBRL(lvcSummary.totalCartoesCredito)}</div>
+              <div style={{ width: '100%', height: 6, borderRadius: 4, background: 'rgba(255,255,255,0.08)', marginTop: 8, overflow: 'hidden' }}>
+                <div style={{ width: `${Math.min(100, lvcSummary.percentualCartoesCredito || 0)}%`, height: '100%', background: '#A855F7' }} />
+              </div>
+              <div style={{ fontSize: 11, color: '#E9D5FF', marginTop: 6 }}>
+                {lvcSummary.qtdExclusivoCartao || 0} PIX exclusivos ({fmtBRL(lvcSummary.valorExclusivoCartao)}) + faturas em {lvcSummary.qtdMistosDecompostos || 0} PIX mistos
+              </div>
+            </div>
+
+            <div style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.38)', borderRadius: 12, padding: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 11.5, fontWeight: 900, color: '#FBBF24' }}>📦 OUTROS (MÓVEIS / COMISSÃO / SOBRA)</span>
+                <span style={{ fontSize: 12, fontWeight: 900, color: '#FBBF24' }}>{(lvcSummary.percentualOutros || 0).toFixed(2)}%</span>
+              </div>
+              <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 6 }}>{fmtBRL(lvcSummary.totalOutros)}</div>
+              <div style={{ width: '100%', height: 6, borderRadius: 4, background: 'rgba(255,255,255,0.08)', marginTop: 8, overflow: 'hidden' }}>
+                <div style={{ width: `${Math.min(100, lvcSummary.percentualOutros || 0)}%`, height: '100%', background: '#F59E0B' }} />
+              </div>
+              <div style={{ fontSize: 11, color: '#FDE68A', marginTop: 6 }}>
+                Total fechado no centavo: <strong style={{ color: '#fff' }}>{fmtBRL(lvcSummary.totalGeralPago)}</strong> ({lvcSummary.totalComprovantes || 0} PIX válidos)
+              </div>
+            </div>
+          </div>
+
+          {/* TABELA RESUMO ANO A ANO (2021–2026) */}
+          {lvcByYear.length > 0 && (
+            <div style={{ border: '1px solid rgba(56, 189, 248, 0.28)', borderRadius: 12, overflow: 'hidden', background: 'rgba(15, 23, 42, 0.65)' }}>
+              <div style={{
+                padding: '10px 14px',
+                background: 'rgba(56, 189, 248, 0.12)',
+                borderBottom: '1px solid rgba(56, 189, 248, 0.22)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8
+              }}>
+                <span style={{ fontSize: 12.5, fontWeight: 900, color: '#38BDF8' }}>
+                  📅 Evolução Ano a Ano — Empréstimos vs. Cartões de Crédito (Favorecida: Stellamar Horrana)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDownloadLoanVsCardCsv}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: 7,
+                    background: 'linear-gradient(135deg, #059669, #10B981)',
+                    border: 'none',
+                    color: '#fff',
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  📊 Baixar Planilha Separação (.csv Excel)
+                </button>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ background: 'rgba(15, 23, 42, 0.9)', color: '#94A3B8', textAlign: 'left' }}>
+                      <th style={{ padding: '9px 12px' }}>Ano</th>
+                      <th style={{ padding: '9px 12px', textAlign: 'center' }}>Qtd. PIX</th>
+                      <th style={{ padding: '9px 12px', textAlign: 'right' }}>Total Pago</th>
+                      <th style={{ padding: '9px 12px', textAlign: 'right', color: '#34D399' }}>🏦 Empréstimos</th>
+                      <th style={{ padding: '9px 12px', textAlign: 'right', color: '#C084FC' }}>💳 Cartões de Crédito</th>
+                      <th style={{ padding: '9px 12px', textAlign: 'right', color: '#FBBF24' }}>📦 Outros</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lvcByYear.map(y => (
+                      <tr
+                        key={y.year}
+                        onClick={() => setLvcYearFilter(lvcYearFilter === y.year ? 'ALL' : y.year)}
+                        style={{
+                          borderTop: '1px solid rgba(255,255,255,0.06)',
+                          cursor: 'pointer',
+                          background: lvcYearFilter === y.year ? 'rgba(56, 189, 248, 0.14)' : 'transparent'
+                        }}
+                        title="Clique para filtrar os comprovantes deste ano"
+                      >
+                        <td style={{ padding: '8px 12px', fontWeight: 900, color: '#fff' }}>
+                          {y.year} {lvcYearFilter === y.year && <span style={{ fontSize: 10, color: '#38BDF8' }}>(filtrado)</span>}
+                        </td>
+                        <td style={{ padding: '8px 12px', textAlign: 'center', color: 'var(--ink2)' }}>{y.count}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 800, color: '#fff' }}>{fmtBRL(y.total)}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 800, color: '#34D399' }}>{fmtBRL(y.emp)}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 800, color: '#C084FC' }}>{fmtBRL(y.card)}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 700, color: '#FBBF24' }}>{fmtBRL(y.other)}</td>
+                      </tr>
+                    ))}
+                    <tr style={{ borderTop: '2px solid rgba(56, 189, 248, 0.45)', background: 'rgba(56, 189, 248, 0.1)' }}>
+                      <td style={{ padding: '10px 12px', fontWeight: 900, color: '#38BDF8' }}>TOTAL GERAL</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'center', fontWeight: 900, color: '#fff' }}>{lvcSummary.totalComprovantes || 0}</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 900, color: '#fff' }}>{fmtBRL(lvcSummary.totalGeralPago)}</td>
+                      <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 900, color: '#34D399' }}>
+                        {fmtBRL(lvcSummary.totalEmprestimos)} ({(lvcSummary.percentualEmprestimos || 0).toFixed(2)}%)
+                      </td>
+                      <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 900, color: '#C084FC' }}>
+                        {fmtBRL(lvcSummary.totalCartoesCredito)} ({(lvcSummary.percentualCartoesCredito || 0).toFixed(2)}%)
+                      </td>
+                      <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 900, color: '#FBBF24' }}>
+                        {fmtBRL(lvcSummary.totalOutros)} ({(lvcSummary.percentualOutros || 0).toFixed(2)}%)
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* FILTROS POR CATEGORIA E ANO */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { id: 'ALL', label: `Todos (${lvcItems.length})`, color: '#38BDF8' },
+                { id: 'EMPRESTIMO', label: `🏦 Exclusivo Empréstimo (${lvcSummary.qtdExclusivoEmprestimo || 0})`, color: '#10B981' },
+                { id: 'CARTAO', label: `💳 Exclusivo Cartão (${lvcSummary.qtdExclusivoCartao || 0})`, color: '#A855F7' },
+                { id: 'MISTO_DECOMPOSTO', label: `🔀 Mistos Decompostos (${lvcSummary.qtdMistosDecompostos || 0})`, color: '#F59E0B' },
+                { id: 'OUTROS', label: `📦 Outros (${lvcSummary.qtdOutros || 0})`, color: '#94A3B8' }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setLvcCategoryFilter(f.id)}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: 7,
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    border: `1px solid ${lvcCategoryFilter === f.id ? f.color : 'rgba(255,255,255,0.12)'}`,
+                    background: lvcCategoryFilter === f.id ? `${f.color}28` : 'transparent',
+                    color: lvcCategoryFilter === f.id ? f.color : 'var(--ink2)'
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {lvcYearFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => setLvcYearFilter('ALL')}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 7,
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  border: '1px solid rgba(56, 189, 248, 0.45)',
+                  background: 'rgba(56, 189, 248, 0.16)',
+                  color: '#38BDF8'
+                }}
+              >
+                ✕ Limpar filtro do ano {lvcYearFilter}
+              </button>
+            )}
+          </div>
+
+          {/* TABELA DETALHADA 1 A 1 DE TODOS OS COMPROVANTES CLASSIFICADOS */}
+          <div style={{ overflowX: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: 'rgba(15, 23, 42, 0.92)', color: '#38BDF8', textAlign: 'left' }}>
+                  <th style={{ padding: 9 }}>#</th>
+                  <th style={{ padding: 9 }}>Data & Hora (HH:mm:ss)</th>
+                  <th style={{ padding: 9 }}>Classificação</th>
+                  <th style={{ padding: 9, textAlign: 'right' }}>Total PIX</th>
+                  <th style={{ padding: 9, textAlign: 'right', color: '#34D399' }}>🏦 Empréstimo</th>
+                  <th style={{ padding: 9, textAlign: 'right', color: '#C084FC' }}>💳 Cartão</th>
+                  <th style={{ padding: 9, textAlign: 'right', color: '#FBBF24' }}>📦 Outros</th>
+                  <th style={{ padding: 9 }}>Pagador</th>
+                  <th style={{ padding: 9 }}>Detalhamento & Prova Literal (PIX / Chat / Áudio)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredLvcItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
+                      Nenhum comprovante da Stellamar carregado com este filtro. Anexe a pasta de comprovantes ou importe o arquivo <code>comprovantes_analisados.json</code> acima!
+                    </td>
+                  </tr>
+                ) : filteredLvcItems.map(it => {
+                  const badgeStyle =
+                    it.category === 'EMPRESTIMO'
+                      ? { bg: 'rgba(16, 185, 129, 0.2)', color: '#34D399', label: '🏦 EMPRÉSTIMO' }
+                      : it.category === 'CARTAO'
+                        ? { bg: 'rgba(168, 85, 247, 0.2)', color: '#C084FC', label: '💳 CARTÃO' }
+                        : it.category === 'MISTO_DECOMPOSTO'
+                          ? { bg: 'rgba(245, 158, 11, 0.2)', color: '#FBBF24', label: '🔀 MISTO DECOMPOSTO' }
+                          : { bg: 'rgba(148, 163, 184, 0.2)', color: '#CBD5E1', label: '📦 OUTROS' };
+
+                  return (
+                    <tr key={it.id} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                      <td style={{ padding: 9, color: 'var(--ink2)', fontWeight: 700 }}>{it.idx}</td>
+                      <td style={{ padding: 9, whiteSpace: 'nowrap' }}>
+                        <strong style={{ color: '#fff' }}>{it.dateBr}</strong>
+                        <div style={{ fontSize: 11, color: '#38BDF8', fontFamily: 'monospace' }}>⏰ {it.time}</div>
+                      </td>
+                      <td style={{ padding: 9, whiteSpace: 'nowrap' }}>
+                        <span style={{
+                          display: 'inline-block',
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          fontSize: 10.5,
+                          fontWeight: 900,
+                          background: badgeStyle.bg,
+                          color: badgeStyle.color
+                        }}>
+                          {badgeStyle.label}
+                        </span>
+                      </td>
+                      <td style={{ padding: 9, textAlign: 'right', fontWeight: 900, color: '#fff', whiteSpace: 'nowrap' }}>
+                        {fmtBRL(it.totalValue)}
+                      </td>
+                      <td style={{ padding: 9, textAlign: 'right', fontWeight: 800, color: it.emprestimoValue > 0 ? '#34D399' : 'var(--ink3)', whiteSpace: 'nowrap' }}>
+                        {it.emprestimoValue > 0 ? fmtBRL(it.emprestimoValue) : '—'}
+                      </td>
+                      <td style={{ padding: 9, textAlign: 'right', fontWeight: 800, color: it.cartaoValue > 0 ? '#C084FC' : 'var(--ink3)', whiteSpace: 'nowrap' }}>
+                        {it.cartaoValue > 0 ? fmtBRL(it.cartaoValue) : '—'}
+                      </td>
+                      <td style={{ padding: 9, textAlign: 'right', fontWeight: 700, color: it.outrosValue > 0 ? '#FBBF24' : 'var(--ink3)', whiteSpace: 'nowrap' }}>
+                        {it.outrosValue > 0 ? fmtBRL(it.outrosValue) : '—'}
+                      </td>
+                      <td style={{ padding: 9, fontSize: 11.5, color: 'var(--ink1)', maxWidth: 165 }}>
+                        <div>{it.payer}</div>
+                        <div style={{ fontSize: 10, color: 'var(--ink2)' }}>{it.bank}</div>
+                      </td>
+                      <td style={{ padding: 9, fontSize: 11.5, maxWidth: 360 }}>
+                        <div style={{ color: '#fff', fontWeight: 700 }}>{it.detail}</div>
+                        {it.evidence && (
+                          <div style={{ color: 'var(--ink2)', fontSize: 10.5, marginTop: 2, lineHeight: 1.35 }}>
+                            {it.evidence}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* ── SUB-ABA 1: CONCILIAÇÃO TEMPORAL PARCELAS × PAGAMENTOS ── */}
       {subTab === 'reconciliation' && (

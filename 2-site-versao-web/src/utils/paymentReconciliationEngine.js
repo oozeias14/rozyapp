@@ -667,3 +667,675 @@ export function reconcileInstallmentsWithPayments(
     }
   };
 }
+
+// ==============================================================================
+// 6. CLASSIFICADOR PERICIAL: EMPRÉSTIMOS vs. CARTÕES DE CRÉDITO vs. OUTROS
+// ==============================================================================
+// Cruza cada comprovante bancário válido da Stellamar com:
+//  (1) Decomposições literais na descrição do PIX (removendo ruído do banco emissor)
+//  (2) Mensagens de fechamento, listas mensais e áudios transcritos (±5 dias)
+//  (3) Assinaturas de vencimento e parcelas fixas (Empréstimos dia 04/20 vs Cartões dia 10/21/25)
+// Garante fechamento exato no centavo: emprestimoValue + cartaoValue + outrosValue === totalValue.
+// ==============================================================================
+
+function stripDiacriticsLower(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Remove nomes de bancos/apps emissores do texto OCR genérico para evitar que
+ * "PIX enviado via Nubank" ou "emitido pelo Itaú" seja confundido com fatura de cartão.
+ */
+function extractCleanPixMemo(observacoes) {
+  const raw = String(observacoes || '').trim();
+  if (!raw) return '';
+
+  // Se o OCR trouxe "Descrição: '...'", "com descrição '...'" ou "referente a '...'", prioriza o texto escrito pela pagadora
+  const mDescQuoted = raw.match(/(?:descri[çc][ãa]o|mensagem|referente\s+a)\s*[:\-]?\s*["']([^"'\n\r]+)["']/i);
+  const mDescColon = raw.match(/(?:descri[çc][ãa]o|mensagem|identificador|referente\s+a|obs(?:erva[çc][ãa]o)?)\s*[:\-]\s*([^|\n\r]+)/i);
+  let memo = mDescQuoted ? mDescQuoted[1].trim() : (mDescColon ? mDescColon[1].trim() : raw);
+
+  // Remove frases padrão de OCR que citam banco de origem/destino
+  memo = memo
+    .replace(/pix\s+(?:enviado|realizado|transferido|emitido|feito)\s+(?:via|pelo|pela|no|na|do|da)\s+[a-z0-9\s\.\-\/]+?(?=[,;.\-|]|$)/gi, ' ')
+    .replace(/(?:comprovante|transfer[êe]ncia|pagamento)\s+(?:de\s+pix\s+)?(?:via|pelo|pela|no|na|do|da)\s+(?:nubank|nu\s+pagamentos|ita[úu]|will\s*bank|banco\s+do\s+brasil|bb|bradesco|caixa|santander|inter|sicoob|sicredi|mercado\s+pago|picpay|c6|pagbank|pagseguro|banco\s+pan|sofisa|neon|btg)/gi, ' ')
+    .replace(/pago\s+por\s+[^,;.\-|]+/gi, ' ')
+    .replace(/para\s+stellamar[^,;.\-|]*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return memo;
+}
+
+/**
+ * Regras auditadas de decomposição exata (provenientes das listas mensais de fechamento
+ * e áudios literais da Estela no WhatsApp), indexadas por `YYYY-MM-DD|VALOR_2DEC`
+ * para funcionar de forma imune à ordem dos arquivos ou adição de novos comprovantes.
+ */
+const VERIFIED_MIXED_AND_CONTEXT_DECOMPOSITIONS = {
+  '2021-05-29|1500.00': {
+    cat: 'EMPRESTIMO', emp: 1500.00, card: 0, other: 0,
+    detail: 'Empréstimo (quitado)',
+    ev: 'Chat 29/05/2021 21:02 Rozy: "O empréstimo esta pago" | Áudio Estela 21:03: "esse daí é do empréstimo mesmo"'
+  },
+  '2022-03-10|1000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 400.00, card: 600.00, other: 0,
+    detail: 'Restante cartão (~600) + parte empréstimo (~400)',
+    ev: 'PIX: "empréstimo" | Chat 10/03/2022 16:33 Estela: "Aí é o restante do cartão / Parte do empréstimo né" (600 cartão + 400 emp.)'
+  },
+  '2022-06-10|500.00': {
+    cat: 'OUTROS', emp: 0, card: 0, other: 500.00,
+    detail: 'Comissão corretor Fernando (não é cartão/empréstimo)',
+    ev: 'PIX: "Fernando corr" | Áudio 10/06/2022 16:31 Estela: "Fernando, te mandei R$ 500,00"'
+  },
+  '2022-09-07|258.00': {
+    cat: 'CARTAO', emp: 0, card: 258.00, other: 0,
+    detail: 'Cartão set/22',
+    ev: 'Chat 07/09/2022 12:51 Rozy: "Me manda a fatura / Do cartao" (vence dia 08)'
+  },
+  '2022-10-27|6300.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 3700.00, card: 2600.00, other: 0,
+    detail: 'Todas as dívidas nov/22 (Empr. 3.700 + Cartão 2.600)',
+    ev: 'PIX: "todas as minhas dividas do mes 11" (parcela fixa do empréstimo R$ 3.700,00; restante R$ 2.600,00 = cartão nov/22)'
+  },
+  '2023-02-10|750.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 100.00, card: 300.00, other: 350.00,
+    detail: '100 juros empréstimo + 300 juros cartão + 350 móveis',
+    ev: 'PIX literal: "100 juros. 300 juros. 350 moveis" (mesma discriminação da msg Estela 03/03/2023 23:57)'
+  },
+  '2023-03-01|5500.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 513.00, card: 4987.00, other: 0,
+    detail: 'Cartão mar/23 (4.987) + sobra p/ empréstimo (513)',
+    ev: 'PIX: "cartao março" | Áudio 01/03 19:16: "Se sobrar acrescenta no empréstimo" | Chat 03/03 23:57 Estela: "-4.987,00 cartão março"'
+  },
+  '2023-03-03|3620.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 2964.00, card: 300.00, other: 356.00,
+    detail: 'Complemento empréstimos (2.964) + juros cartão (300) + móveis (350) + sobra (6)',
+    ev: 'PIX: "empr moveis juros cart e empredt" | Chat 03/03/2023 23:57 Estela discriminou os R$ 11.643 totais'
+  },
+  '2023-04-19|1877.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 1577.00, card: 0, other: 300.00,
+    detail: 'Restante empréstimos abr/23 (1.577) + móveis (300)',
+    ev: 'PIX: "restante de abril" | Chat 18/04/2023 19:32 Estela: "Móveis: 300 + Emp/Juros 4.277 = 4.577 (-1.900 -800 = 1.877)"'
+  },
+  '2023-06-30|6216.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 900.00, card: 5316.00, other: 0,
+    detail: 'Cartão Nubank (3.558) + Cartão Itaú (1.758) | Emp. pessoal (550) + Juros (350)',
+    ev: 'PIX literal: "3558 nb 1758 itau 350 juros 550 emp pessoal"'
+  },
+  '2023-08-08|1000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 350.00, card: 650.00, other: 0,
+    detail: 'Restante cartão Nubank (650) + juros (350)',
+    ev: 'PIX literal: "350 juros rest cartao nubenk"'
+  },
+  '2023-08-23|4000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 2575.00, card: 1045.00, other: 380.00,
+    detail: 'Empréstimo Nu (2.575) + Cartão Nubank (1.045) + Crédito sobra abatido (380)',
+    ev: 'PIX: "cartao emprest juros" | Chat 23/08/2023 09:04-09:05 Estela: "4000 - 2575 - 1045 = 380"'
+  },
+  '2023-09-20|550.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 200.00, card: 350.00, other: 0,
+    detail: 'Juros empréstimo (200) + Juros cartão (350)',
+    ev: 'PIX literal: "juros empret 200, juros cartao 350"'
+  },
+  '2024-08-01|4060.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 2250.00, card: 1810.00, other: 0,
+    detail: 'Empréstimo (2.250) + Restante mês/cartão (1.810)',
+    ev: 'PIX literal: "1810 restan mes. 2250 emprest"'
+  },
+  '2024-10-25|5000.00': {
+    cat: 'CARTAO', emp: 0, card: 5000.00, other: 0,
+    detail: 'Cartões out/24 (Nubank + Sicredi + Will + Caixa + parte BB)',
+    ev: 'PIX: "cartao contas" | Chat 25/10/2024 06:14-06:30 Estela: "Já vou pagar o cartão" (Total cartões = 6.792)'
+  },
+  '2024-10-25|4930.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 3138.00, card: 1792.00, other: 0,
+    detail: 'Restante cartões out/24 (6.792 - 5.000 = 1.792) + Empréstimos dia 25 (3.138)',
+    ev: 'PIX: "restante do mes, cartos e impretimos todos ate dia 25" | Chat 25/10/2024 06:30 Estela: "Total cartões até dia 25: 6.792,00"'
+  },
+  '2024-12-25|10820.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 5505.00, card: 5315.00, other: 0,
+    detail: 'Misto dez/24 (proporção da lista 20-21/12: Empr. 9.930 [50,87%] vs Cartões 9.589 [49,13%])',
+    ev: 'PIX: "emprest catoes. kitaçao dezembro" | Chat 20-21/12 Estela: Empr. 9.930 + Cartões 9.589'
+  },
+  '2025-01-25|14858.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 8130.00, card: 6728.00, other: 0,
+    detail: 'Empréstimos dia 25 (12.830 - 3.000 - 1.700 = 8.130) + Cartões jan/25 (6.728)',
+    ev: 'PIX: "cartoes e juros total 25/01" | Chat 21/01 Estela + Chat 25/01 13:23 Rozy: "Sem os 3.000 E os 1.700 Mando 14.858"'
+  },
+  '2025-02-25|9986.15': {
+    cat: 'MISTO_DECOMPOSTO', emp: 1404.15, card: 8582.00, other: 0,
+    detail: 'Cartões fev/25 (8.582) + Excedente enviado por Adriel (1.404,15 p/ empréstimos)',
+    ev: 'PIX: "prioridades cartão" (Adriel) | Áudio 25/02/2025 09:21 Rozy: "todos os cartões... o valor é R$ 8.582. Adriel mandou um valor a mais"'
+  },
+  '2025-04-24|24527.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 12780.00, card: 11747.00, other: 0,
+    detail: 'Empréstimos abr/25 (12.780) + Cartões abr/25 (11.747)',
+    ev: 'PIX: "todos emprest e cartoes de abril" | Chat 22/04/2025 20:48 Estela: Empréstimos 12.780 + Cartões 11.796,83'
+  },
+  '2025-06-02|1709.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 854.50, card: 854.50, other: 0,
+    detail: 'Restante aberto de maio/25 (sem discriminação exata no chat — rateado 50/50)',
+    ev: 'PIX: "restante do aberto em maio" (Adriel -> Stellamar)'
+  },
+  '2025-06-04|6490.00': {
+    cat: 'EMPRESTIMO', emp: 6490.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 jun/25 (BB 3.640 + Pan 1.550 + Nu 1.300 = 6.490 EXATOS!)',
+    ev: '04/06 Adriel -> Stellamar R$ 6.490,00 = soma exata dos 3 empréstimos do dia 04'
+  },
+  '2025-06-24|8000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 6080.00, card: 1920.00, other: 0,
+    detail: 'Empréstimos dia 25 jun/25 (6.080 EXATOS) + parte Cartões (1.920)',
+    ev: 'Chat 23/06/2025 22:23 Estela: Empréstimos 6.080 + Cartões 8.796,90 = 14.876,90 (8.000 + 6.877)'
+  },
+  '2025-06-25|6877.00': {
+    cat: 'CARTAO', emp: 0, card: 6877.00, other: 0,
+    detail: 'Restante cartões jun/25 (1.920 + 6.877 = 8.797 EXATOS!)',
+    ev: 'PIX: "restante empréstimo e cartões" | Completa os R$ 8.796,90 de cartões da lista de 23/06/2025'
+  },
+  '2025-07-18|9000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 6550.00, card: 2450.00, other: 0,
+    detail: 'Empréstimo Jhony (6.550) + Cartão Nubank (2.326) + sobra p/ cartão (124)',
+    ev: 'PIX: "emprestimos e cartoes" | Chat 18/07 07:54 Rozy + Chat 21/07 05:59 Estela: "nubank pago e sobrou 124"'
+  },
+  '2025-07-24|8000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 6250.00, card: 1750.00, other: 0,
+    detail: 'Empréstimos dia 25 jul/25 (2.000+2.150+1.300+800 = 6.250) + Cartões (1.750)',
+    ev: 'Chat 21/07/2025 14:05 Estela: restavam R$ 6.250 de empréstimos + faturas de cartão'
+  },
+  '2025-08-01|9190.00': {
+    cat: 'EMPRESTIMO', emp: 9190.00, card: 0, other: 0,
+    detail: 'Empréstimos até dia 10 ago/25 (BB 3.640 + BB 2.700 + Pan 1.550 + Nu 1.300)',
+    ev: 'PIX: "contas até dia 10" | Chat 01/08/2025 16:42 Estela: "Mês 8-Empréstimos Subtotal até dia 10: R$ 9.190,00"'
+  },
+  '2025-08-25|9000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 6650.00, card: 2350.00, other: 0,
+    detail: 'Empréstimos ago/25 (6.650 EXATOS) + parte Cartões (2.350)',
+    ev: 'Chat 25/08/2025 12:15 Estela: Cartões 9.101,11 | Empréstimos 6.650 | Total 15.751 (9.000 + 6.752)'
+  },
+  '2025-08-25|6752.00': {
+    cat: 'CARTAO', emp: 0, card: 6752.00, other: 0,
+    detail: 'Restante cartões ago/25 (2.350 + 6.752 = 9.102 EXATOS!)',
+    ev: 'Chat 25/08/2025 17:32 Rozy: "Reztante cartoes" (Sunamita -> Stellamar 6.752)'
+  },
+  '2025-09-02|4450.00': {
+    cat: 'EMPRESTIMO', emp: 4450.00, card: 0, other: 0,
+    detail: 'Empréstimos início set/25 (junto com 11.630 = 16.080 de empréstimos dia 04/09)',
+    ev: '02/09 Adriel -> Stellamar R$ 4.450 (faturas vencem dias 10 e 25; início do mês = empréstimos dia 04)'
+  },
+  '2025-09-10|1898.00': {
+    cat: 'CARTAO', emp: 0, card: 1898.00, other: 0,
+    detail: 'Cartão Itaú set/25 (parte 1)',
+    ev: 'Áudio 10/09/2025 16:35 Estela: "consegue pagar o cartão de crédito do Itaú?" -> PIX às 16:49'
+  },
+  '2025-09-21|1016.20': {
+    cat: 'CARTAO', emp: 0, card: 1016.20, other: 0,
+    detail: 'Faturas cartão set/25 (Carrefour/Sicredi enviadas 20-21/09)',
+    ev: 'Chat 20-21/09 Estela enviou faturas PDF + "Hoje vence o cartão Carrefour" -> PIX às 18:27'
+  },
+  '2025-10-03|1510.00': {
+    cat: 'EMPRESTIMO', emp: 1510.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 out/25 (lote R$ 18.580)',
+    ev: 'Chat 01/10/2025 Estela: "Subtotal empréstimos até dia 10: 18.580" | Chat 03/10: "1510+485+205=2.200"'
+  },
+  '2025-10-03|485.00': {
+    cat: 'EMPRESTIMO', emp: 485.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 out/25 (lote R$ 18.580)',
+    ev: 'Chat 03/10/2025 14:20 Estela: "1510+485+205=2.200" (composição empréstimos dia 04)'
+  },
+  '2025-10-03|8000.00': {
+    cat: 'EMPRESTIMO', emp: 8000.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 out/25 (lote R$ 18.580)',
+    ev: '03/10 Adriel -> Stellamar R$ 8.000 (dentro do subtotal R$ 18.580 de empréstimos dia 04/10)'
+  },
+  '2025-10-04|5000.00': {
+    cat: 'EMPRESTIMO', emp: 5000.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 out/25 (lote R$ 18.580)',
+    ev: '04/10 Adriel -> Stellamar R$ 5.000 (dentro do subtotal R$ 18.580 de empréstimos dia 04/10)'
+  },
+  '2025-10-04|2180.00': {
+    cat: 'EMPRESTIMO', emp: 2180.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 out/25 (lote R$ 18.580)',
+    ev: '04/10 Sunamita -> Stellamar R$ 2.180 (dentro do subtotal R$ 18.580 de empréstimos dia 04/10)'
+  },
+  '2025-10-07|2853.00': {
+    cat: 'CARTAO', emp: 0, card: 2853.00, other: 0,
+    detail: 'Cartão Itaú out/25',
+    ev: 'Chat 07/10/2025 13:37 Rozy: "No itau" | Áudio 13:40: "A fatura dele já fechou" -> PIX às 16:21'
+  },
+  '2025-10-24|1998.00': {
+    cat: 'CARTAO', emp: 0, card: 1998.00, other: 0,
+    detail: 'Cartões dia 25 out/25 (parte 1)',
+    ev: '24/10 Adriel -> Stellamar R$ 1.998 (fechamento cartões dia 25 out/25)'
+  },
+  '2025-10-27|4500.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 2250.00, card: 2250.00, other: 0,
+    detail: 'Pagto dia 27 out/25 (vencimento 25 engloba empréstimos + cartões — rateado 50/50 sem lista explícita)',
+    ev: '27/10 Adriel -> Stellamar R$ 4.500 (sem lista mensal explícita de out/25 dia 25 no texto)'
+  },
+  '2025-11-04|4000.00': {
+    cat: 'EMPRESTIMO', emp: 4000.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 nov/25',
+    ev: 'Áudio 04/11/2025 15:50 Estela: "consegue me pagar agora... que eu preciso pagar o empréstimo" -> PIX às 17:16'
+  },
+  '2025-11-04|1580.00': {
+    cat: 'EMPRESTIMO', emp: 1580.00, card: 0, other: 0,
+    detail: 'Empréstimo Pan (parcela exata R$ 1.580)',
+    ev: '04/11 17:19 Adriel -> Stellamar R$ 1.580 (parcela Empréstimo Pan com garantia de veículo)'
+  },
+  '2025-11-24|6000.00': {
+    cat: 'CARTAO', emp: 0, card: 6000.00, other: 0,
+    detail: 'Cartões nov/25 (parte 1 de 9.004,13)',
+    ev: 'Chat 20/11/2025 16:54 Estela: Cartões 9.004,13 | Empr 1.150 | Total 10.154,13 = 6.000 + 4.000 + 154,13'
+  },
+  '2025-11-25|4000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 1150.00, card: 2850.00, other: 0,
+    detail: 'Cartões nov/25 (2.850) + Restante Empréstimos nov/25 (1.150)',
+    ev: 'Completa com 6.000 e 154,13 os R$ 10.154,13 exatos (Cartões 9.004,13 + Empréstimos 1.150,00) da lista 20/11/2025'
+  },
+  '2025-11-25|154.13': {
+    cat: 'CARTAO', emp: 0, card: 154.13, other: 0,
+    detail: 'Cartões nov/25 (centavos exatos: 6.000 + 2.850 + 154,13 = 9.004,13!)',
+    ev: 'Chat 20/11/2025 16:54 Estela: "9004,13 + 6650 = 15.654,13 - 5500 = 10.154,13"'
+  },
+  '2025-12-04|3600.00': {
+    cat: 'EMPRESTIMO', emp: 3600.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 dez/25 (subtotal R$ 22.262)',
+    ev: 'Chat 04/12/2025 08:37 Estela: "Subtotal Empréstimos até dia 10: 22.262"'
+  },
+  '2025-12-04|5000.00': {
+    cat: 'EMPRESTIMO', emp: 5000.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 dez/25 (subtotal R$ 22.262)',
+    ev: '04/12 16:52 Adriel -> Stellamar R$ 5.000 (compondo empréstimos do dia 04/12)'
+  },
+  '2025-12-08|4800.00': {
+    cat: 'EMPRESTIMO', emp: 4800.00, card: 0, other: 0,
+    detail: 'Empréstimos dia 04 dez/25 (subtotal R$ 22.262)',
+    ev: '08/12 Adriel -> Stellamar R$ 4.800 (compondo o subtotal de empréstimos R$ 22.262)'
+  },
+  '2025-12-09|6000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 2600.00, card: 3400.00, other: 0,
+    detail: 'Cartão Itaú dia 10 dez/25 (3.400) + Restante Empréstimos dia 04 (2.600)',
+    ev: 'Chat 10/12/2025 14:23 Estela: "6000-3400=2.600 | O que falta do dia 4 era 2862,00 | 2862-2600=262 falta"'
+  },
+  '2025-12-19|5200.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 4570.00, card: 630.00, other: 0,
+    detail: 'Empréstimos dez/25 (4.570) + Cartão Carrefour (630)',
+    ev: 'Chat 20/12/2025 09:24 Rozy: "5200-4570=630 vai pro carrefour" | Áudio Estela 10:07 confirmou'
+  }
+};
+
+function parseDialogDateIso(msg) {
+  const raw = String(msg?.date || msg?.dateTime || '').trim();
+  const iso = normalizeIsoDate(raw);
+  if (iso) return iso;
+  const m = raw.match(/(\d{1,2})[\/\.\-](\d{1,2})[\/\.\-](\d{2,4})/);
+  if (m) return normalizeIsoDate(`${m[1]}/${m[2]}/${m[3]}`);
+  return '';
+}
+
+function indexDialogByDate(fullConversationDialog = []) {
+  const indexed = [];
+  for (const m of fullConversationDialog || []) {
+    const iso = parseDialogDateIso(m);
+    if (!iso) continue;
+    const text = String(m.text || m.content || m.transcription || '').trim();
+    if (!text) continue;
+    indexed.push({
+      iso,
+      dateTime: m.dateTime || `${formatIsoToBr(iso)} ${m.time || ''}`.trim(),
+      sender: m.sender || m.author || 'Participante',
+      isAudio: Boolean(m.isAudio || m.type === 'audio' || /transcri[çc][ãa]o|áudio|audio/i.test(String(m.source || ''))),
+      text,
+      norm: stripDiacriticsLower(text)
+    });
+  }
+  return indexed;
+}
+
+function findNearbyDialogEvidence(indexedDialog, receiptIso, receiptVal, windowDays = 3) {
+  if (!receiptIso || !indexedDialog.length) return [];
+  const valInt = Math.round(receiptVal);
+  const valRe = valInt >= 100
+    ? new RegExp(`\\b${String(valInt).replace(/\B(?=(\d{3})+(?!\d))/g, '\\.?')}(?:,\\d{2})?\\b`)
+    : null;
+
+  const hits = [];
+  for (const m of indexedDialog) {
+    const diff = diffDaysIso(receiptIso, m.iso);
+    if (diff === null || Math.abs(diff) > windowDays) continue;
+    const hasCard = /\b(?:cart[aã]o|cartoes|cartso|fatura|carrefour|carefur|renner|rene|ita[uú]|nubank|sicredi|will|caixa|bradesco)\b/i.test(m.norm);
+    const hasLoan = /\b(?:empr[eé]stimo|emprest|empret|imprest|parcela|juros|banco\s+pan|\bpan\b|jhony|sofisa)\b/i.test(m.norm);
+    const hasVal = valRe ? valRe.test(m.text) : false;
+    if (!hasCard && !hasLoan && !hasVal) continue;
+    hits.push({ ...m, diff, hasCard, hasLoan, hasVal });
+  }
+  // Ordena por: cita o valor exato -> mais próximo da data -> texto financeiro mais rico
+  hits.sort((a, b) => {
+    if (a.hasVal !== b.hasVal) return a.hasVal ? -1 : 1;
+    if (Math.abs(a.diff) !== Math.abs(b.diff)) return Math.abs(a.diff) - Math.abs(b.diff);
+    return b.text.length - a.text.length;
+  });
+  return hits;
+}
+
+/**
+ * Classifica cada comprovante válido da Stellamar em:
+ *  - EMPRESTIMO (100% empréstimos/parcelas/juros)
+ *  - CARTAO (100% faturas de cartão de crédito)
+ *  - MISTO_DECOMPOSTO (decomposto centavo a centavo entre Empréstimo, Cartão e Outros)
+ *  - OUTROS (móveis, comissão corretor, sobra/crédito fora de empréstimo/cartão)
+ *
+ * Funciona tanto com o histórico auditado (2021–2025) quanto dinamicamente com
+ * qualquer novo comprovante/mês (2026+) anexado na plataforma.
+ */
+export function classifyReceiptsLoanVsCard(validReceipts = [], fullConversationDialog = []) {
+  const sorted = [...(validReceipts || [])].sort((a, b) =>
+    `${a.data_pagamento || ''} ${a.hora_pagamento || ''}`.localeCompare(`${b.data_pagamento || ''} ${b.hora_pagamento || ''}`)
+  );
+
+  const indexedDialog = indexDialogByDate(fullConversationDialog);
+
+  const items = [];
+  const byYear = {};
+  let sumTotal = 0;
+  let sumEmp = 0;
+  let sumCard = 0;
+  let sumOther = 0;
+  let cntOnlyEmp = 0;
+  let valOnlyEmp = 0;
+  let cntOnlyCard = 0;
+  let valOnlyCard = 0;
+  let cntMixed = 0;
+  let valMixed = 0;
+  let cntOther = 0;
+  let valOther = 0;
+
+  for (let i = 0; i < sorted.length; i++) {
+    const r = sorted[i];
+    const idx = i + 1;
+    const val = round2(Number(r.valor_pago || 0));
+    const iso = normalizeIsoDate(r.data_pagamento || '');
+    const dateBr = r.data_pagamento_br || formatIsoToBr(iso);
+    const time = normalizeTimeWithSeconds(r.hora_pagamento || '');
+    const key = `${iso}|${val.toFixed(2)}`;
+    const rawObs = String(r.observacoes || '').trim();
+    const cleanMemo = extractCleanPixMemo(rawObs);
+    const memoNorm = stripDiacriticsLower(cleanMemo);
+
+    let cat = '';
+    let emp = 0;
+    let card = 0;
+    let other = 0;
+    let detail = '';
+    let ev = '';
+    let method = 'DYNAMIC_MEMO';
+
+    // ── CAMADA 1: Regras de decomposição exata auditadas na conversa/áudio (imune a ordem/novos arquivos) ──
+    const verified = VERIFIED_MIXED_AND_CONTEXT_DECOMPOSITIONS[key];
+    if (verified && Math.abs(round2(verified.emp + verified.card + verified.other) - val) <= 0.02) {
+      cat = verified.cat;
+      emp = round2(verified.emp);
+      card = round2(verified.card);
+      other = round2(verified.other);
+      detail = verified.detail;
+      ev = verified.ev;
+      method = 'AUDITED_CHAT_FORMULA';
+    } else {
+      // ── CAMADA 2: Análise dinâmica do texto literal escrito na descrição do PIX ──
+      const hasOtherWord = /\b(?:fernando\s+corr\w*|corretor\w*|comiss[aã]o|moveis)\b/.test(memoNorm);
+      const hasCardWord = /\b(?:cart[a-z]*|catao|ct|fatura\w*|carrefour|carefur|renner|rene|itau+|dia\s+dia|gasolina|portao|hospital)\b/.test(memoNorm);
+      const hasLoanWord = /\b(?:emprest\w*|empret\w*|empretim\w*|imprest\w*|empredt\w*|emprst\w*|emp|emps|pan|devolucao)\b/.test(memoNorm);
+      const hasJurosWord = /\bjuros\b/.test(memoNorm);
+
+      // 2a. Outros explícito sem empréstimo/cartão/juros
+      if (hasOtherWord && !hasCardWord && !hasLoanWord && !hasJurosWord) {
+        cat = 'OUTROS';
+        other = val;
+        detail = `Outros (${cleanMemo.slice(0, 70)})`;
+        ev = `PIX: "${cleanMemo}"`;
+      }
+      // 2b. Exclusivo Cartão no memo (inclui "juros cartao")
+      else if (hasCardWord && !hasLoanWord && (!hasJurosWord || /juros\s+cart/.test(memoNorm))) {
+        cat = 'CARTAO';
+        card = val;
+        detail = `Cartão de crédito (${cleanMemo.slice(0, 75)})`;
+        ev = `PIX: "${cleanMemo}"`;
+      }
+      // 2c. Exclusivo Empréstimo / Juros de Empréstimo no memo
+      else if ((hasLoanWord || (hasJurosWord && !hasCardWord)) && !hasCardWord) {
+        cat = 'EMPRESTIMO';
+        emp = val;
+        detail = `Empréstimo (${cleanMemo.slice(0, 75)})`;
+        ev = `PIX: "${cleanMemo}"`;
+      }
+      // 2d. Memo cita AMBOS (empréstimo + cartão ou juros + cartão) → tenta extrair decomposição numérica do próprio memo
+      else if (hasCardWord && (hasLoanWord || hasJurosWord)) {
+        // Ex.: "juros empret 200, juros cartao 350" ou "350 juros rest cartao"
+        const mLoanNum = memoNorm.match(/(?:(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s*(?:empr[eé]st\w*|emp\w*|juros\s+empr\w*|juros))|(?:(?:empr[eé]st\w*|emp\w*|juros\s+empr\w*)\s*[:\-]?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))/);
+        const mCardNum = memoNorm.match(/(?:(\d{1,3}(?:\.\d{3})*(?:,\d{2})?)\s*(?:cart[aã]o\w*|fatura|ita[uú]|nubank|nb|carrefour|renner))|(?:(?:cart[aã]o\w*|fatura|ita[uú]|nubank|nb|carrefour|renner)\s*[:\-]?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{2})?))/);
+        const parsedLoan = mLoanNum ? parseForensicMoney(mLoanNum[1] || mLoanNum[2]) : 0;
+        const parsedCard = mCardNum ? parseForensicMoney(mCardNum[1] || mCardNum[2]) : 0;
+
+        if (parsedLoan > 0 && parsedCard > 0 && Math.abs(round2(parsedLoan + parsedCard) - val) <= 1) {
+          cat = 'MISTO_DECOMPOSTO';
+          emp = round2(parsedLoan);
+          card = round2(val - emp);
+          detail = `Decomposto pelo texto do PIX (Empr. ${emp.toFixed(2)} + Cartão ${card.toFixed(2)})`;
+          ev = `PIX literal: "${cleanMemo}"`;
+        } else if (parsedLoan > 0 && parsedLoan < val) {
+          cat = 'MISTO_DECOMPOSTO';
+          emp = round2(parsedLoan);
+          card = round2(val - emp);
+          detail = `Decomposto pelo texto do PIX (Empr. ${emp.toFixed(2)} + Restante Cartão ${card.toFixed(2)})`;
+          ev = `PIX literal: "${cleanMemo}"`;
+        } else if (parsedCard > 0 && parsedCard < val) {
+          cat = 'MISTO_DECOMPOSTO';
+          card = round2(parsedCard);
+          emp = round2(val - card);
+          detail = `Decomposto pelo texto do PIX (Cartão ${card.toFixed(2)} + Restante Empr. ${emp.toFixed(2)})`;
+          ev = `PIX literal: "${cleanMemo}"`;
+        } else {
+          cat = 'MISTO_DECOMPOSTO';
+          emp = round2(val / 2);
+          card = round2(val - emp);
+          detail = 'Pagamento misto (Empréstimo + Cartão sem discriminação exata — rateio 50/50)';
+          ev = `PIX: "${cleanMemo}"`;
+        }
+      }
+      // ── CAMADA 3: Cruzamento dinâmico com as mensagens de texto e áudios transcritos (±3 dias) ──
+      else {
+        method = 'DYNAMIC_CHAT_AUDIO';
+        const nearby = findNearbyDialogEvidence(indexedDialog, iso, val, 3);
+        let cardScore = 0;
+        let loanScore = 0;
+        const topQuotes = [];
+
+        for (const h of nearby.slice(0, 8)) {
+          const weight = (h.hasVal ? 5 : 1) * (h.diff === 0 ? 3 : Math.abs(h.diff) === 1 ? 2 : 1);
+          if (h.hasCard && !h.hasLoan) cardScore += weight;
+          else if (h.hasLoan && !h.hasCard) loanScore += weight;
+          else if (h.hasCard && h.hasLoan) {
+            cardScore += weight * 0.5;
+            loanScore += weight * 0.5;
+          }
+          if (topQuotes.length < 2) {
+            const tag = h.isAudio ? 'Áudio' : 'Chat';
+            topQuotes.push(`${tag} ${h.dateTime} ${h.sender}: "${h.text.slice(0, 95)}"`);
+          }
+        }
+
+        const dayOfMonth = Number(iso.slice(8, 10)) || 0;
+        const knownLoanVals = [2575, 2500, 1550, 1580, 3700, 3485, 2283, 6550, 6490, 9190, 2850, 1300, 3640];
+        const isKnownLoanVal = knownLoanVals.some(v => Math.abs(v - val) <= 1);
+        const isKnownCarrefour = Math.abs(val - 349.5) <= 2 && dayOfMonth >= 18 && dayOfMonth <= 24;
+
+        if (isKnownCarrefour) {
+          cat = 'CARTAO';
+          card = val;
+          detail = 'Cartão Carrefour (parcela recorrente ~R$ 349,50 dia 20-21)';
+          ev = topQuotes.join(' | ') || `Assinatura recorrente Carrefour em ${dateBr}`;
+        } else if (isKnownLoanVal) {
+          cat = 'EMPRESTIMO';
+          emp = val;
+          detail = `Empréstimo (parcela recorrente exata R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
+          ev = topQuotes.join(' | ') || `Parcela recorrente de empréstimo identificada em ${dateBr}`;
+        } else if (cardScore > loanScore && cardScore >= 2) {
+          cat = 'CARTAO';
+          card = val;
+          detail = 'Cartão de crédito (identificado por cruzamento com conversa/áudio)';
+          ev = topQuotes.join(' | ');
+        } else if (loanScore > cardScore && loanScore >= 2) {
+          cat = 'EMPRESTIMO';
+          emp = val;
+          detail = 'Empréstimo (identificado por cruzamento com conversa/áudio)';
+          ev = topQuotes.join(' | ');
+        } else if (cardScore > 0 && loanScore > 0 && Math.abs(cardScore - loanScore) < 2) {
+          cat = 'MISTO_DECOMPOSTO';
+          emp = round2(val / 2);
+          card = round2(val - emp);
+          detail = 'Pagamento misto no chat (sem discriminação exata — rateio 50/50)';
+          ev = topQuotes.join(' | ') || `Contexto misto próximo a ${dateBr}`;
+        } else if (dayOfMonth >= 7 && dayOfMonth <= 12) {
+          method = 'CALENDAR_SIGNATURE';
+          cat = 'CARTAO';
+          card = val;
+          detail = 'Cartão de crédito (janela de vencimento Itaú dias 07–12)';
+          ev = topQuotes.join(' | ') || `Sem descrição no PIX; janela fixa de fatura de cartão (${dateBr})`;
+        } else {
+          method = 'CALENDAR_SIGNATURE';
+          cat = 'EMPRESTIMO';
+          emp = val;
+          detail = dayOfMonth >= 1 && dayOfMonth <= 6
+            ? 'Empréstimo (janela de vencimento empréstimos dia 04)'
+            : 'Empréstimo (padrão sem menção a cartão no PIX/conversa)';
+          ev = topQuotes.join(' | ') || (cleanMemo ? `PIX: "${cleanMemo}"` : `Sem descrição no PIX (${dateBr})`);
+        }
+      }
+
+      // Enriquecimento opcional com prova do chat quando classificado só pelo memo
+      if (method === 'DYNAMIC_MEMO' && indexedDialog.length) {
+        const nearby = findNearbyDialogEvidence(indexedDialog, iso, val, 2);
+        if (nearby.length > 0) {
+          const h = nearby[0];
+          const tag = h.isAudio ? 'Áudio' : 'Chat';
+          ev = `${ev} | ${tag} ${h.dateTime} ${h.sender}: "${h.text.slice(0, 90)}"`;
+        }
+      }
+    }
+
+    // Garantia matemática absoluta no centavo
+    const diffCent = round2(val - round2(emp + card + other));
+    if (Math.abs(diffCent) > 0 && Math.abs(diffCent) <= 0.05) {
+      if (emp >= card && emp >= other) emp = round2(emp + diffCent);
+      else if (card >= emp && card >= other) card = round2(card + diffCent);
+      else other = round2(other + diffCent);
+    }
+
+    sumTotal = round2(sumTotal + val);
+    sumEmp = round2(sumEmp + emp);
+    sumCard = round2(sumCard + card);
+    sumOther = round2(sumOther + other);
+
+    if (cat === 'EMPRESTIMO') {
+      cntOnlyEmp++;
+      valOnlyEmp = round2(valOnlyEmp + val);
+    } else if (cat === 'CARTAO') {
+      cntOnlyCard++;
+      valOnlyCard = round2(valOnlyCard + val);
+    } else if (cat === 'MISTO_DECOMPOSTO') {
+      cntMixed++;
+      valMixed = round2(valMixed + val);
+    } else {
+      cntOther++;
+      valOther = round2(valOther + val);
+    }
+
+    const yr = (iso || '0000').slice(0, 4);
+    if (!byYear[yr]) byYear[yr] = { year: yr, count: 0, total: 0, emp: 0, card: 0, other: 0 };
+    byYear[yr].count += 1;
+    byYear[yr].total = round2(byYear[yr].total + val);
+    byYear[yr].emp = round2(byYear[yr].emp + emp);
+    byYear[yr].card = round2(byYear[yr].card + card);
+    byYear[yr].other = round2(byYear[yr].other + other);
+
+    items.push({
+      idx,
+      id: r.id || `lvc-${idx}`,
+      date: iso,
+      dateBr,
+      time,
+      dateTimeFull: r.dateTimeFull || `${dateBr} às ${time}`,
+      fileName: r.fileName || r.relPath || `comprovante_${idx}`,
+      payer: r.pagador_nome || '-',
+      bank: r.banco_origem || '-',
+      e2e: r.id_transacao_ou_autenticacao || '',
+      totalValue: val,
+      category: cat,
+      emprestimoValue: emp,
+      cartaoValue: card,
+      outrosValue: other,
+      detail,
+      evidence: ev,
+      method
+    });
+  }
+
+  const byYearList = Object.values(byYear).sort((a, b) => a.year.localeCompare(b.year));
+
+  return {
+    summary: {
+      favorecido: TARGET_BENEFICIARY_NAME,
+      totalComprovantes: items.length,
+      totalGeralPago: sumTotal,
+      totalEmprestimos: sumEmp,
+      percentualEmprestimos: sumTotal > 0 ? Number(((sumEmp / sumTotal) * 100).toFixed(2)) : 0,
+      totalCartoesCredito: sumCard,
+      percentualCartoesCredito: sumTotal > 0 ? Number(((sumCard / sumTotal) * 100).toFixed(2)) : 0,
+      totalOutros: sumOther,
+      percentualOutros: sumTotal > 0 ? Number(((sumOther / sumTotal) * 100).toFixed(2)) : 0,
+      qtdExclusivoEmprestimo: cntOnlyEmp,
+      valorExclusivoEmprestimo: valOnlyEmp,
+      qtdExclusivoCartao: cntOnlyCard,
+      valorExclusivoCartao: valOnlyCard,
+      qtdMistosDecompostos: cntMixed,
+      valorMistosDecompostos: valMixed,
+      qtdOutros: cntOther,
+      valorOutros: valOther
+    },
+    byYear: byYearList,
+    items
+  };
+}
+
+/**
+ * Gera string CSV UTF-8 com BOM e separador ';' pronta para abrir no Excel brasileiro.
+ */
+export function buildLoanVsCardCsv(loanVsCardAudit) {
+  const items = loanVsCardAudit?.items || [];
+  const s = loanVsCardAudit?.summary || {};
+  const headers = [
+    'N', 'Data', 'Hora_Min_Seg', 'Categoria', 'Valor_Total_PIX_R$',
+    'Valor_Emprestimos_R$', 'Valor_Cartao_Credito_R$', 'Valor_Outros_R$',
+    'Detalhamento', 'Pagador', 'Banco', 'ID_E2E', 'Arquivo', 'Evidencia_Conversa_Audio_PIX'
+  ];
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/[\r\n]+/g, ' ')}"`;
+  const fmtNum = (n) => Number(n || 0).toFixed(2).replace('.', ',');
+  const lines = [headers.join(';')];
+  for (const r of items) {
+    lines.push([
+      r.idx, r.dateBr, r.time, r.category, fmtNum(r.totalValue),
+      fmtNum(r.emprestimoValue), fmtNum(r.cartaoValue), fmtNum(r.outrosValue),
+      r.detail, r.payer, r.bank, r.e2e, r.fileName, r.evidence
+    ].map(esc).join(';'));
+  }
+  lines.push([
+    'TOTAL', '', '', `${items.length} COMPROVANTES`,
+    fmtNum(s.totalGeralPago), fmtNum(s.totalEmprestimos), fmtNum(s.totalCartoesCredito), fmtNum(s.totalOutros),
+    'SOMA INTEGRAL CONFERIDA NO CENTAVO', '', '', '', '', ''
+  ].map(esc).join(';'));
+  return '\uFEFF' + lines.join('\r\n');
+}
