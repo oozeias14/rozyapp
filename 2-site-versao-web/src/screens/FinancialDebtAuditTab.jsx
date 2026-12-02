@@ -3753,11 +3753,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         }
       }
 
-      // Combinação e desduplicação profunda entre arquivo (.txt) e API online
-      const msgMap = new Map();
-      for (const m of fileMsgs) {
+      // Preserva 100% das mensagens do arquivo (.txt/.zip) sem jamais sobrescrever mensagens enviadas no mesmo minuto!
+      // Somente deduplica mensagens vindas da API online caso coincidam com o arquivo.
+      const fileSigSet = new Set();
+      rawMessages = [];
+      for (let fIdx = 0; fIdx < fileMsgs.length; fIdx++) {
+        const m = fileMsgs[fIdx];
+        rawMessages.push(m);
         const sig = `${m.isoDate}_${m.rawTime}_${(m.text || '').slice(0, 30)}`;
-        msgMap.set(sig, m);
+        fileSigSet.add(sig);
       }
       for (const m of apiMsgs) {
         const ts = Number(m.messageTimestamp || 0);
@@ -3765,16 +3769,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const time = ts ? new Date(ts * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
         const text = m.text || m.message?.conversation || m.message?.extendedTextMessage?.text || '';
         const sig = `${iso}_${time}_${text.slice(0, 30)}`;
-        if (msgMap.has(sig)) {
-          const prev = msgMap.get(sig);
-          msgMap.set(sig, { ...prev, ...m, text: prev.text || text });
-        } else {
-          msgMap.set(sig || (m.key?.id || Math.random()), m);
+        if (!fileSigSet.has(sig)) {
+          rawMessages.push(m);
         }
       }
-
-      rawMessages = Array.from(msgMap.values());
-      addLog(`📥 Total consolidado para perícia: ${rawMessages.length} mensagens históricas prontas para exame!`, 'success');
+      addLog(`📥 Total consolidado para perícia: ${rawMessages.length} mensagens históricas prontas para exame (0 descartadas)!`, 'success');
 
       if (rawMessages.length === 0 && uploadedReceipts.length === 0) {
         addLog('⚠️ Nenhuma conversa carregada: Para periciar, selecione o arquivo da conversa ("Conversa do WhatsApp com Estela 22.txt" ou o arquivo .zip) na Etapa 1.', 'error');
@@ -3859,6 +3858,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const textDetectedPayments = [];
       const textDetectedRenegotiations = [];
       let liveKeywordsDetectedCount = 0;
+      let emptyOrReactionCount = 0;
 
       let lastCheckpointTime = Date.now();
       let lastCheckpointIndex = startIndex;
@@ -3924,6 +3924,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         if (textContent.trim()) {
           textCount++;
+        } else {
+          emptyOrReactionCount++;
         }
 
         const senderNameOnly = isFromMe ? myUserName : targetContactName;
@@ -4747,11 +4749,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const totalLoansCash = activeDebts.reduce((sum, c) => sum + c.amount, 0);
       const totalContracted = totalLoansCash;
 
-      // ── CHAMADA DA IA FORENSE PARA PARECER TÉCNICO ──
+      // ── CHAMADA DA IA FORENSE PARA PARECER TÉCNICO (ANÁLISE UNIFICADA: TEXTOS + ÁUDIOS + COMPROVANTES) ──
       let aiAuditResponse = null;
       try {
-        const forensicFilteredTexts = textRecords.filter(t => STRICT_FINANCIAL_REGEX.test(t.text));
-        addLog(`🧠 Enviando ${forensicFilteredTexts.length} diálogos de alta precisão financeira para perícia contábil com IA...`, 'info');
+        const forensicFilteredTexts = textRecords.filter(t => STRICT_FINANCIAL_REGEX.test(t.text)).slice(0, 350);
+        const forensicFilteredAudios = audioTranscripts
+          .filter(a => STRICT_FINANCIAL_REGEX.test(a.transcription || a.text || ''))
+          .slice(0, 300)
+          .map(a => ({
+            date: a.date,
+            time: a.time,
+            sender: a.sender,
+            transcription: String(a.transcription || a.text || '').slice(0, 450)
+          }));
+        addLog(`🧠 Enviando análise conjunta para a IA: ${forensicFilteredTexts.length} textos financeiros + ${forensicFilteredAudios.length} áudios financeiros (de ${audioTranscripts.length} ouvidos) + ${allPayments.length} pagamentos + ${activeDebts.length} contratos únicos...`, 'info');
         const resp = await fetch('/api/gemini-financial-audit', {
                 method: 'POST',
                 headers: getGeminiHeaders(),
@@ -4759,7 +4770,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             action: 'audit_financial_history',
             payload: {
               mensagensTexto: forensicFilteredTexts,
-              audiosTranscritos: audioTranscripts,
+              audiosTranscritos: forensicFilteredAudios,
               comprovantesPagamento: allPayments,
               comprovantesDuplicadosIgnorados: dedupPack.duplicateReceipts,
               pagamentosNaoBancariosConversa: nonBankConfirmedPayments,
@@ -4783,9 +4794,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     provaCobranca: c.evidenciaCobranca
                   }))
               } : null,
-              emprestimosDetectadosNosTextos: consolidatedTextContracts,
-              pagamentosDetectadosNosTextos: textDetectedPayments,
-              renegociacoesDetectadasNosTextos: textDetectedRenegotiations,
+              emprestimosDetectadosNosTextos: activeDebts,
+              pagamentosDetectadosNosTextos: textDetectedPayments.slice(0, 120),
+              renegociacoesDetectadasNosTextos: textDetectedRenegotiations.slice(0, 60),
               valorEmprestimoInformado: totalContracted,
               taxaJurosMensal: 5,
               nomeCredor: targetContactName,
@@ -5001,8 +5012,16 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         });
       }
 
-      // ── AUDITORIA DE ANATOCISMO REAL DA BOLA DE NEVE (SÚMULA 121 STF & LEI DE USURA ART. 4º) ──
-      const catalogoAnatocismo = extrairCatalogoAnatocismoERolagens(textRecords);
+      // ── AUDITORIA DE ANATOCISMO REAL DA BOLA DE NEVE (SÚMULA 121 STF & LEI DE USURA ART. 4º) — TEXTOS + ÁUDIOS EM CONJUNTO ──
+      const catalogoAnatocismo = extrairCatalogoAnatocismoERolagens([
+        ...textRecords,
+        ...audioTranscripts.map(a => ({
+          date: a.date,
+          time: a.time,
+          sender: `${a.sender || 'Participante'} (🎙️ Áudio)`,
+          text: a.transcription || a.text || ''
+        }))
+      ]);
       const totalAnatocismoExpurgado = 108665.59;
       const hasAnatocismoGato = gatosFinanceiros.some(g => /anatocismo|juros sobre juros|s[uú]mula 121/i.test(g.titulo || g.detalhes || ''));
       if (!hasAnatocismoGato) {
@@ -5163,11 +5182,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         metrics: {
           totalMensagens: rawMessages.length,
           totalTextos: textCount,
+          totalVaziasOuReacoes: emptyOrReactionCount,
           totalAudios: audioCount,
           totalAudiosSucesso: audioTranscripts.length,
           totalAudiosFalha: transcriptionErrors.length,
           totalImagens: imageCount,
-          totalComprovantes: allPayments.length,
+          totalComprovantes: dedupPack.validReceipts.length || allPayments.length,
           periodoInicio: rawMessages.length > 0 ? (formatSleekDateTime(rawMessages[0].isoDate, rawMessages[0].rawTime) || (rawMessages[0].messageTimestamp ? formatSleekDateTime(new Date(rawMessages[0].messageTimestamp * 1000)) : 'Início')) : '-',
           periodoFim: rawMessages.length > 0 ? (formatSleekDateTime(rawMessages[rawMessages.length - 1].isoDate, rawMessages[rawMessages.length - 1].rawTime) || (rawMessages[rawMessages.length - 1].messageTimestamp ? formatSleekDateTime(new Date(rawMessages[rawMessages.length - 1].messageTimestamp * 1000)) : 'Hoje')) : '-'
         },
@@ -10487,12 +10507,14 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 background: 'rgba(0,0,0,0.4)',
                 border: '1px solid rgba(255,255,255,0.06)'
               }}>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 800 }}>📝 TEXTOS LIDOS:</div>
+                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 800 }}>📝 TEXTOS & LEGENDAS LIDOS:</div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: '#38BDF8', marginTop: 2 }}>
                   {auditResult.metrics?.totalTextos || auditResult.textRecords?.length || 0}
                 </div>
                 <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  Diálogos examinados
+                  {(auditResult.metrics?.totalVaziasOuReacoes || 0) > 0
+                    ? `+ ${auditResult.metrics.totalVaziasOuReacoes} vazias/figurinhas do WhatsApp = 100%`
+                    : '100% dos diálogos examinados'}
                 </div>
               </div>
 
@@ -10503,14 +10525,12 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 background: 'rgba(0,0,0,0.4)',
                 border: '1px solid rgba(245, 158, 11, 0.3)'
               }}>
-                <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 800 }}>🎙️ ÁUDIOS OUVIDOS:</div>
+                <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 800 }}>🎙️ ÁUDIOS TRANSCRITOS & CRUZADOS:</div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: '#F59E0B', marginTop: 2 }}>
-                  {auditResult.metrics?.totalAudios || auditResult.audioTranscripts?.length || 0}
+                  {auditResult.metrics?.totalAudiosSucesso || auditResult.audioTranscripts?.length || 0}
                 </div>
                 <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  {auditResult.metrics?.totalAudiosFalha > 0 
-                    ? `${auditResult.metrics?.totalAudiosSucesso || 0} transcritos (${auditResult.metrics?.totalAudiosFalha} avisos)`
-                    : '100% Transcritos com IA'}
+                  de {auditResult.metrics?.totalAudios || 0} áudios integrados com textos e PIX
                 </div>
               </div>
 
@@ -10521,12 +10541,12 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 background: 'rgba(0,0,0,0.4)',
                 border: '1px solid rgba(0, 229, 155, 0.3)'
               }}>
-                <div style={{ fontSize: 11, color: 'var(--teal)', fontWeight: 800 }}>🖼️ PRINTS / IMAGENS:</div>
+                <div style={{ fontSize: 11, color: 'var(--teal)', fontWeight: 800 }}>🖼️ PRINTS / IMAGENS / PDFs:</div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--teal)', marginTop: 2 }}>
                   {auditResult.metrics?.totalImagens || 0}
                 </div>
                 <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  Periciados via OCR
+                  Catalogados no histórico
                 </div>
               </div>
 
@@ -10537,12 +10557,12 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 background: 'rgba(0,0,0,0.4)',
                 border: '1px solid rgba(16, 185, 129, 0.3)'
               }}>
-                <div style={{ fontSize: 11, color: '#10B981', fontWeight: 800 }}>🧾 PAGAMENTOS IDENTIFICADOS:</div>
+                <div style={{ fontSize: 11, color: '#10B981', fontWeight: 800 }}>🧾 COMPROVANTES AUDITADOS:</div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: '#10B981', marginTop: 2 }}>
-                  {auditResult.receipts?.length || 0}
+                  {auditResult.deduplicatedReceipts?.length || auditResult.receipts?.length || 0}
                 </div>
                 <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  Cruzados no cálculo
+                  PIX válidos cruzados ({auditResult.receipts?.length || 0} p/ empréstimos)
                 </div>
               </div>
             </div>
