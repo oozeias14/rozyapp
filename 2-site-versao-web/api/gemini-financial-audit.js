@@ -242,30 +242,38 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Nenhuma imagem ou documento fornecido em base64.' });
       }
 
-      const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE: O sistema opera estritamente em MODO LEITURA (READ-ONLY). Você NUNCA deve apagar, sugerir apagar, solicitar a exclusão ou alterar qualquer imagem, documento PDF, print, mensagem ou arquivo do WhatsApp. O arquivo é apenas para leitura e perícia.
-Você é um perito contábil forense especialista em OCR e conferência de comprovantes de pagamento (PIX, TED, DOC, Recibos, extratos bancários e faturas em imagem ou documento PDF) e prints de telas de cobrança ou conversas financeiras no Brasil.
-Analise a imagem ou documento PDF bancário enviado e extraia todos os dados fiscais e contábeis:
-1. data_pagamento: no formato AAAA-MM-DD (ex: 2026-05-14). Se não houver ano, deduza com base no contexto.
-2. valor_pago: número float (ex: 1250.00).
-3. tipo_comprovante: "PIX", "TED", "DOC", "RECIBO", "EXTRATO", "PDF_BANCARIO" ou "PRINT_COBRANCA".
-4. favorecido_nome: nome completo da pessoa/empresa que recebeu o valor.
-5. favorecido_chave_pix_ou_banco: chave PIX, agência/conta ou banco recebedor.
-6. pagador_nome: nome da pessoa que efetuou o pagamento.
-7. id_transacao_ou_autenticacao: código E2E do PIX, autenticação bancária ou protocolo.
-8. e_comprovante_valido: boolean (true se for comprovante legítimo de pagamento concluído, false se for agendamento ou erro).
-9. observacoes: detalhes extras ou anotações manuscritas/descrições do pagamento.
+      const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE: O sistema opera estritamente em MODO LEITURA (READ-ONLY). Você NUNCA deve apagar, sugerir apagar, solicitar a exclusão ou alterar qualquer imagem, documento PDF, print, mensagem ou arquivo. O arquivo é apenas para leitura e perícia.
+Você é um perito contábil forense especialista em OCR e conferência de comprovantes de pagamento no Brasil (PIX, TED, DOC, Depósito em Dinheiro/Envelope, Boleto, Cartão/Maquininha, Cheque, Recibo, Extrato Bancário, ATPV-e/Transferência de Veículo, Contrato de Lote/Imóvel, em imagem, print de celular ou documento PDF).
+Analise minuciosamente a imagem ou documento PDF enviado e extraia com EXATIDÃO TODOS os dados abaixo (prestando atenção especial na HORA, MINUTOS E SEGUNDOS e no CÓDIGO E2E / AUTENTICAÇÃO para detectar comprovantes duplicados):
+1. data_pagamento: no formato AAAA-MM-DD (ex: 2024-05-14). Se não houver ano explícito, tente deduzir pelo cabeçalho/contexto; se impossível, deixe "".
+2. data_pagamento_br: no formato DD/MM/AAAA (ex: 14/05/2024).
+3. hora_pagamento: hora EXATA com MINUTOS E SEGUNDOS no formato HH:mm:ss (ex: "14:32:18"). Se o comprovante mostrar apenas hora e minuto (ex: "14:32"), retorne "14:32:00". Se não constar horário algum no documento, retorne "".
+4. valor_pago: número float positivo exato (ex: 1250.50). Se houver múltiplos valores, pegue o valor total efetivamente pago/transferido.
+5. tipo_comprovante: escolha exatamente um dentre: "PIX", "TED", "DOC", "BOLETO", "DEPOSITO_DINHEIRO", "DEPOSITO_ENVELOPE", "CARTAO_MAQUININHA", "CHEQUE", "RECIBO_ESPECIE", "ATPV_VEICULO", "CONTRATO_LOTE", "EXTRATO", "PDF_BANCARIO", "PRINT_COBRANCA", "OUTRO".
+6. favorecido_nome: nome completo da pessoa/empresa que recebeu o valor (ex: Estela / Stellamar / Banco / Terceiro).
+7. favorecido_chave_pix_ou_banco: chave PIX, CPF/CNPJ parcial, agência/conta ou banco recebedor.
+8. pagador_nome: nome completo de quem efetuou o pagamento (muito importante: às vezes clientes de promissórias ou familiares como Adriel, Rodrigo Batista, Daniel Rangel pagam direto na conta da credora!).
+9. banco_origem: nome do banco ou instituição de origem do pagamento (ex: Nubank, Banco do Brasil, Caixa, Bradesco, Itaú, Inter, Sofisa, Pan, Sicredi, Mercado Pago, PicPay).
+10. id_transacao_ou_autenticacao: código E2E do PIX (ex: E182361202024...), número de autenticação bancária, NSU, controle ou protocolo único (ESSENCIAL para detectar comprovantes repetidos!). Se não houver, deixe "".
+11. pago_por_terceiro: boolean (true se o pagador for claramente um terceiro diferente de Rozy/Rozi/Rosane, false caso contrário).
+12. e_comprovante_valido: boolean (true se for comprovante legítimo de pagamento/transferência/quitação concluído; false se for apenas agendamento futuro, print de erro/recusado, orçamento, fatura em aberto não paga ou imagem sem relação com pagamento).
+13. observacoes: resumo objetivo do documento, incluindo descrição/mensagem do PIX, parcela citada, nome de carro/lote ou motivo se for inválido/agendamento.
 
-Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
+Retorne EXCLUSIVAMENTE um JSON válido com esta estrutura:
 {
   "data_pagamento": "AAAA-MM-DD",
+  "data_pagamento_br": "DD/MM/AAAA",
+  "hora_pagamento": "HH:mm:ss",
   "valor_pago": 0.00,
   "tipo_comprovante": "PIX",
-  "favorecido_nome": "...",
-  "favorecido_chave_pix_ou_banco": "...",
-  "pagador_nome": "...",
-  "id_transacao_ou_autenticacao": "...",
+  "favorecido_nome": "",
+  "favorecido_chave_pix_ou_banco": "",
+  "pagador_nome": "",
+  "banco_origem": "",
+  "id_transacao_ou_autenticacao": "",
+  "pago_por_terceiro": false,
   "e_comprovante_valido": true,
-  "observacoes": "..."
+  "observacoes": ""
 }`;
 
       const cleanImg = cleanBase64Data(base64Data);
@@ -279,7 +287,19 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
         }
       ], true);
 
-      return res.status(200).json(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      // Normaliza hora_pagamento para sempre manter HH:mm:ss quando houver hora
+      if (parsed && typeof parsed.hora_pagamento === 'string') {
+        const hm = parsed.hora_pagamento.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (hm) {
+          parsed.hora_pagamento = `${hm[1].padStart(2, '0')}:${hm[2]}:${(hm[3] || '00').padStart(2, '0')}`;
+        }
+      }
+      if (parsed && parsed.data_pagamento && !parsed.data_pagamento_br && /^\d{4}-\d{2}-\d{2}$/.test(parsed.data_pagamento)) {
+        const [y, m, d] = parsed.data_pagamento.split('-');
+        parsed.data_pagamento_br = `${d}/${m}/${y}`;
+      }
+      return res.status(200).json(parsed);
     }
 
     // ── 3. AUDITORIA FINANCEIRA & PARECER PERICIAL DE DÍVIDAS ─────────
@@ -288,6 +308,9 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
         mensagensTexto = [],
         audiosTranscritos = [],
         comprovantesPagamento = [],
+        comprovantesDuplicadosIgnorados = [],
+        pagamentosNaoBancariosConversa = [],
+        conciliacaoParcelasVsPagamentos = null,
         emprestimosDetectadosNosTextos = [],
         pagamentosDetectadosNosTextos = [],
         renegociacoesDetectadasNosTextos = [],
@@ -326,8 +349,23 @@ DADOS HISTÓRICOS EXTRAÍDOS DO WHATSAPP (MENSAGENS, ÁUDIOS E COMPROVANTES):
 MENSAGENS E ÁUDIOS:
 ${JSON.stringify([...mensagensTexto, ...audiosTranscritos], null, 2)}
 
-COMPROVANTES DE PAGAMENTO IDENTIFICADOS:
+COMPROVANTES DE PAGAMENTO IDENTIFICADOS (DEDUPLICADOS — COM DATA, HORA, MINUTOS E SEGUNDOS):
 ${JSON.stringify(comprovantesPagamento, null, 2)}
+
+${comprovantesDuplicadosIgnorados && comprovantesDuplicadosIgnorados.length > 0 ? `
+COMPROVANTES DUPLICADOS DETECTADOS E BLOQUEADOS DA BASE DE CÁLCULO (${comprovantesDuplicadosIgnorados.length} duplicata(s) expurgada(s) para evitar contagem dupla):
+${JSON.stringify(comprovantesDuplicadosIgnorados.slice(0, 30), null, 2)}
+` : ''}
+
+${pagamentosNaoBancariosConversa && pagamentosNaoBancariosConversa.length > 0 ? `
+PAGAMENTOS SEM COMPROVANTE BANCÁRIO CONFIRMADOS NAS CONVERSAS DE TEXTO E ÁUDIOS (DINHEIRO/ESPÉCIE, LOTE/IMÓVEL, CARRO/VEÍCULO, CHEQUES, TERCEIROS/PROMISSÓRIAS, SOBRAS RETIDAS E PERMUTAS):
+${JSON.stringify(pagamentosNaoBancariosConversa.slice(0, 80), null, 2)}
+` : ''}
+
+${conciliacaoParcelasVsPagamentos ? `
+CONCILIAÇÃO TEMPORAL PARCELAS PREVISTAS × PAGAMENTOS MAIS PRÓXIMOS (IMPACTO NO CÁLCULO DA DÍVIDA COM JUROS SIMPLES 5% A.M. = 0,1667%/DIA):
+${JSON.stringify(conciliacaoParcelasVsPagamentos, null, 2)}
+` : ''}
 
 ${emprestimosDetectadosNosTextos && emprestimosDetectadosNosTextos.length > 0 ? `
 CONTRATOS E MÚTUOS EXTRAÍDOS DIRETAMENTE DOS DIÁLOGOS DE TEXTO DO WHATSAPP (2021 A 2026):

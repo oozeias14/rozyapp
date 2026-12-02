@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import * as XLSX from 'xlsx';
+import {
+  computeFileSha256Browser,
+  deduplicatePaymentReceipts,
+  analyzeNonBankAndConfirmedPayments,
+  reconcileInstallmentsWithPayments
+} from '../utils/paymentReconciliationEngine';
+import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliationPanel';
 import { 
   getEvolutionConfig,
   saveEvolutionConfig,
@@ -1793,6 +1800,28 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     renegotiationsCount: 0
   });
 
+  // ── COFRE PERICIAL DE COMPROVANTES (200+ PRINTS, IMAGENS & PDFs COM DEDUPLICAÇÃO 3 CAMADAS) ──
+  const [vaultRawReceipts, setVaultRawReceipts] = useState(() => {
+    try {
+      const saved = localStorage.getItem('wa_audit_vault_receipts_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [vaultProcessing, setVaultProcessing] = useState(false);
+  const [vaultProgress, setVaultProgress] = useState(null);
+
+  const vaultDedup = useMemo(() => deduplicatePaymentReceipts(vaultRawReceipts), [vaultRawReceipts]);
+
+  useEffect(() => {
+    try {
+      // Salva metadados forenses sem base64 pesado para não estourar cota do localStorage
+      const lean = vaultRawReceipts.map(({ base64, ...rest }) => rest);
+      localStorage.setItem('wa_audit_vault_receipts_v1', JSON.stringify(lean));
+    } catch {}
+  }, [vaultRawReceipts]);
+
   // Helper para destacar visualmente os termos de busca digitados pelo usuário
   function highlightLiveSearch(text, query) {
     if (!text) return text;
@@ -2718,6 +2747,181 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     }
 
     setUploadingReceipts(false);
+  }
+
+  // ── UPLOAD EM LOTE DE PASTA/ARQUIVOS DE COMPROVANTES (200+ PRINTS, IMAGENS & PDFs) COM SHA-256 + OCR HH:mm:ss ──
+  async function handleUploadVaultReceiptsFolder(fileList) {
+    const supported = Array.from(fileList || []).filter(f =>
+      /\.(jpe?g|png|webp|bmp|gif|pdf)$/i.test(f.name) ||
+      (f.type && (f.type.startsWith('image/') || f.type === 'application/pdf'))
+    );
+    if (supported.length === 0) {
+      alert('Nenhum arquivo de imagem (.jpg, .png, .webp) ou PDF encontrado na seleção.');
+      return;
+    }
+
+    setVaultProcessing(true);
+    setVaultProgress({ current: 0, total: supported.length, label: 'Calculando hashes SHA-256 e iniciando leitura forense...' });
+    addLog(`🧾 INICIANDO ANÁLISE DO COFRE DE COMPROVANTES: ${supported.length} arquivo(s) selecionado(s)...`, 'info');
+
+    const knownHashes = new Map();
+    vaultRawReceipts.forEach(r => {
+      if (r.sha256 && !knownHashes.has(r.sha256)) knownHashes.set(r.sha256, r);
+    });
+
+    const newlyProcessed = [];
+
+    for (let i = 0; i < supported.length; i++) {
+      const file = supported[i];
+      const relPath = file.webkitRelativePath || file.name;
+      setVaultProgress({
+        current: i + 1,
+        total: supported.length,
+        label: `Analisando (${i + 1}/${supported.length}): ${file.name}`
+      });
+
+      try {
+        const sha256 = await computeFileSha256Browser(file);
+
+        // Proteção instantânea Camada 1: arquivo binário idêntico economiza 100% da cota OCR!
+        if (knownHashes.has(sha256)) {
+          const orig = knownHashes.get(sha256);
+          const dupEntry = {
+            ...orig,
+            id: `vault-dup-${Date.now()}-${i}`,
+            fileName: file.name,
+            relPath,
+            sha256,
+            analyzedAt: new Date().toISOString()
+          };
+          newlyProcessed.push(dupEntry);
+          addLog(`🚫 [DUPLICATA SHA-256] ${file.name} é cópia idêntica de ${orig.fileName || orig.relPath} (OCR dispensado).`, 'warn');
+          continue;
+        }
+
+        const base64Data = await readFileAsBase64(file);
+        const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+
+        let parsed = {
+          data_pagamento: '',
+          data_pagamento_br: '',
+          hora_pagamento: '00:00:00',
+          valor_pago: 0,
+          tipo_comprovante: mimeType === 'application/pdf' ? 'PDF_BANCARIO' : 'PIX',
+          favorecido_nome: '',
+          pagador_nome: '',
+          banco_origem: '',
+          id_transacao_ou_autenticacao: '',
+          pago_por_terceiro: false,
+          e_comprovante_valido: true,
+          observacoes: ''
+        };
+
+        try {
+          const resp = await fetch('/api/gemini-financial-audit', {
+            method: 'POST',
+            headers: getGeminiHeaders(),
+            body: JSON.stringify({
+              action: 'ocr_receipt',
+              base64Data,
+              mimeType
+            })
+          });
+          if (resp.ok) {
+            const ocrData = await resp.json();
+            parsed = { ...parsed, ...ocrData, valor_pago: Number(ocrData.valor_pago || 0) };
+          } else {
+            const errJson = await resp.json().catch(() => ({}));
+            parsed.e_comprovante_valido = false;
+            parsed.observacoes = `Erro OCR HTTP ${resp.status}: ${errJson.error || ''}`;
+          }
+        } catch (ocrErr) {
+          parsed.e_comprovante_valido = false;
+          parsed.observacoes = `Falha na leitura OCR: ${ocrErr.message}`;
+        }
+
+        const record = {
+          id: `vault-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          fileName: file.name,
+          relPath,
+          fileSizeBytes: file.size,
+          mimeType,
+          sha256,
+          ...parsed,
+          analyzedAt: new Date().toISOString()
+        };
+
+        knownHashes.set(sha256, record);
+        newlyProcessed.push(record);
+
+        if (record.e_comprovante_valido && record.valor_pago > 0) {
+          addLog(`✅ [${i + 1}/${supported.length}] ${record.data_pagamento_br || record.data_pagamento} ${record.hora_pagamento} | R$ ${record.valor_pago.toFixed(2)} | ${record.tipo_comprovante} (${file.name})`, 'success');
+        }
+
+        // Atualiza progressivamente a cada 3 comprovantes para o usuário acompanhar ao vivo
+        if (newlyProcessed.length % 3 === 0 || i === supported.length - 1) {
+          const snapshot = [...newlyProcessed];
+          setVaultRawReceipts(prev => {
+            const existingIds = new Set(prev.map(x => x.id));
+            return [...prev, ...snapshot.filter(x => !existingIds.has(x.id))];
+          });
+        }
+
+        await new Promise(r => setTimeout(r, 900));
+      } catch (err) {
+        addLog(`❌ Erro ao ler comprovante ${file.name}: ${err.message}`, 'error');
+      }
+    }
+
+    setVaultProcessing(false);
+    setVaultProgress(null);
+    addLog(`🎉 Cofre de comprovantes atualizado! Todos os arquivos foram deduplicados em 3 camadas (SHA-256, E2E e Data/Hora/Valor).`, 'success');
+  }
+
+  // ── IMPORTAÇÃO INSTANTÂNEA DE comprovantes_analisados.json (GERADO PELO SCRIPT LOCAL) ──
+  async function handleImportAnalyzedReceiptsJson(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : (parsed.allRecords || [...(parsed.comprovantesValidos || []), ...(parsed.comprovantesDuplicados || [])]);
+
+      if (!Array.isArray(list) || list.length === 0) {
+        alert('O arquivo JSON não contém comprovantes analisados válidos.');
+        return;
+      }
+
+      setVaultRawReceipts(prev => {
+        const merged = [...prev, ...list.map((it, idx) => ({
+          ...it,
+          id: it.id || `imp-${Date.now()}-${idx}`
+        }))];
+        return merged;
+      });
+
+      const dedupPreview = deduplicatePaymentReceipts(list);
+      addLog(
+        `📥 JSON de Comprovantes Importado! ${dedupPreview.summary.totalValidos} comprovante(s) único(s) válidos (R$ ${dedupPreview.summary.valorTotalValidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) e ${dedupPreview.summary.totalDuplicados} duplicado(s) bloqueado(s).`,
+        'success'
+      );
+      alert(
+        `✅ Comprovantes importados com sucesso!\n\n` +
+        `• Comprovantes válidos únicos: ${dedupPreview.summary.totalValidos} (Total: R$ ${dedupPreview.summary.valorTotalValidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})\n` +
+        `• Duplicados bloqueados: ${dedupPreview.summary.totalDuplicados}\n\n` +
+        `Agora clique em "Iniciar Perícia Completa" para cruzar automaticamente com todas as parcelas e conversas!`
+      );
+    } catch (err) {
+      alert(`Erro ao ler arquivo JSON: ${err.message}`);
+    }
+  }
+
+  function handleClearVaultReceipts() {
+    if (!window.confirm('Deseja limpar todos os comprovantes salvos no Cofre Pericial?')) return;
+    setVaultRawReceipts([]);
+    localStorage.removeItem('wa_audit_vault_receipts_v1');
+    addLog('🗑️ Cofre de comprovantes limpo pelo usuário.', 'info');
   }
 
   function readFileAsBase64(file) {
@@ -4239,7 +4443,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const FINANCIAL_KEYWORDS = [
         'juros compostos', 'juros composto', 'juros sobre juros', 'anatocismo', 'bola de neve', 'capitalização', 'súmula 121', 'lei de usura',
         'juros', 'juro', 'juros moratórios', 'juros simples', '5%', '5% a.m.', 'taxa de 5%', '0,1667%',
-        'amortização', 'amortizações', 'amortizacao', 'amortizacoes', 'amortizar', 'amortizado', 'amortizados', 'abatimento', 'abater', 'desconto', 'descontos',
+        'amortização', 'amortizações', 'amortizacao', 'amortizacoes', 'amortizar', 'amortizado', 'amortizados', 'abatimento', 'abater', 'abati', 'desconto', 'descontos', 'descontei',
         'renegociação de parcelas', 'renegociação', 'renegociações', 'renegociacao', 'renegociacoes', 'renegociar', 'renegociado', 'renegociamos', 'renegociada', 'reneg', 'refinanciamento', 'rolagem',
         'negociação de parcelas', 'negociacao de parcelas', 'negociação', 'negociações', 'negociacao', 'negociacoes', 'negociar', 'negociado',
         'parcelas acordadas', 'parcela acordada', 'parcelas pagas', 'parcela paga', 'parcelas combinadas', 'parcela combinada', 'parcelas', 'parcela', 'parc', 'parcs',
@@ -4247,11 +4451,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         'mútuo', 'mutuo', 'mútuos', 'mutuos',
         'acordo de parcelas', 'acordo', 'acordos', 'acordado', 'acordada', 'acordamos', 'pactuado', 'pactuada',
         'empréstimo', 'emprestimo', 'emprestado', 'peguei', 'liberou',
-        'pagamentos', 'pagamento', 'paguei', 'pagou', 'pago', 'pgto', 'pg',
+        'pagamentos', 'pagamento', 'paguei', 'pagou', 'pago', 'tá pago', 'tudo pago', 'pgto', 'pg',
+        'recebi', 'recebido', 'recebimento', 'confirmo', 'confirmado', 'confirmada',
+        'em dinheiro', 'dinheiro vivo', 'espécie', 'especie', 'em mãos', 'na mão', 'envelope', 'lotérica', 'boca do caixa', 'saquei',
+        'lote', 'lotes', 'terreno', 'terrenos', 'chácara', 'escritura', 'imóvel',
+        'carro', 'veículo', 'veiculo', 'tiguan', 'atpv', 'atpve', 'dut', 'saveiro', 'fipe', 'garantia de veículo',
+        'cheque', 'cheques', 'maquininha', 'boleto', 'código de barras', 'fatura',
+        'comissão', 'permuta', 'dação', 'móveis', 'crédito', 'sobrou', 'sobraram',
         'atraso', 'atrasado', 'atrasada', 'atrasou', 'dias de atraso', 'mora',
         'adiantamento', 'adiantado', 'adiantada', 'adiantou',
         'banco', 'sofisa', 'pan', 'banco pan', 'bb', 'banco do brasil', 'inter', 'banco inter', 'nubank', 'caixa', 'bradesco', 'santander', 'itaú', 'itau', 'c6',
-        'estela', 'stella', 'rozi', 'jhony', 'johnny', 'vagner', 'wagner',
+        'estela', 'stella', 'rozi', 'jhony', 'johnny', 'vagner', 'wagner', 'adriel',
         'capital de terceiros', 'terceiros', 'capital principal', 'promissória', 'promissoria', 'promissórias', 'promissorias', 'nota promissória',
         'dinheiro', 'pix', 'ted', 'doc', 'depósito', 'deposito', 'dep', 'transferência', 'transferencia', 'transferi', 'comprovante', 'recibo',
         'renovação', 'renovacao', 'renovar', 'renovado',
@@ -4260,7 +4470,26 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         '1700', '1.700'
       ];
 
-      const KEYWORD_REGEX = /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|bola\s*de\s*neve|capitaliza\w*|s[úu]mula\s*121|lei\s*de\s*usura|juros?|5\s*%|0[,.]1667\s*%|amortiza\w*|abat\w*|desconto\w*|renegocia\w*|refinancia\w*|rolagem|negocia\w*|parcel\w*|parc\b|lan[çc]amento\w*|m[úu]tuo\w*|acordo\w*|pactua\w*|empr[ée]st\w*|peguei|liberou|pagamento\w*|paguei|pagou|pago\w*|pgto|atras\w*|mora\b|adianta\w*|banco\w*|sofisa|banco\s*pan|\bpan\b|\bbb\b|banco\s*do\s*brasil|nubank|caixa|vagner|jhony|terceiros|promiss[oó]ria\w*|dinheiro\w*|pix|ted|doc|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|comprovante|recibo|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|resta\w*|falta\w*|sobra\w*|entrou|caiu|cobrou|devo|devendo|1700|1\.700)/i;
+      const KEYWORD_REGEX = /(?:juros?\s*compostos?|juros?\s*sobre\s*juros?|anatocismo|bola\s*de\s*neve|capitaliza\w*|s[úu]mula\s*121|lei\s*de\s*usura|juros?|5\s*%|0[,.]1667\s*%|amortiza\w*|abat\w*|desconto\w*|descontei|renegocia\w*|refinancia\w*|rolagem|negocia\w*|parcel\w*|parc\b|lan[çc]amento\w*|m[úu]tuo\w*|acordo\w*|pactua\w*|empr[ée]st\w*|peguei|liberou|pagamento\w*|paguei|pagou|pago\w*|pgto|receb[ie]\w*|confirm[oa]\w*|esp[ée]cie|em\s*m[ãa]os|envelope|lot[ée]rica|lote\w*|terreno\w*|ch[áa]cara|escritura|carro|ve[íi]culo|tiguan|atpv\w*|dut\b|saveiro|fipe|cheque\w*|maquininha|boleto\w*|c[óo]digo\s*de\s*barras|fatura\w*|comiss[ãa]o|permuta|da[çc][ãa]o|m[óo]veis|cr[ée]dito|atras\w*|mora\b|adianta\w*|banco\w*|sofisa|banco\s*pan|\bpan\b|\bbb\b|banco\s*do\s*brasil|nubank|caixa|vagner|jhony|adriel|terceiros|promiss[oó]ria\w*|dinheiro\w*|pix|ted|doc|dep[oó]sit\w*|transfer[êe]ncia\w*|transferi\w*|comprovante|recibo|renova\w*|pendente\w*|saldo\w*|d[íi]vida\w*|quita\w*|resta\w*|falta\w*|sobra\w*|entrou|caiu|cobrou|devo|devendo|1700|1\.700)/i;
+
+      // ── VARREDURA FORENSE DE PAGAMENTOS NÃO-BANCÁRIOS E CONFIRMAÇÕES (ESPÉCIE, LOTE, CARRO, CHEQUE, TERCEIROS, SOBRAS) EM TEXTOS E ÁUDIOS ──
+      const nonBankConfirmedPayments = [];
+      fullConversationDialog.forEach(item => {
+        const srcType = item.type === 'AUDIO' ? 'AUDIO' : 'TEXTO';
+        const hits = analyzeNonBankAndConfirmedPayments(
+          item.content || '',
+          item.date || '',
+          item.time || '00:00:00',
+          item.dateTime || `${item.date} às ${item.time || '00:00'}`,
+          item.sender || '',
+          Boolean(item.isFromMe),
+          srcType
+        );
+        if (hits.length > 0) {
+          nonBankConfirmedPayments.push(...hits);
+        }
+      });
+      addLog(`💵 VARREDURA DE PAGAMENTOS NÃO-BANCÁRIOS & CONFIRMAÇÕES (TEXTOS + ÁUDIOS): Encontradas ${nonBankConfirmedPayments.length} evidências (Dinheiro/Espécie, Lote, Carro/ATPV-e, Cheques, Terceiros/Promissórias, Sobras e Confirmações da Credora).`, 'success');
 
       const keywordEvents = fullConversationDialog.filter(item => {
         const textToTest = `${item.content || ''} ${item.resumoFinanceiro || ''}`;
@@ -4294,30 +4523,92 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       }
       addLog(`⭐ Encontradas ${keywordEvents.length} ocorrências no histórico com as palavras-chave financeiras auditadas.`, 'info');
 
-      // ── FASE 3: CONSOLIDAÇÃO DE COMPROVANTES E PAGAMENTOS ─────────────
-      setAuditProgress({ current: 65, total: 100, stepLabel: 'Fase 3/4: Cruzando pagamentos, transferências PIX e confissões nos diálogos...' });
+      // ── FASE 3: CONSOLIDAÇÃO DE COMPROVANTES DEDUPLICADOS (3 CAMADAS) E PAGAMENTOS ─────────────
+      setAuditProgress({ current: 65, total: 100, stepLabel: 'Fase 3/4: Deduplicando comprovantes (HH:mm:ss / E2E / SHA-256) e cruzando pagamentos...' });
 
       let allPayments = [];
 
-      if (manualTotalPaidSaved !== null && manualTotalPaidSaved > 0) {
+      // Unifica comprovantes do Cofre Pericial (Pasta Pagamentos / JSON) + Comprovantes individuais da Etapa 3
+      const combinedRawVault = [
+        ...vaultRawReceipts,
+        ...uploadedReceipts.map(r => ({
+          id: r.id,
+          fileName: r.name,
+          relPath: r.name,
+          data_pagamento: r.date,
+          hora_pagamento: r.time || '12:00:00',
+          valor_pago: Number(r.amount || 0),
+          tipo_comprovante: r.type || 'PIX',
+          favorecido_nome: r.beneficiary || '',
+          pagador_nome: r.payer || '',
+          id_transacao_ou_autenticacao: r.authId || '',
+          e_comprovante_valido: Number(r.amount || 0) > 0,
+          observacoes: r.notes || ''
+        }))
+      ];
+
+      const dedupPack = deduplicatePaymentReceipts(combinedRawVault);
+
+      if (dedupPack.validReceipts.length > 0) {
+        addLog(
+          `🧾 COFRE DE COMPROVANTES AUDITADO: ${dedupPack.validReceipts.length} comprovante(s) válido(s) único(s) (Total: R$ ${dedupPack.summary.valorTotalValidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) | 🚫 ${dedupPack.duplicateReceipts.length} duplicado(s) bloqueado(s) (evitou somar R$ ${dedupPack.summary.valorEvitadoDuplicados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} repetidos).`,
+          'success'
+        );
+        dedupPack.validReceipts.forEach(r => {
+          allPayments.push({
+            id: r.id,
+            date: r.data_pagamento || dateStr,
+            time: r.hora_pagamento || '00:00:00',
+            dateDisplay: r.dateTimeFull,
+            amount: r.valor_pago,
+            origin: `${r.tipo_comprovante}${r.pago_por_terceiro ? ' (Pago por Terceiro)' : ''} — ${r.fileName}`,
+            evidence: `Comprovante [${r.dateTimeFull}] ${r.fileName}${r.id_transacao_ou_autenticacao ? ` | E2E: ${r.id_transacao_ou_autenticacao}` : ''}${r.pagador_nome ? ` | Pagador: ${r.pagador_nome}` : ''}`,
+            authId: r.id_transacao_ou_autenticacao || r.sha256 || r.fileName,
+            fileName: r.fileName,
+            e2e: r.id_transacao_ou_autenticacao || '',
+            isPayment: true
+          });
+        });
+      }
+
+      if (manualTotalPaidSaved !== null && manualTotalPaidSaved > 0 && allPayments.length === 0) {
         addLog(`💵 PAGAMENTO MANUAL CONFIRMADO: Utilizando o montante de R$ ${manualTotalPaidSaved.toFixed(2)} informado diretamente no Passo 3.`, 'success');
         allPayments = [{
           date: manualPaidDate || dateStr,
+          time: '12:00:00',
           amount: manualTotalPaidSaved,
           origin: 'Valor Total Pago Informado Manualmente (Passo 3)',
           evidence: `Montante consolidado pago pelo devedor: R$ ${manualTotalPaidSaved.toFixed(2)}`,
           authId: 'PAGAMENTO-MANUAL-PASSO3',
           isPayment: true
         }];
-      } else {
-        // Usuário determinou explicitamente:
-        // "e nao analise pagamento e nem prints mais o pagamento valores pagos colocarei posteriormente quando achar necessario ignore e nao analise mais printes e comprovantes de pagamentos, apenas os texto e audios transcritos"
-        allPayments = [];
-        addLog('ℹ️ ANÁLISE DE PRINTS E COMPROVANTES DESATIVADA: Nenhum pagamento automático foi inferido. Os valores pagos serão calculados estritamente quando você digitar o total no Passo 3 quando achar necessário.', 'info');
       }
 
+      // Incorporação de pagamentos em espécie/dinheiro/cheque/terceiros/sobras CONFIRMADOS pela credora nos textos/áudios (sem duplicar comprovantes já lançados)
+      nonBankConfirmedPayments
+        .filter(nb => nb.confirmadoPelaCredora && nb.amount >= 50 && nb.date)
+        .forEach(nb => {
+          const jaExiste = allPayments.some(ap =>
+            Math.abs(Number(ap.amount) - nb.amount) < 0.01 &&
+            ap.date === nb.date
+          );
+          if (!jaExiste) {
+            allPayments.push({
+              id: nb.id,
+              date: nb.date,
+              time: nb.time || '00:00:00',
+              dateDisplay: nb.dateTime,
+              amount: nb.amount,
+              origin: `${nb.categoryLabel} (${nb.sourceType})`,
+              evidence: `[${nb.sourceType} ${nb.dateTime}] ${nb.sender}: "${nb.text.slice(0, 180)}"`,
+              authId: `CHAT-${nb.category}-${nb.date}`,
+              isPayment: true
+            });
+          }
+        });
+
       allPayments.sort((a, b) => new Date(a.date) - new Date(b.date));
-      addLog(`💳 ${allPayments.length} registros de pagamentos consolidados para a perícia.`, 'info');
+      addLog(`💳 ${allPayments.length} registros de pagamentos consolidados (Comprovantes Deduplicados + Confirmações em Textos/Áudios) para a perícia.`, 'info');
 
       // ── FASE 4: SELEÇÃO DAS CONDIÇÕES DE DÉBITO (MANUAL VS AUTOMÁTICO) ──
       setAuditProgress({ current: 85, total: 100, stepLabel: 'Fase 4/4: Executando cálculo matemático, amortização legal e parecer da IA...' });
@@ -4451,6 +4742,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               mensagensTexto: forensicFilteredTexts,
               audiosTranscritos: audioTranscripts,
               comprovantesPagamento: allPayments,
+              comprovantesDuplicadosIgnorados: dedupPack.duplicateReceipts,
+              pagamentosNaoBancariosConversa: nonBankConfirmedPayments,
               emprestimosDetectadosNosTextos: consolidatedTextContracts,
               pagamentosDetectadosNosTextos: textDetectedPayments,
               renegociacoesDetectadasNosTextos: textDetectedRenegotiations,
@@ -4716,6 +5009,70 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       // ── AUDITORIA DE RENEGOCIAÇÕES E CONFRONTO DE PARCELAS ACORDADAS VS PAGAS ──
       const renegociacoesAudit = auditarRenegociacoesEParcelasAcordadasVsPagas(consolidatedTextContracts, textDetectedPayments);
 
+      // ── CONCILIAÇÃO TEMPORAL PARCELAS PREVISTAS × PAGAMENTO MAIS PRÓXIMO (5% A.M. SIMPLES = 0,1667%/DIA) ──
+      const scheduledInstallmentsForRecon = [];
+      (renegociacoesAudit.contratos || []).forEach((c, cIdx) => {
+        if (Array.isArray(c.lancamentos) && c.lancamentos.length > 0) {
+          c.lancamentos
+            .filter(l => l.status !== 'EXCEDENTE_INDEVIDA' && l.venc)
+            .forEach((l, lIdx) => {
+              scheduledInstallmentsForRecon.push({
+                id: `sched-${cIdx}-${lIdx}`,
+                contrato: c.nome,
+                numeroParcela: l.num || `#${lIdx + 1}`,
+                dataVencimento: l.venc,
+                valorParcela: Number(l.valorAcordado || c.valorParcelaAcordada || 0)
+              });
+            });
+        } else if (c.qtdParcelasAcordadas > 0 && c.valorParcelaAcordada > 0 && c.dataContrato) {
+          const baseDateStr = String(c.dataContrato).slice(0, 10);
+          const baseDate = new Date(`${baseDateStr}T12:00:00`);
+          if (!isNaN(baseDate.getTime())) {
+            for (let pNum = 1; pNum <= Math.min(c.qtdParcelasAcordadas, 36); pNum++) {
+              const due = new Date(baseDate.getTime());
+              due.setMonth(due.getMonth() + pNum);
+              scheduledInstallmentsForRecon.push({
+                id: `sched-gen-${cIdx}-${pNum}`,
+                contrato: c.nome,
+                numeroParcela: `#${pNum}/${c.qtdParcelasAcordadas}`,
+                dataVencimento: due.toISOString().slice(0, 10),
+                valorParcela: Number(c.valorParcelaAcordada)
+              });
+            }
+          }
+        }
+      });
+
+      const unifiedReconPool = [
+        ...dedupPack.validReceipts.map(r => ({
+          ...r,
+          originLabel: `${r.tipo_comprovante}${r.pago_por_terceiro ? ' (Terceiro)' : ''} — Comprovante`
+        })),
+        ...nonBankConfirmedPayments
+          .filter(nb => nb.confirmadoPelaCredora && nb.amount >= 50 && nb.date)
+          .map(nb => ({
+            id: nb.id,
+            data_pagamento: nb.date,
+            hora_pagamento: nb.time || '00:00:00',
+            valor_pago: nb.amount,
+            tipo_comprovante: nb.category,
+            originLabel: `${nb.categoryLabel} (${nb.sourceType})`,
+            pagador_nome: nb.sender,
+            fileName: ''
+          }))
+      ];
+
+      const reconciliationResult = reconcileInstallmentsWithPayments(
+        scheduledInstallmentsForRecon,
+        unifiedReconPool,
+        { monthlyRate: 0.05, maxWindowDays: 45 }
+      );
+
+      addLog(
+        `⚖️ CONCILIAÇÃO TEMPORAL CONCLUÍDA (5% a.m. simples): ${reconciliationResult.totais.totalParcelasAvaliadas} parcela(s) avaliada(s) — 🟢 ${reconciliationResult.totais.qtdEmDia} em dia, 🔵 ${reconciliationResult.totais.qtdAntecipadas} antecipada(s) (-R$ ${reconciliationResult.totais.totalDescontoAntecipacao.toFixed(2)}), 🟠 ${reconciliationResult.totais.qtdAtrasadas} em atraso (+R$ ${reconciliationResult.totais.totalJurosMoraSimples.toFixed(2)} juros simples).`,
+        'success'
+      );
+
       // Construção detalhada de todas as negociações e renegociações com riqueza de detalhes
       const builtNegotiations = [];
       renegociacoesAudit.contratos.forEach((c, cIdx) => {
@@ -4943,6 +5300,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         textDetectedLoansConsolidated: consolidatedTextContracts,
         textDetectedPayments: textDetectedPayments,
         textDetectedRenegotiations: textDetectedRenegotiations,
+        deduplicatedReceipts: dedupPack.validReceipts,
+        duplicateReceiptsBlocked: dedupPack.duplicateReceipts,
+        invalidReceipts: dedupPack.invalidReceipts,
+        vaultReceiptsSummary: dedupPack.summary,
+        nonBankConfirmedPayments: nonBankConfirmedPayments,
+        reconciliationResult: reconciliationResult,
         totalTextMessagesAudited: rawMessages.length,
         saldoFinalReal: finalDebtBalance,
         totalPagoAMais: finalOverpaid,
@@ -5351,6 +5714,106 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         XLSX.utils.book_append_sheet(wb, wsTextForensics, 'Auditoria Textos WhatsApp');
       }
 
+      // ABA: COMPROVANTES AUDITADOS & DUPLICADOS BLOQUEADOS (DATA + HH:MM:SS + E2E)
+      if ((auditResult.deduplicatedReceipts || []).length > 0 || (auditResult.duplicateReceiptsBlocked || []).length > 0) {
+        const vRows = [
+          ['COFRE PERICIAL DE COMPROVANTES AUDITADOS (DEDUPLICACAO EM 3 CAMADAS: SHA-256, E2E E DATA/HORA/VALOR)'],
+          [`Validos Unicos: ${(auditResult.deduplicatedReceipts || []).length} | Duplicados Bloqueados: ${(auditResult.duplicateReceiptsBlocked || []).length}`],
+          [''],
+          ['Status', 'Arquivo', 'Data', 'Hora:Min:Seg', 'Valor (R$)', 'Tipo', 'Pagador', 'Pago por Terceiro', 'Favorecido', 'Banco', 'ID E2E / Autenticacao', 'Duplicado De / Motivo', 'Confirmacao no Chat']
+        ];
+        (auditResult.deduplicatedReceipts || []).forEach(r => {
+          vRows.push([
+            'VALIDO_BASE_CALCULO',
+            r.fileName || '',
+            r.data_pagamento_br || r.data_pagamento || '',
+            r.hora_pagamento || '00:00:00',
+            Number(r.valor_pago || 0),
+            r.tipo_comprovante || '',
+            r.pagador_nome || '',
+            r.pago_por_terceiro ? 'SIM' : 'NAO',
+            r.favorecido_nome || '',
+            r.banco_origem || '',
+            r.id_transacao_ou_autenticacao || '',
+            '',
+            r.chatConfirmation ? `[${r.chatConfirmation.source} ${r.chatConfirmation.dateTime}] ${r.chatConfirmation.sender}: ${r.chatConfirmation.snippet}` : ''
+          ]);
+        });
+        (auditResult.duplicateReceiptsBlocked || []).forEach(d => {
+          vRows.push([
+            'DUPLICADO_BLOQUEADO',
+            d.fileName || '',
+            d.data_pagamento_br || d.data_pagamento || '',
+            d.hora_pagamento || '00:00:00',
+            Number(d.valor_pago || 0),
+            d.tipo_comprovante || '',
+            d.pagador_nome || '',
+            d.pago_por_terceiro ? 'SIM' : 'NAO',
+            d.favorecido_nome || '',
+            d.banco_origem || '',
+            d.id_transacao_ou_autenticacao || '',
+            `Copia de ${d.duplicateOf} (${d.duplicateReason})`,
+            ''
+          ]);
+        });
+        const wsVault = XLSX.utils.aoa_to_sheet(vRows);
+        XLSX.utils.book_append_sheet(wb, wsVault, 'Comprovantes Auditados');
+      }
+
+      // ABA: PAGAMENTOS NAO-BANCARIOS & CONFIRMACOES (DINHEIRO, LOTE, CARRO, TERCEIROS, SOBRAS)
+      if ((auditResult.nonBankConfirmedPayments || []).length > 0) {
+        const nbRows = [
+          ['PAGAMENTOS SEM COMPROVANTE BANCARIO & CONFIRMACOES NA CONVERSA (TEXTOS E AUDIOS TRANSCRITOS)'],
+          ['Inclui: Dinheiro/Especie, Lote/Terreno, Carro/ATPV-e, Cheques, Terceiros/Promissorias, Sobras Retidas, Maquininha e Permutas'],
+          [''],
+          ['Data e Hora', 'Fonte', 'Categoria', 'Remetente', 'Confirmado Credora', 'Valor Citado (R$)', 'Citacao Literal']
+        ];
+        (auditResult.nonBankConfirmedPayments || []).forEach(it => {
+          nbRows.push([
+            it.dateTime || '',
+            it.sourceType || 'TEXTO',
+            it.categoryLabel || it.category,
+            it.sender || '',
+            it.confirmadoPelaCredora ? 'SIM' : 'NAO',
+            Number(it.amount || 0),
+            it.text || ''
+          ]);
+        });
+        const wsNonBank = XLSX.utils.aoa_to_sheet(nbRows);
+        XLSX.utils.book_append_sheet(wb, wsNonBank, 'Especie Lote Carro Chat');
+      }
+
+      // ABA: CONCILIACAO TEMPORAL PARCELAS X PAGAMENTO MAIS PROXIMO (5% A.M. LINEAR)
+      if (auditResult.reconciliationResult && (auditResult.reconciliationResult.rows || []).length > 0) {
+        const rc = auditResult.reconciliationResult;
+        const rcRows = [
+          ['CONCILIACAO TEMPORAL: PARCELAS PREVISTAS X PAGAMENTO MAIS PROXIMO (TAXA 5% A.M. SIMPLES = 0,1667%/DIA)'],
+          [`Em Dia: ${rc.totais?.qtdEmDia || 0} | Antecipadas: ${rc.totais?.qtdAntecipadas || 0} | Atrasadas: ${rc.totais?.qtdAtrasadas || 0} | Juros Mora Simples: R$ ${(rc.totais?.totalJurosMoraSimples || 0).toFixed(2)} | Desc. Antecipacao: -R$ ${(rc.totais?.totalDescontoAntecipacao || 0).toFixed(2)}`],
+          [''],
+          ['Contrato', 'Parcela', 'Vencimento', 'Data Pagto', 'Hora:Min:Seg', 'Dif. Dias', 'Situacao Temporal', 'Valor Parcela (R$)', 'Valor Pago (R$)', 'Juros 5% Linear (R$)', 'Desc. Antecipacao (R$)', 'Valor Justo Data (R$)', 'Amortizado Principal Art.354 (R$)', 'Comprovante / Origem']
+        ];
+        rc.rows.forEach(r => {
+          rcRows.push([
+            r.contrato,
+            r.numeroParcela,
+            r.dueDateBr,
+            r.paymentDateBr,
+            r.paymentTime || '',
+            r.diasDiferenca !== null ? r.diasDiferenca : '',
+            r.situacaoLabel,
+            r.valorParcela,
+            r.valorPago,
+            r.jurosMoraSimples,
+            r.descontoAntecipacao,
+            r.valorDevidoNaData,
+            r.amortizacaoEfetivaPrincipal,
+            r.pagamentoVinculado ? `${r.pagamentoVinculado.originLabel} ${r.pagamentoVinculado.fileName || ''}`.trim() : 'Sem comprovante'
+          ]);
+        });
+        const wsRecon = XLSX.utils.aoa_to_sheet(rcRows);
+        XLSX.utils.book_append_sheet(wb, wsRecon, 'Conciliacao Parcelas 5pct');
+      }
+
       // ABA 4: COMPROVANTES E PAGAMENTOS IDENTIFICADOS
       const receiptsHeaders = ['Data e Hora', 'Valor Pago (R$)', 'Origem', 'ID Transação / Autenticação', 'Evidência / Detalhes'];
       const receiptsRows = auditResult.receipts.map(r => [
@@ -5725,6 +6188,99 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   <td style="padding: 6px; font-weight: bold;">R$ ${(c.totalAcordado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                   <td style="padding: 6px; text-align: center;">${c.occurrences || 1}x</td>
                   <td style="padding: 6px; font-style: italic;">"${c.firstText || c.evidence || ''}"</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          ` : ''}
+
+          ${(auditResult.deduplicatedReceipts || []).length > 0 ? `
+          <h2>3.3. Comprovantes de Pagamento Auditados e Deduplicados (Data, Hora, Minutos, Segundos e Código E2E)</h2>
+          <p style="font-size: 9.5pt; color: #334155;">
+            Comprovantes válidos únicos: <strong>${(auditResult.deduplicatedReceipts || []).length}</strong> (Total: <strong>R$ ${(auditResult.vaultReceiptsSummary?.valorTotalValidos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) | Duplicados bloqueados (3 camadas): <strong>${(auditResult.duplicateReceiptsBlocked || []).length}</strong>.
+          </p>
+          <table>
+            <thead>
+              <tr style="background-color: #047857; color: #ffffff;">
+                <th>Data e Hora (HH:mm:ss)</th>
+                <th>Valor (R$)</th>
+                <th>Tipo / Banco</th>
+                <th>Pagador / Favorecido</th>
+                <th>ID E2E / Autenticação</th>
+                <th>Arquivo</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(auditResult.deduplicatedReceipts || []).map(r => `
+                <tr>
+                  <td><strong>${r.dateTimeFull || '-'}</strong></td>
+                  <td style="font-weight: bold; color: #047857;">R$ ${Number(r.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                  <td>${r.tipo_comprovante || '-'} ${r.banco_origem ? `(${r.banco_origem})` : ''}</td>
+                  <td>${r.pagador_nome || '-'} ➔ ${r.favorecido_nome || '-'}</td>
+                  <td style="font-size: 8pt;">${r.id_transacao_ou_autenticacao || '-'}</td>
+                  <td style="font-size: 8pt;">${r.fileName || '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          ` : ''}
+
+          ${(auditResult.nonBankConfirmedPayments || []).length > 0 ? `
+          <h2>3.4. Pagamentos Não-Bancários e Confirmações na Conversa (Espécie/Dinheiro, Lote, Carro, Cheques, Terceiros e Sobras)</h2>
+          <p style="font-size: 9.5pt; color: #334155;">
+            Foram mapeadas <strong>${(auditResult.nonBankConfirmedPayments || []).length}</strong> evidências em textos e áudios transcritos (incluindo confirmações da credora "recebi/confirmo/tá pago", dinheiro em espécie, lote/terreno, carro/ATPV-e, cheques, terceiros/promissórias e sobras retidas):
+          </p>
+          <table>
+            <thead>
+              <tr style="background-color: #b45309; color: #ffffff;">
+                <th width="16%">Data e Hora</th>
+                <th width="10%">Fonte</th>
+                <th width="20%">Categoria</th>
+                <th width="14%">Valor Citado</th>
+                <th>Evidência (Remetente e Trecho)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(auditResult.nonBankConfirmedPayments || []).slice(0, 120).map(nb => `
+                <tr>
+                  <td><strong>${nb.dateTime || '-'}</strong></td>
+                  <td>${nb.sourceType || 'TEXTO'}</td>
+                  <td>${nb.categoryLabel || nb.category}</td>
+                  <td>${nb.amount > 0 ? `R$ ${Number(nb.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '-'}</td>
+                  <td style="font-size: 8.5pt;"><strong>${nb.sender}:</strong> "${nb.text}"</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          ` : ''}
+
+          ${auditResult.reconciliationResult && (auditResult.reconciliationResult.rows || []).length > 0 ? `
+          <h2>3.5. Conciliação Temporal: Parcelas Previstas × Pagamento Mais Próximo (Taxa 5% a.m. Linear = 0,1667%/dia — Zero Anatocismo)</h2>
+          <p style="font-size: 9.5pt; color: #334155;">
+            Pontuais: <strong>${auditResult.reconciliationResult.totais?.qtdEmDia || 0}</strong> | Antecipadas: <strong>${auditResult.reconciliationResult.totais?.qtdAntecipadas || 0}</strong> (Crédito: -R$ ${(auditResult.reconciliationResult.totais?.totalDescontoAntecipacao || 0).toFixed(2)}) | Atrasadas: <strong>${auditResult.reconciliationResult.totais?.qtdAtrasadas || 0}</strong> (Juros Simples 5% a.m.: +R$ ${(auditResult.reconciliationResult.totais?.totalJurosMoraSimples || 0).toFixed(2)}).
+          </p>
+          <table>
+            <thead>
+              <tr style="background-color: #1e3a8a; color: #ffffff;">
+                <th>Contrato / Parcela</th>
+                <th>Vencimento</th>
+                <th>Pagto Mais Próximo</th>
+                <th>Situação Temporal</th>
+                <th>Parcela / Pago</th>
+                <th>Juros 5% / Desc. Antec.</th>
+                <th>Amortizado Principal</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${auditResult.reconciliationResult.rows.map(r => `
+                <tr>
+                  <td><strong>${r.contrato}</strong> (${r.numeroParcela})</td>
+                  <td>${r.dueDateBr}</td>
+                  <td>${r.paymentDateBr} ${r.paymentTime || ''}</td>
+                  <td>${r.situacaoLabel}</td>
+                  <td>R$ ${Number(r.valorParcela || 0).toFixed(2)} / <strong>R$ ${Number(r.valorPago || 0).toFixed(2)}</strong></td>
+                  <td>${r.jurosMoraSimples > 0 ? `+R$ ${r.jurosMoraSimples.toFixed(2)}` : r.descontoAntecipacao > 0 ? `-R$ ${r.descontoAntecipacao.toFixed(2)}` : 'R$ 0,00'}</td>
+                  <td><strong>R$ ${Number(r.amortizacaoEfetivaPrincipal || 0).toFixed(2)}</strong></td>
                 </tr>
               `).join('')}
             </tbody>
@@ -8866,6 +9422,134 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
           </label>
         </div>
 
+        {/* COFRE PERICIAL DE COMPROVANTES EM LOTE (PASTA PAGAMENTOS 200+ PRINTS/PDFs + DEDUPLICAÇÃO 3 CAMADAS) */}
+        <div style={{
+          background: 'rgba(2, 132, 199, 0.08)',
+          border: '1px solid rgba(56, 189, 248, 0.35)',
+          borderRadius: 14,
+          padding: 16,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>🛡️</span> Cofre Pericial de Comprovantes (200+ Prints, Imagens & PDFs)
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 3 }}>
+                Extrai data, hora, minutos e segundos (HH:mm:ss), código E2E e bloqueia automaticamente comprovantes repetidos (SHA-256 + E2E + Data/Hora/Valor).
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <label style={{
+                padding: '9px 14px',
+                borderRadius: 9,
+                background: 'linear-gradient(135deg, #0284C7, #0369A1)',
+                color: '#fff',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: vaultProcessing ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6
+              }}>
+                <span>📂</span> {vaultProcessing ? 'Processando...' : 'Anexar Pasta "pagamentos"'}
+                <input
+                  type="file"
+                  multiple
+                  webkitdirectory=""
+                  directory=""
+                  accept="image/*,.pdf"
+                  disabled={vaultProcessing}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files?.length) handleUploadVaultReceiptsFolder(Array.from(e.target.files));
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              <label style={{
+                padding: '9px 14px',
+                borderRadius: 9,
+                background: 'rgba(16, 185, 129, 0.18)',
+                border: '1px solid rgba(16, 185, 129, 0.45)',
+                color: '#34D399',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6
+              }}>
+                <span>📥</span> Importar comprovantes_analisados.json
+                <input
+                  type="file"
+                  accept=".json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) handleImportAnalyzedReceiptsJson(e.target.files[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              {vaultRawReceipts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearVaultReceipts}
+                  style={{
+                    padding: '9px 12px',
+                    borderRadius: 9,
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    color: '#F87171',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  🗑️ Limpar
+                </button>
+              )}
+            </div>
+          </div>
+
+          {vaultProcessing && vaultProgress && (
+            <div style={{ background: 'rgba(0,0,0,0.35)', borderRadius: 8, padding: '8px 12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#fff', fontWeight: 700, marginBottom: 5 }}>
+                <span>{vaultProgress.label}</span>
+                <span style={{ color: '#38BDF8' }}>{vaultProgress.current}/{vaultProgress.total}</span>
+              </div>
+              <div style={{ width: '100%', height: 6, borderRadius: 4, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                <div style={{
+                  width: `${vaultProgress.total > 0 ? Math.round((vaultProgress.current / vaultProgress.total) * 100) : 0}%`,
+                  height: '100%',
+                  background: 'linear-gradient(90deg, #00E59B, #38BDF8)'
+                }} />
+              </div>
+            </div>
+          )}
+
+          {vaultRawReceipts.length > 0 && (
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12 }}>
+              <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.16)', color: '#34D399', fontWeight: 800 }}>
+                ✅ {vaultDedup.summary.totalValidos} Válidos Únicos: R$ {vaultDedup.summary.valorTotalValidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+              </span>
+              <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.16)', color: '#F87171', fontWeight: 800 }}>
+                🚫 {vaultDedup.summary.totalDuplicados} Duplicados Bloqueados (R$ {vaultDedup.summary.valorEvitadoDuplicados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+              </span>
+              {vaultDedup.summary.totalPagosPorTerceiros > 0 && (
+                <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', fontWeight: 800 }}>
+                  🤝 {vaultDedup.summary.totalPagosPorTerceiros} Pago(s) por Terceiros
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* DIGITAÇÃO RÁPIDA: VALOR TOTAL PAGO CONSOLIDADO (SOMA DE TODOS OS COMPROVANTES) */}
         <div style={{
           background: 'rgba(0, 229, 155, 0.05)',
@@ -10409,6 +11093,27 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 <span>📜</span> Auditoria Minuciosa de Textos ({(auditResult.textDetectedLoansConsolidated || []).length} contratos / {(auditResult.textDetectedPayments || []).length} pagtos)
               </button>
 
+              <button
+                type="button"
+                onClick={() => setActiveTab('receipts_reconciliation')}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: 8,
+                  border: '1.5px solid ' + (activeTab === 'receipts_reconciliation' ? '#10B981' : 'rgba(16, 185, 129, 0.45)'),
+                  background: activeTab === 'receipts_reconciliation' ? 'linear-gradient(135deg, #059669, #10B981)' : 'rgba(16, 185, 129, 0.15)',
+                  color: activeTab === 'receipts_reconciliation' ? '#04120c' : '#6EE7B7',
+                  fontWeight: 900,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                  boxShadow: activeTab === 'receipts_reconciliation' ? '0 4px 18px rgba(16, 185, 129, 0.4)' : 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <span>🧾</span> Comprovantes & Conciliação 5% ({Math.max((auditResult.deduplicatedReceipts || []).length, vaultDedup.validReceipts.length)} comp. / {(auditResult.nonBankConfirmedPayments || []).length} espécie-bens)
+              </button>
+
 
               <button
                 type="button"
@@ -10887,6 +11592,24 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                   </div>
                 )}
               </div>
+            )}
+
+            {/* ══════════════════════════════════════════════════════════════════ */}
+            {/* ABA: COMPROVANTES DEDUPLICADOS, ESPÉCIE/LOTE/CARRO & CONCILIAÇÃO 5% */}
+            {/* ══════════════════════════════════════════════════════════════════ */}
+            {activeTab === 'receipts_reconciliation' && (
+              <ReceiptsAndReconciliationPanel
+                deduplicatedReceipts={(auditResult.deduplicatedReceipts && auditResult.deduplicatedReceipts.length > 0) ? auditResult.deduplicatedReceipts : vaultDedup.validReceipts}
+                duplicateReceiptsBlocked={(auditResult.duplicateReceiptsBlocked && auditResult.duplicateReceiptsBlocked.length > 0) ? auditResult.duplicateReceiptsBlocked : vaultDedup.duplicateReceipts}
+                invalidReceipts={(auditResult.invalidReceipts && auditResult.invalidReceipts.length > 0) ? auditResult.invalidReceipts : vaultDedup.invalidReceipts}
+                nonBankConfirmedPayments={auditResult.nonBankConfirmedPayments || []}
+                reconciliationResult={auditResult.reconciliationResult || null}
+                onUploadFolder={handleUploadVaultReceiptsFolder}
+                onImportJson={handleImportAnalyzedReceiptsJson}
+                onClearVault={handleClearVaultReceipts}
+                vaultProcessing={vaultProcessing}
+                vaultProgress={vaultProgress}
+              />
             )}
 
                         {/* ══════════════════════════════════════════════════════════════════ */}

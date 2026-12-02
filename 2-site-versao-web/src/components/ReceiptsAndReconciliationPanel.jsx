@@ -1,0 +1,734 @@
+import React, { useMemo, useState } from 'react';
+import {
+  NON_BANK_PAYMENT_CATEGORIES,
+  simulateSingleInstallmentImpact
+} from '../utils/paymentReconciliationEngine';
+
+function fmtBRL(v) {
+  return `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export default function ReceiptsAndReconciliationPanel({
+  deduplicatedReceipts = [],
+  duplicateReceiptsBlocked = [],
+  invalidReceipts = [],
+  nonBankConfirmedPayments = [],
+  reconciliationResult = null,
+  onUploadFolder,
+  onImportJson,
+  onClearVault,
+  vaultProcessing = false,
+  vaultProgress = null
+}) {
+  const [subTab, setSubTab] = useState('reconciliation'); // 'reconciliation' | 'receipts' | 'duplicates' | 'nonbank' | 'simulator'
+  const [searchTerm, setSearchTerm] = useState('');
+  const [nonBankCatFilter, setNonBankCatFilter] = useState('ALL');
+  const [reconStatusFilter, setReconStatusFilter] = useState('ALL');
+
+  // Simulador interativo (já pré-preenchido com o exemplo do usuário: R$ 1.000 em 02/05/2020)
+  const [simDueDate, setSimDueDate] = useState('2020-05-02');
+  const [simInstallmentVal, setSimInstallmentVal] = useState('1000');
+  const [simPayDate, setSimPayDate] = useState('2020-05-09');
+  const [simPayTime, setSimPayTime] = useState('14:32:18');
+  const [simPaidVal, setSimPaidVal] = useState('1000');
+
+  const simResult = useMemo(() => {
+    return simulateSingleInstallmentImpact({
+      dueDate: simDueDate,
+      installmentAmount: parseFloat(String(simInstallmentVal).replace(',', '.')) || 0,
+      paymentDate: simPayDate,
+      paymentTime: simPayTime,
+      paidAmount: parseFloat(String(simPaidVal).replace(',', '.')) || 0,
+      monthlyRate: 0.05
+    });
+  }, [simDueDate, simInstallmentVal, simPayDate, simPayTime, simPaidVal]);
+
+  const validTotal = useMemo(
+    () => deduplicatedReceipts.reduce((s, r) => s + Number(r.valor_pago || 0), 0),
+    [deduplicatedReceipts]
+  );
+
+  const dupTotal = useMemo(
+    () => duplicateReceiptsBlocked.reduce((s, r) => s + Number(r.valor_pago || 0), 0),
+    [duplicateReceiptsBlocked]
+  );
+
+  const q = searchTerm.trim().toLowerCase();
+
+  const filteredReceipts = useMemo(() => {
+    if (!q) return deduplicatedReceipts;
+    return deduplicatedReceipts.filter(r =>
+      `${r.fileName} ${r.dateTimeFull} ${r.data_pagamento_br} ${r.hora_pagamento} ${r.pagador_nome} ${r.favorecido_nome} ${r.banco_origem} ${r.tipo_comprovante} ${r.id_transacao_ou_autenticacao} ${r.valor_pago} ${r.observacoes}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [deduplicatedReceipts, q]);
+
+  const filteredNonBank = useMemo(() => {
+    return nonBankConfirmedPayments.filter(it => {
+      if (nonBankCatFilter !== 'ALL' && it.category !== nonBankCatFilter) return false;
+      if (!q) return true;
+      return `${it.dateTime} ${it.sender} ${it.categoryLabel} ${it.text} ${it.amount}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [nonBankConfirmedPayments, nonBankCatFilter, q]);
+
+  const reconRows = reconciliationResult?.rows || [];
+  const filteredReconRows = useMemo(() => {
+    return reconRows.filter(r => {
+      if (reconStatusFilter !== 'ALL' && r.situacao !== reconStatusFilter) return false;
+      if (!q) return true;
+      return `${r.contrato} ${r.numeroParcela} ${r.dueDateBr} ${r.paymentDateBr} ${r.paymentTime} ${r.situacaoLabel} ${r.pagamentoVinculado?.fileName || ''} ${r.pagamentoVinculado?.e2e || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [reconRows, reconStatusFilter, q]);
+
+  const totais = reconciliationResult?.totais || {};
+  const unmatchedPayments = reconciliationResult?.unmatchedPayments || [];
+
+  const nonBankCategoryCounts = useMemo(() => {
+    const counts = {};
+    for (const it of nonBankConfirmedPayments) {
+      counts[it.category] = (counts[it.category] || 0) + 1;
+    }
+    return counts;
+  }, [nonBankConfirmedPayments]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* BARRA DE AÇÕES RÁPIDAS: ANEXAR PASTA PAGAMENTOS OU IMPORTAR JSON */}
+      <div style={{
+        background: 'rgba(15, 23, 42, 0.78)',
+        border: '1px solid rgba(56, 189, 248, 0.35)',
+        borderRadius: 14,
+        padding: 16,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 15, fontWeight: 900, color: '#38BDF8' }}>
+              🧾 Central Pericial de Comprovantes (Prints, Imagens & PDFs) + Conciliação Temporal 5% a.m.
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 3 }}>
+              Salva data, hora, minutos e segundos (HH:mm:ss), código E2E/autenticação, bloqueia comprovantes repetidos em 3 camadas e cruza cada parcela com o pagamento mais próximo.
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {onUploadFolder && (
+              <label style={{
+                padding: '9px 14px',
+                borderRadius: 9,
+                background: 'linear-gradient(135deg, #0284C7, #0369A1)',
+                color: '#fff',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: vaultProcessing ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6
+              }}>
+                <span>📂</span> {vaultProcessing ? 'Analisando...' : 'Anexar Pasta Pagamentos (200+ Prints/PDFs)'}
+                <input
+                  type="file"
+                  multiple
+                  webkitdirectory=""
+                  directory=""
+                  accept="image/*,.pdf"
+                  disabled={vaultProcessing}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files?.length) onUploadFolder(Array.from(e.target.files));
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+
+            {onUploadFolder && (
+              <label style={{
+                padding: '9px 14px',
+                borderRadius: 9,
+                background: 'rgba(56, 189, 248, 0.16)',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                color: '#38BDF8',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: vaultProcessing ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6
+              }}>
+                <span>🖼️</span> Selecionar Arquivos (Prints/PDFs)
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf"
+                  disabled={vaultProcessing}
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files?.length) onUploadFolder(Array.from(e.target.files));
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+
+            {onImportJson && (
+              <label style={{
+                padding: '9px 14px',
+                borderRadius: 9,
+                background: 'rgba(16, 185, 129, 0.18)',
+                border: '1px solid rgba(16, 185, 129, 0.45)',
+                color: '#34D399',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6
+              }}>
+                <span>📥</span> Importar comprovantes_analisados.json
+                <input
+                  type="file"
+                  accept=".json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) onImportJson(e.target.files[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+
+            {onClearVault && (deduplicatedReceipts.length > 0 || duplicateReceiptsBlocked.length > 0) && (
+              <button
+                type="button"
+                onClick={onClearVault}
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: 9,
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  border: '1px solid rgba(239, 68, 68, 0.4)',
+                  color: '#F87171',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                🗑️ Limpar Cofre
+              </button>
+            )}
+          </div>
+        </div>
+
+        {vaultProcessing && vaultProgress && (
+          <div style={{
+            background: 'rgba(2, 132, 199, 0.15)',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            borderRadius: 10,
+            padding: '10px 14px'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#fff', marginBottom: 6 }}>
+              <span>{vaultProgress.label}</span>
+              <span style={{ color: '#38BDF8' }}>{vaultProgress.current}/{vaultProgress.total}</span>
+            </div>
+            <div style={{ width: '100%', height: 7, borderRadius: 4, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+              <div style={{
+                width: `${vaultProgress.total > 0 ? Math.round((vaultProgress.current / vaultProgress.total) * 100) : 0}%`,
+                height: '100%',
+                background: 'linear-gradient(90deg, #00E59B, #38BDF8)',
+                transition: 'width 0.3s ease'
+              }} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* KPI CARDS PRINCIPAIS */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 12 }}>
+        <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: 12, padding: 14 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#34D399' }}>✅ COMPROVANTES ÚNICOS VÁLIDOS</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 4 }}>{deduplicatedReceipts.length}</div>
+          <div style={{ fontSize: 12, color: '#34D399', fontWeight: 800, marginTop: 2 }}>{fmtBRL(validTotal)}</div>
+        </div>
+
+        <div style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.35)', borderRadius: 12, padding: 14 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#F87171' }}>🚫 DUPLICADOS BLOQUEADOS</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 4 }}>{duplicateReceiptsBlocked.length}</div>
+          <div style={{ fontSize: 11.5, color: '#FCA5A5', marginTop: 2 }}>Evitou somar {fmtBRL(dupTotal)} repetidos</div>
+        </div>
+
+        <div style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: 12, padding: 14 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#FBBF24' }}>💵 ESPÉCIE / LOTE / CARRO / CHAT</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 4 }}>{nonBankConfirmedPayments.length}</div>
+          <div style={{ fontSize: 11.5, color: '#FDE68A', marginTop: 2 }}>Ocorrências em textos e áudios</div>
+        </div>
+
+        <div style={{ background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.35)', borderRadius: 12, padding: 14 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8' }}>⚖️ PARCELAS CONCILIADAS</div>
+          <div style={{ fontSize: 16, fontWeight: 900, color: '#fff', marginTop: 6 }}>
+            🟢 {totais.qtdEmDia || 0} Em Dia | 🔵 {totais.qtdAntecipadas || 0} Antec. | 🟠 {totais.qtdAtrasadas || 0} Atraso
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
+            Juros 5% Linear: {fmtBRL(totais.totalJurosMoraSimples)} | Desc. Antec.: -{fmtBRL(totais.totalDescontoAntecipacao)}
+          </div>
+        </div>
+      </div>
+
+      {/* SUB-ABAS + BUSCA */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {[
+            { id: 'reconciliation', label: `⚖️ Conciliação Parcelas × Pagtos (${reconRows.length})` },
+            { id: 'receipts', label: `🧾 Comprovantes Válidos (${deduplicatedReceipts.length})` },
+            { id: 'duplicates', label: `🚫 Duplicados Bloqueados (${duplicateReceiptsBlocked.length})` },
+            { id: 'nonbank', label: `💵 Espécie, Lote, Carro & Confirmações (${nonBankConfirmedPayments.length})` },
+            { id: 'simulator', label: '🧮 Simulador de Parcela (5% a.m.)' }
+          ].map(t => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              style={{
+                padding: '8px 13px',
+                borderRadius: 8,
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: 'pointer',
+                border: subTab === t.id ? '1px solid var(--teal)' : '1px solid rgba(255,255,255,0.1)',
+                background: subTab === t.id ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
+                color: subTab === t.id ? '#081018' : 'var(--ink1)'
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {subTab !== 'simulator' && (
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="🔍 Buscar por data, hora, valor, E2E, lote, carro, recebi..."
+            style={{
+              minWidth: 270,
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid rgba(255,255,255,0.15)',
+              background: 'rgba(0,0,0,0.35)',
+              color: '#fff',
+              fontSize: 12
+            }}
+          />
+        )}
+      </div>
+
+      {/* ── SUB-ABA 1: CONCILIAÇÃO TEMPORAL PARCELAS × PAGAMENTOS ── */}
+      {subTab === 'reconciliation' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontSize: 11.5, color: 'var(--ink2)', fontWeight: 700 }}>Filtrar situação:</span>
+            {[
+              { id: 'ALL', label: 'Todas' },
+              { id: 'EM_DIA', label: '🟢 Em Dia' },
+              { id: 'ANTECIPADO', label: '🔵 Antecipadas' },
+              { id: 'ATRASADO', label: '🟠 Em Atraso (5% Linear)' },
+              { id: 'SEM_COMPROVANTE_VINCULADO', label: '⚪ Sem Comprovante' }
+            ].map(f => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setReconStatusFilter(f.id)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  background: reconStatusFilter === f.id ? 'rgba(56, 189, 248, 0.25)' : 'transparent',
+                  color: reconStatusFilter === f.id ? '#38BDF8' : 'var(--ink2)'
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ overflowX: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: 'rgba(15, 23, 42, 0.9)', color: '#38BDF8', textAlign: 'left' }}>
+                  <th style={{ padding: 10 }}>Contrato / Parcela</th>
+                  <th style={{ padding: 10 }}>Vencimento</th>
+                  <th style={{ padding: 10 }}>Pagto Mais Próximo (Data + HH:mm:ss)</th>
+                  <th style={{ padding: 10 }}>Situação Temporal</th>
+                  <th style={{ padding: 10 }}>Parcela</th>
+                  <th style={{ padding: 10 }}>Valor Pago</th>
+                  <th style={{ padding: 10 }}>Juros 5% Linear / Desc. Antec.</th>
+                  <th style={{ padding: 10 }}>Amortizado Principal (Art. 354)</th>
+                  <th style={{ padding: 10 }}>Origem / Comprovante</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredReconRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} style={{ padding: 20, textAlign: 'center', color: 'var(--ink2)' }}>
+                      Nenhuma parcela conciliada encontrada com este filtro. Anexe a pasta de comprovantes ou importe o JSON e rode a perícia!
+                    </td>
+                  </tr>
+                ) : filteredReconRows.map(r => {
+                  const statusColor =
+                    r.situacao === 'EM_DIA' ? '#10B981' :
+                    r.situacao === 'ANTECIPADO' ? '#38BDF8' :
+                    r.situacao === 'ATRASADO' ? '#F59E0B' : '#94A3B8';
+                  return (
+                    <tr key={r.id} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                      <td style={{ padding: 10 }}>
+                        <div style={{ fontWeight: 800, color: '#fff' }}>{r.contrato}</div>
+                        <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Parcela {r.numeroParcela}</div>
+                      </td>
+                      <td style={{ padding: 10, fontWeight: 700 }}>{r.dueDateBr}</td>
+                      <td style={{ padding: 10 }}>
+                        <strong style={{ color: '#fff' }}>{r.paymentDateBr}</strong>
+                        {r.paymentTime && <div style={{ fontSize: 11, color: '#38BDF8', fontFamily: 'monospace' }}>⏰ {r.paymentTime}</div>}
+                      </td>
+                      <td style={{ padding: 10 }}>
+                        <span style={{
+                          display: 'inline-block',
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          fontSize: 11,
+                          fontWeight: 800,
+                          background: `${statusColor}22`,
+                          color: statusColor,
+                          border: `1px solid ${statusColor}55`
+                        }}>
+                          {r.situacaoLabel}
+                        </span>
+                      </td>
+                      <td style={{ padding: 10 }}>{fmtBRL(r.valorParcela)}</td>
+                      <td style={{ padding: 10, fontWeight: 800, color: '#34D399' }}>{fmtBRL(r.valorPago)}</td>
+                      <td style={{ padding: 10 }}>
+                        {r.jurosMoraSimples > 0 && (
+                          <div style={{ color: '#F59E0B', fontWeight: 800 }}>+ {fmtBRL(r.jurosMoraSimples)} (mora 5% linear)</div>
+                        )}
+                        {r.descontoAntecipacao > 0 && (
+                          <div style={{ color: '#38BDF8', fontWeight: 800 }}>- {fmtBRL(r.descontoAntecipacao)} (crédito antec.)</div>
+                        )}
+                        {r.jurosMoraSimples === 0 && r.descontoAntecipacao === 0 && (
+                          <span style={{ color: 'var(--ink2)' }}>R$ 0,00</span>
+                        )}
+                      </td>
+                      <td style={{ padding: 10, fontWeight: 900, color: '#00E59B' }}>
+                        {fmtBRL(r.amortizacaoEfetivaPrincipal)}
+                        {r.excedenteAmortizacaoPrincipal > 0 && (
+                          <div style={{ fontSize: 10.5, color: '#34D399' }}>+{fmtBRL(r.excedenteAmortizacaoPrincipal)} extra principal</div>
+                        )}
+                      </td>
+                      <td style={{ padding: 10, fontSize: 11, color: 'var(--ink2)', maxWidth: 210 }}>
+                        {r.pagamentoVinculado ? (
+                          <>
+                            <div style={{ color: '#fff', fontWeight: 700 }}>{r.pagamentoVinculado.originLabel}</div>
+                            {r.pagamentoVinculado.fileName && <div>📎 {r.pagamentoVinculado.fileName}</div>}
+                            {r.pagamentoVinculado.e2e && <div style={{ fontFamily: 'monospace', fontSize: 10 }}>E2E: {r.pagamentoVinculado.e2e.slice(0, 18)}</div>}
+                          </>
+                        ) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {unmatchedPayments.length > 0 && (
+            <div style={{ background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 13, fontWeight: 900, color: '#34D399', marginBottom: 8 }}>
+                💎 Pagamentos Extras / Aportes Diretos sem Parcela Vinculada ({unmatchedPayments.length} registros — Total: {fmtBRL(totais.totalAportesExtras)})
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginBottom: 10 }}>
+                Pelo Art. 354 do Código Civil, todos os pagamentos extras abaixo abatem diretamente o capital principal da dívida:
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 8 }}>
+                {unmatchedPayments.slice(0, 40).map(u => (
+                  <div key={u.poolId} style={{ background: 'rgba(0,0,0,0.35)', borderRadius: 8, padding: 10, fontSize: 11.5 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, color: '#fff' }}>
+                      <span>📅 {u.dateTimeFull}</span>
+                      <span style={{ color: '#34D399' }}>{fmtBRL(u.amount)}</span>
+                    </div>
+                    <div style={{ color: 'var(--ink2)', marginTop: 3 }}>{u.originLabel} {u.fileName ? `• ${u.fileName}` : ''}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── SUB-ABA 2: COMPROVANTES VÁLIDOS DEDUPLICADOS ── */}
+      {subTab === 'receipts' && (
+        <div style={{ overflowX: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead>
+              <tr style={{ background: 'rgba(15, 23, 42, 0.9)', color: '#34D399', textAlign: 'left' }}>
+                <th style={{ padding: 10 }}>#</th>
+                <th style={{ padding: 10 }}>Data, Hora, Min e Seg</th>
+                <th style={{ padding: 10 }}>Valor (R$)</th>
+                <th style={{ padding: 10 }}>Tipo / Banco</th>
+                <th style={{ padding: 10 }}>Pagador</th>
+                <th style={{ padding: 10 }}>Favorecido</th>
+                <th style={{ padding: 10 }}>ID E2E / Autenticação</th>
+                <th style={{ padding: 10 }}>Arquivo & Confirmação Chat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredReceipts.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
+                    Nenhum comprovante carregado ainda. Clique acima em <strong>"📂 Anexar Pasta Pagamentos"</strong> ou importe o arquivo <code>comprovantes_analisados.json</code>!
+                  </td>
+                </tr>
+              ) : filteredReceipts.map((r, idx) => (
+                <tr key={r.id || idx} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                  <td style={{ padding: 10, color: 'var(--ink2)' }}>{idx + 1}</td>
+                  <td style={{ padding: 10 }}>
+                    <strong style={{ color: '#fff' }}>{r.data_pagamento_br || '-'}</strong>
+                    <div style={{ fontSize: 11, color: '#38BDF8', fontFamily: 'monospace' }}>⏰ {r.hora_pagamento || '00:00:00'}</div>
+                  </td>
+                  <td style={{ padding: 10, fontWeight: 900, color: '#34D399' }}>{fmtBRL(r.valor_pago)}</td>
+                  <td style={{ padding: 10 }}>
+                    <span style={{ fontWeight: 700, color: '#fff' }}>{r.tipo_comprovante}</span>
+                    {r.banco_origem && <div style={{ fontSize: 11, color: 'var(--ink2)' }}>{r.banco_origem}</div>}
+                  </td>
+                  <td style={{ padding: 10 }}>
+                    {r.pagador_nome || '-'}
+                    {r.pago_por_terceiro && (
+                      <div style={{ fontSize: 10, color: '#A78BFA', fontWeight: 800 }}>🤝 Pago por Terceiro</div>
+                    )}
+                  </td>
+                  <td style={{ padding: 10 }}>{r.favorecido_nome || '-'}</td>
+                  <td style={{ padding: 10, fontFamily: 'monospace', fontSize: 10.5, color: 'var(--ink2)' }}>
+                    {r.id_transacao_ou_autenticacao || '—'}
+                  </td>
+                  <td style={{ padding: 10, fontSize: 11 }}>
+                    <div style={{ color: '#fff' }}>📎 {r.fileName}</div>
+                    {r.chatConfirmation && (
+                      <div style={{ color: '#34D399', marginTop: 3 }}>
+                        💬 [{r.chatConfirmation.source} {r.chatConfirmation.dateTime}] {r.chatConfirmation.sender}: "{r.chatConfirmation.snippet.slice(0, 100)}"
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ── SUB-ABA 3: DUPLICADOS BLOQUEADOS ── */}
+      {subTab === 'duplicates' && (
+        <div style={{ overflowX: 'auto', border: '1px solid rgba(239, 68, 68, 0.35)', borderRadius: 12 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <thead>
+              <tr style={{ background: 'rgba(127, 29, 29, 0.5)', color: '#FCA5A5', textAlign: 'left' }}>
+                <th style={{ padding: 10 }}>Arquivo Bloqueado</th>
+                <th style={{ padding: 10 }}>Cópia do Arquivo Original</th>
+                <th style={{ padding: 10 }}>Data e Hora (HH:mm:ss)</th>
+                <th style={{ padding: 10 }}>Valor Evitado</th>
+                <th style={{ padding: 10 }}>Motivo da Deduplicação (3 Camadas)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {duplicateReceiptsBlocked.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
+                    Nenhum comprovante duplicado detectado até o momento. Todas as 3 camadas de proteção (SHA-256, Código E2E e Data/Hora/Valor) estão ativas!
+                  </td>
+                </tr>
+              ) : duplicateReceiptsBlocked.map((d, idx) => (
+                <tr key={d.id || idx} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                  <td style={{ padding: 10, fontWeight: 800, color: '#F87171' }}>🚫 {d.fileName}</td>
+                  <td style={{ padding: 10, color: '#34D399' }}>✅ {d.duplicateOf}</td>
+                  <td style={{ padding: 10, fontFamily: 'monospace' }}>{d.dateTimeFull}</td>
+                  <td style={{ padding: 10, fontWeight: 800, color: '#FCA5A5' }}>{fmtBRL(d.valor_pago)}</td>
+                  <td style={{ padding: 10, fontSize: 11.5, color: 'var(--ink2)' }}>{d.duplicateReason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ── SUB-ABA 4: PAGAMENTOS NÃO-BANCÁRIOS & CONFIRMAÇÕES NO CHAT (TEXTOS E ÁUDIOS) ── */}
+      {subTab === 'nonbank' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setNonBankCatFilter('ALL')}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 6,
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+                border: '1px solid rgba(255,255,255,0.14)',
+                background: nonBankCatFilter === 'ALL' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
+                color: nonBankCatFilter === 'ALL' ? '#081018' : 'var(--ink1)'
+              }}
+            >
+              Todas ({nonBankConfirmedPayments.length})
+            </button>
+            {Object.entries(NON_BANK_PAYMENT_CATEGORIES).map(([key, meta]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setNonBankCatFilter(key)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  border: `1px solid ${nonBankCatFilter === key ? meta.color : 'rgba(255,255,255,0.12)'}`,
+                  background: nonBankCatFilter === key ? `${meta.color}33` : 'transparent',
+                  color: nonBankCatFilter === key ? meta.color : 'var(--ink2)'
+                }}
+              >
+                {meta.badge} ({nonBankCategoryCounts[key] || 0})
+              </button>
+            ))}
+          </div>
+
+          <div style={{ overflowX: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: 'rgba(15, 23, 42, 0.9)', color: '#FBBF24', textAlign: 'left' }}>
+                  <th style={{ padding: 10 }}>Data e Hora</th>
+                  <th style={{ padding: 10 }}>Fonte</th>
+                  <th style={{ padding: 10 }}>Categoria</th>
+                  <th style={{ padding: 10 }}>Remetente</th>
+                  <th style={{ padding: 10 }}>Valor Citado</th>
+                  <th style={{ padding: 10 }}>Evidência Integral (Texto / Áudio Transcrito)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredNonBank.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
+                      Nenhuma ocorrência encontrada para este filtro.
+                    </td>
+                  </tr>
+                ) : filteredNonBank.slice(0, 250).map(item => (
+                  <tr key={item.id} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                    <td style={{ padding: 10, whiteSpace: 'nowrap', fontWeight: 700 }}>{item.dateTime}</td>
+                    <td style={{ padding: 10 }}>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: item.sourceType === 'AUDIO' ? '#A78BFA' : '#38BDF8' }}>
+                        {item.sourceType === 'AUDIO' ? '🎙️ ÁUDIO' : '💬 TEXTO'}
+                      </span>
+                    </td>
+                    <td style={{ padding: 10 }}>
+                      <span style={{
+                        display: 'inline-block',
+                        padding: '3px 8px',
+                        borderRadius: 6,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        background: `${item.color}22`,
+                        color: item.color,
+                        border: `1px solid ${item.color}55`
+                      }}>
+                        {item.badge}
+                      </span>
+                    </td>
+                    <td style={{ padding: 10 }}>
+                      <strong style={{ color: item.confirmadoPelaCredora ? '#34D399' : '#fff' }}>{item.sender}</strong>
+                      {item.confirmadoPelaCredora && <div style={{ fontSize: 10, color: '#34D399' }}>✓ Confirmação da Credora</div>}
+                    </td>
+                    <td style={{ padding: 10, fontWeight: 900, color: item.amount > 0 ? '#34D399' : 'var(--ink2)' }}>
+                      {item.amount > 0 ? fmtBRL(item.amount) : 'Sem valor explícito'}
+                    </td>
+                    <td style={{ padding: 10, fontSize: 11.5, color: 'var(--ink1)', maxWidth: 460 }}>
+                      "{item.text}"
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── SUB-ABA 5: SIMULADOR INTERATIVO DE IMPACTO TEMPORAL (5% A.M. SIMPLES) ── */}
+      {subTab === 'simulator' && (
+        <div style={{
+          background: 'rgba(15, 23, 42, 0.8)',
+          border: '1px solid rgba(0, 229, 155, 0.35)',
+          borderRadius: 14,
+          padding: 18,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14
+        }}>
+          <div style={{ fontSize: 14.5, fontWeight: 900, color: 'var(--teal)' }}>
+            🧮 Conferência Interativa da Regra de Cálculo Temporal (5% a.m. Juros Simples = 0,1667% ao dia — Zero Anatocismo)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: 'var(--ink2)' }}>
+              Vencimento da Parcela:
+              <input type="date" value={simDueDate} onChange={e => setSimDueDate(e.target.value)} style={{ padding: 8, borderRadius: 8, background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }} />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: 'var(--ink2)' }}>
+              Valor da Parcela (R$):
+              <input type="number" step="0.01" value={simInstallmentVal} onChange={e => setSimInstallmentVal(e.target.value)} style={{ padding: 8, borderRadius: 8, background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }} />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: 'var(--ink2)' }}>
+              Data do Comprovante:
+              <input type="date" value={simPayDate} onChange={e => setSimPayDate(e.target.value)} style={{ padding: 8, borderRadius: 8, background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }} />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: 'var(--ink2)' }}>
+              Hora:Min:Seg (HH:mm:ss):
+              <input type="text" value={simPayTime} onChange={e => setSimPayTime(e.target.value)} style={{ padding: 8, borderRadius: 8, background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', fontFamily: 'monospace' }} />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, color: 'var(--ink2)' }}>
+              Valor Efetivamente Pago (R$):
+              <input type="number" step="0.01" value={simPaidVal} onChange={e => setSimPaidVal(e.target.value)} style={{ padding: 8, borderRadius: 8, background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }} />
+            </label>
+          </div>
+
+          <div style={{
+            background: 'rgba(0,0,0,0.45)',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            borderRadius: 10,
+            padding: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8
+          }}>
+            <div style={{ fontSize: 14, fontWeight: 900, color: '#fff' }}>
+              Resultado: <span style={{ color: simResult.situacao === 'ATRASADO' ? '#F59E0B' : simResult.situacao === 'ANTECIPADO' ? '#38BDF8' : '#10B981' }}>{simResult.situacaoLabel}</span>
+            </div>
+            <div style={{ fontSize: 12.5, color: '#E2E8F0' }}>{simResult.formulaExplicada}</div>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, marginTop: 4 }}>
+              <span>💰 Valor Justo na Data: <strong style={{ color: '#fff' }}>{fmtBRL(simResult.valorDevidoNaData)}</strong></span>
+              <span>📉 Amortizado no Principal (Art. 354 CC): <strong style={{ color: '#00E59B' }}>{fmtBRL(simResult.amortizacaoEfetivaPrincipal)}</strong></span>
+              {simResult.excedenteAmortizacaoPrincipal > 0 && (
+                <span>💎 Crédito / Amortização Extra: <strong style={{ color: '#38BDF8' }}>{fmtBRL(simResult.excedenteAmortizacaoPrincipal)}</strong></span>
+              )}
+              {simResult.saldoFaltanteParcela > 0 && (
+                <span>⚠️ Diferença a Completar: <strong style={{ color: '#F59E0B' }}>{fmtBRL(simResult.saldoFaltanteParcela)}</strong></span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
