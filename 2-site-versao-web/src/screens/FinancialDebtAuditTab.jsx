@@ -8,6 +8,8 @@ import {
   classifyReceiptsLoanVsCard
 } from '../utils/paymentReconciliationEngine';
 import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliationPanel';
+import NegotiatedVsBilledPanel from '../components/NegotiatedVsBilledPanel';
+import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
 import { 
   getEvolutionConfig,
   saveEvolutionConfig,
@@ -4567,6 +4569,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         }))
       ];
       const loanVsCardAudit = classifyReceiptsLoanVsCard(dedupPack.validReceipts, combinedDialogForLoanVsCard);
+      const negotiatedVsBilledAudit = auditNegotiatedVsBilledInstallments(combinedDialogForLoanVsCard);
+
+      if ((negotiatedVsBilledAudit.contracts || []).length > 0) {
+        const ns = negotiatedVsBilledAudit.summary;
+        addLog(
+          `🎯 PULO DO GATO (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} cobrados indevidamente; c/ 5% a.m. linear = R$ ${ns.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
+          ns.qtdComIrregularidade > 0 ? 'warn' : 'success'
+        );
+      }
 
       if (dedupPack.validReceipts.length > 0) {
         addLog(
@@ -4770,6 +4781,22 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               separacaoEmprestimosVsCartoes: loanVsCardAudit.items.length > 0 ? {
                 resumo: loanVsCardAudit.summary,
                 porAno: loanVsCardAudit.byYear
+              } : null,
+              confrontoNegociadoVsCobrado: (negotiatedVsBilledAudit.contracts || []).length > 0 ? {
+                resumo: negotiatedVsBilledAudit.summary,
+                contratosIrregulares: negotiatedVsBilledAudit.contracts
+                  .filter(c => c.tipoIrregularidade !== 'CONFORME_NEGOCIADO')
+                  .slice(0, 20)
+                  .map(c => ({
+                    contrato: c.contratoNome,
+                    negociado: `${c.parcelasNegociadas}x de R$ ${c.valorParcelaNegociado.toFixed(2)}`,
+                    cobrado: `${c.parcelasCobradas}x de R$ ${c.valorParcelaCobrado.toFixed(2)}`,
+                    parcelasExcedentes: c.parcelasExcedentes,
+                    diferencaIndevida: c.diferencaIndevida,
+                    irreg: c.tituloIrregularidade,
+                    provaNegociacao: c.evidenciaNegociacao,
+                    provaCobranca: c.evidenciaCobranca
+                  }))
               } : null,
               emprestimosDetectadosNosTextos: consolidatedTextContracts,
               pagamentosDetectadosNosTextos: textDetectedPayments,
@@ -5334,6 +5361,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         nonBankConfirmedPayments: nonBankConfirmedPayments,
         reconciliationResult: reconciliationResult,
         loanVsCardAudit: loanVsCardAudit,
+        negotiatedVsBilledAudit: negotiatedVsBilledAudit,
         totalTextMessagesAudited: rawMessages.length,
         saldoFinalReal: finalDebtBalance,
         totalPagoAMais: finalOverpaid,
@@ -5871,6 +5899,29 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         });
         const wsLvc = XLSX.utils.aoa_to_sheet(lvcRows);
         XLSX.utils.book_append_sheet(wb, wsLvc, 'Emprestimos vs Cartoes');
+      }
+
+      // ABA: PULO DO GATO — NEGOCIADO NA ORIGEM VS COBRADO NAS TABELAS
+      const nvbExport = auditResult.negotiatedVsBilledAudit;
+      if (nvbExport && (nvbExport.contracts || []).length > 0) {
+        const ns = nvbExport.summary;
+        const nvbRows = [
+          ['O PULO DO GATO: EMPRESTIMOS NEGOCIADOS NA ORIGEM vs. LANCADOS NAS TABELAS DE COBRANCA'],
+          [`Contratos Auditados: ${ns.totalContratosAuditados} | Com Irregularidade: ${ns.qtdComIrregularidade} | Parcelas A Mais: +${ns.totalParcelasExcedentes} | Diferenca Indevida: R$ ${ns.totalDiferencaIndevida.toFixed(2)} | Total c/ 5% a.m. Linear: R$ ${ns.totalExpurgoComJuros5pct.toFixed(2)}`],
+          [''],
+          ['N', 'Contrato', 'Instituicao', 'Data Origem', 'Negociado (Parc)', 'Valor Parc Negoc (R$)', 'Total Negociado (R$)', 'Cobrado (Parc)', 'Valor Parc Cobr (R$)', 'Total Cobrado (R$)', 'Parcelas A Mais', 'Diferenca Indevida (R$)', 'Juros 5% Linear (R$)', 'Total Expurgo (R$)', 'Status', 'Irregularidade', 'Prova Negociacao', 'Prova Cobranca']
+        ];
+        nvbExport.contracts.forEach((c, idx) => {
+          nvbRows.push([
+            idx + 1, c.contratoNome, c.instituicao, c.dataNegociacaoBr,
+            c.parcelasNegociadas, c.valorParcelaNegociado, c.totalNegociado,
+            c.parcelasCobradas, c.valorParcelaCobrado, c.totalCobrado,
+            c.parcelasExcedentes, c.diferencaIndevida, c.juros5pctLinear, c.totalExpurgoComJuros5pct,
+            c.tipoIrregularidade, c.tituloIrregularidade, c.evidenciaNegociacao, c.evidenciaCobranca
+          ]);
+        });
+        const wsNvb = XLSX.utils.aoa_to_sheet(nvbRows);
+        XLSX.utils.book_append_sheet(wb, wsNvb, 'Negociado vs Cobrado');
       }
 
       // ABA 4: COMPROVANTES E PAGAMENTOS IDENTIFICADOS
@@ -6416,6 +6467,43 @@ ${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResul
                   <td>${it.cartaoValue > 0 ? 'R$ ' + it.cartaoValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
                   <td>${it.outrosValue > 0 ? 'R$ ' + it.outrosValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
                   <td style="font-size: 8pt;"><strong>${it.detail}</strong>${it.evidence ? ` — ${it.evidence}` : ''}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+            `;
+          })()}
+
+          ${(() => {
+            const nvb = auditResult.negotiatedVsBilledAudit;
+            if (!nvb || !(nvb.contracts || []).length) return '';
+            const ns = nvb.summary;
+            return `
+          <h2>3.7. O Pulo do Gato: Confronto de Empréstimos Negociados na Origem × Lançados nas Cobranças</h2>
+          <p style="font-size: 9.5pt; color: #334155;">
+            Foram auditados <strong>${ns.totalContratosAuditados}</strong> contratos ao longo das conversas de texto e áudios transcritos:
+            <strong>${ns.qtdComIrregularidade}</strong> apresentaram alteração unilateral nas tabelas de cobrança (<strong>+${ns.totalParcelasExcedentes} parcelas lançadas a mais</strong>, repetição de contador ou aumento indevido de valor), gerando uma diferença indevida de <strong>R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (ou <strong>R$ ${ns.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> com juros simples lineares de 5% a.m., sem anatocismo e sem dobra).
+          </p>
+          <table>
+            <thead>
+              <tr style="background-color: #991b1b; color: #ffffff;">
+                <th>Contrato</th>
+                <th>Origem</th>
+                <th>Negociado na Origem</th>
+                <th>Lançado nas Cobranças</th>
+                <th>A Mais (+Parc. / +R$)</th>
+                <th>Status & Provas Literais</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${nvb.contracts.map(c => `
+                <tr>
+                  <td><strong>${c.contratoNome}</strong></td>
+                  <td>${c.dataNegociacaoBr}</td>
+                  <td>${c.parcelasNegociadas}x R$ ${c.valorParcelaNegociado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total: R$ ${c.totalNegociado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</td>
+                  <td>${c.parcelasCobradas}x R$ ${c.valorParcelaCobrado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total: R$ ${c.totalCobrado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</td>
+                  <td><strong>${c.diferencaIndevida > 0 ? `+R$ ${c.diferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (+${c.parcelasExcedentes} parc.)` : 'R$ 0,00'}</strong></td>
+                  <td style="font-size: 8pt;"><strong>${c.tituloIrregularidade}</strong><br/><em>Negoc.:</em> ${c.evidenciaNegociacao}<br/><em>Cobr.:</em> ${c.evidenciaCobranca}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -11250,6 +11338,27 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 <span>🧾</span> Comprovantes & Conciliação 5% ({Math.max((auditResult.deduplicatedReceipts || []).length, vaultDedup.validReceipts.length)} comp. / {(auditResult.nonBankConfirmedPayments || []).length} espécie-bens)
               </button>
 
+              <button
+                type="button"
+                onClick={() => setActiveTab('negotiated_vs_billed')}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: 8,
+                  border: '1.5px solid ' + (activeTab === 'negotiated_vs_billed' ? '#F59E0B' : 'rgba(245, 158, 11, 0.48)'),
+                  background: activeTab === 'negotiated_vs_billed' ? 'linear-gradient(135deg, #D97706, #F59E0B)' : 'rgba(245, 158, 11, 0.16)',
+                  color: activeTab === 'negotiated_vs_billed' ? '#1a0f00' : '#FDE68A',
+                  fontWeight: 900,
+                  fontSize: 12.5,
+                  cursor: 'pointer',
+                  boxShadow: activeTab === 'negotiated_vs_billed' ? '0 4px 18px rgba(245, 158, 11, 0.42)' : 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <span>🎯</span> Pulo do Gato: Negociado × Cobrado ({auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0} irreg. / +{auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0} parc.)
+              </button>
+
 
               <button
                 type="button"
@@ -11746,6 +11855,15 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 onClearVault={handleClearVaultReceipts}
                 vaultProcessing={vaultProcessing}
                 vaultProgress={vaultProgress}
+              />
+            )}
+
+            {/* ══════════════════════════════════════════════════════════════════ */}
+            {/* ABA: O PULO DO GATO — NEGOCIADO NA ORIGEM × LANÇADO NAS COBRANÇAS */}
+            {/* ══════════════════════════════════════════════════════════════════ */}
+            {activeTab === 'negotiated_vs_billed' && (
+              <NegotiatedVsBilledPanel
+                negotiatedVsBilledAudit={auditResult.negotiatedVsBilledAudit || null}
               />
             )}
 
