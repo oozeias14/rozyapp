@@ -10,6 +10,12 @@ import {
 import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliationPanel';
 import NegotiatedVsBilledPanel from '../components/NegotiatedVsBilledPanel';
 import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
+import {
+  buildRealDeduplicatedLoans,
+  buildCleanLoanPaymentLedger,
+  buildRealScheduledInstallments,
+  runRealForensicAmortization
+} from '../utils/forensicDebtCalculator';
 import { 
   getEvolutionConfig,
   saveEvolutionConfig,
@@ -4058,9 +4064,25 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         if (isAudio) {
           audioCount++;
           const audioLiveId = msg.key?.id || `live-aud-${i}`;
+          const audioKey = msg.attachedFileName || (msg.mediaFile?.name) || msg.key?.id || `aud_${dateStr}_${timeStr}_${audioCount}`;
+          let audData = null;
+          let fromCache = false;
 
-          // Se o modo for 'skip', preserva o áudio sem chamar a IA para economizar 100% da cota
-          if (audioTranscriptionMode === 'skip') {
+          // 1. Checa PRIMEIRO se o áudio já foi transcrito (transcricoes_groq.json / IndexedDB)
+          // Mesmo em Modo Super Rápido ou Prioridade Financeira, aproveita 100% das transcrições já importadas (0ms, 0 cota)!
+          try {
+            let cachedResult = await getCachedAudio(audioKey);
+            if (!cachedResult && audioKey) {
+              cachedResult = await getCachedAudio(String(audioKey).toLowerCase());
+            }
+            if (cachedResult && cachedResult.transcricao) {
+              audData = cachedResult;
+              fromCache = true;
+            }
+          } catch (cErr) {}
+
+          // Se NÃO está em cache e o modo for 'skip', preserva o áudio sem chamar a IA
+          if (!fromCache && audioTranscriptionMode === 'skip') {
             const liveAudItem = {
               id: audioLiveId,
               sender: senderNameOnly,
@@ -4080,8 +4102,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             continue;
           }
 
-          // Se o modo for 'financial_priority', verifica relevância financeira
-          if (audioTranscriptionMode === 'financial_priority') {
+          // Se NÃO está em cache e o modo for 'financial_priority', verifica relevância financeira
+          if (!fromCache && audioTranscriptionMode === 'financial_priority') {
             const isFin = isNearFinancialDialogue(rawMessages, i, textContent);
             if (!isFin) {
               const liveAudItem = {
@@ -4104,7 +4126,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             }
           }
 
-          // Notifica imediatamente no Feed: "Áudio sendo transcrito..."
+          // Notifica no Feed
           const liveAudItem = {
             id: audioLiveId,
             sender: senderNameOnly,
@@ -4112,8 +4134,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             type: 'AUDIO',
             time: timeStr || dateStr,
             dateDisplay: formattedSleekDate,
-            status: 'transcribing',
-            transcription: '',
+            status: fromCache ? 'done' : 'transcribing',
+            transcription: fromCache ? (audData?.transcricao || '') : '',
             fileName: msg.attachedFileName || ''
           };
           allLiveDialogueMessagesRef.current.push(liveAudItem);
@@ -4121,19 +4143,6 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             ...prev.slice(-40),
             liveAudItem
           ]);
-
-          const audioKey = msg.attachedFileName || (msg.mediaFile?.name) || msg.key?.id || `aud_${dateStr}_${timeStr}_${audioCount}`;
-          let audData = null;
-          let fromCache = false;
-
-          // 1. Checa se o áudio já foi transcrito anteriormente no cache persistente (IndexedDB)
-          try {
-            const cachedResult = await getCachedAudio(audioKey);
-            if (cachedResult && cachedResult.transcricao) {
-              audData = cachedResult;
-              fromCache = true;
-            }
-          } catch (cErr) {}
 
           if (!fromCache) {
             addLog(`🎙️ Áudio #${audioCount} de ${senderNameOnly} em ${dateTimeDisplay}. Transcrevendo com Groq Whisper...`, 'info');
@@ -4143,36 +4152,42 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             let base64Audio = null;
             let audioMime = 'audio/ogg';
 
-            if (msg.zipEntry) {
-              try {
-                base64Audio = await msg.zipEntry.async('base64');
-              } catch (zipErr) {
-                console.warn('Erro ao extrair áudio do ZIP:', zipErr);
+            if (fromCache && audData) {
+              // Áudio já transcrito no cache local (transcricoes_groq.json): 0ms, 0 I/O de mídia, 0 cota!
+              if (audioCount === 1 || audioCount % 500 === 0) {
+                addLog(`⚡ ${audioCount} áudio(s) recuperado(s) instantaneamente do cache local de transcrições!`, 'success');
               }
-            } else if (msg.mediaFile) {
-              try {
-                base64Audio = await readFileAsBase64(msg.mediaFile);
-              } catch (fErr) {
-                console.warn('Erro ao ler áudio da pasta:', fErr);
+            } else {
+              if (msg.zipEntry) {
+                try {
+                  base64Audio = await msg.zipEntry.async('base64');
+                } catch (zipErr) {
+                  console.warn('Erro ao extrair áudio do ZIP:', zipErr);
+                }
+              } else if (msg.mediaFile) {
+                try {
+                  base64Audio = await readFileAsBase64(msg.mediaFile);
+                } catch (fErr) {
+                  console.warn('Erro ao ler áudio da pasta:', fErr);
+                }
               }
-            }
 
-            if (msg.attachedFileName) {
-              const ext = msg.attachedFileName.split('.').pop().toLowerCase();
-              if (ext === 'mp3') audioMime = 'audio/mp3';
-              else if (ext === 'm4a') audioMime = 'audio/m4a';
-              else if (ext === 'wav') audioMime = 'audio/wav';
-              else if (ext === 'aac') audioMime = 'audio/aac';
-              else audioMime = 'audio/ogg';
-            }
+              if (msg.attachedFileName) {
+                const ext = msg.attachedFileName.split('.').pop().toLowerCase();
+                if (ext === 'mp3') audioMime = 'audio/mp3';
+                else if (ext === 'm4a') audioMime = 'audio/m4a';
+                else if (ext === 'wav') audioMime = 'audio/wav';
+                else if (ext === 'aac') audioMime = 'audio/aac';
+                else audioMime = 'audio/ogg';
+              }
 
-            if (!base64Audio) {
-              base64Audio = await fetchMediaBase64FromMessage(msg);
+              if (!base64Audio) {
+                base64Audio = await fetchMediaBase64FromMessage(msg);
+              }
             }
 
             if (fromCache && audData) {
-              // Áudio carregado instantaneamente do cache local (sem chamada de API, 0ms, 0 cota)
-              addLog(`⚡ Áudio #${audioCount} de ${senderNameOnly} recuperado instantaneamente do cache local!`, 'success');
+              // Já hidratado do cache acima
             } else if (base64Audio) {
               let lastApiError = null;
               let retryAttempt = 0;
@@ -4606,7 +4621,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         });
       }
 
-      if (manualTotalPaidSaved !== null && manualTotalPaidSaved > 0 && allPayments.length === 0) {
+      // Livro-razão LIMPO de pagamentos destinados a EMPRÉSTIMOS:
+      // usa exclusivamente a parcela de empréstimos dos comprovantes válidos deduplicados
+      // + espécie/lote/carro/cheque confirmados pela credora (sem duplicar PIX e sem misturar cartões de crédito!).
+      const cleanLoanLedger = buildCleanLoanPaymentLedger(loanVsCardAudit, nonBankConfirmedPayments);
+      if (cleanLoanLedger.length > 0) {
+        allPayments = cleanLoanLedger;
+      } else if (manualTotalPaidSaved !== null && manualTotalPaidSaved > 0 && allPayments.length === 0) {
         addLog(`💵 PAGAMENTO MANUAL CONFIRMADO: Utilizando o montante de R$ ${manualTotalPaidSaved.toFixed(2)} informado diretamente no Passo 3.`, 'success');
         allPayments = [{
           date: manualPaidDate || dateStr,
@@ -4619,70 +4640,33 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         }];
       }
 
-      // Incorporação de pagamentos em espécie/dinheiro/cheque/terceiros/sobras CONFIRMADOS pela credora nos textos/áudios (sem duplicar comprovantes já lançados)
-      nonBankConfirmedPayments
-        .filter(nb => nb.confirmadoPelaCredora && nb.amount >= 50 && nb.date)
-        .forEach(nb => {
-          const jaExiste = allPayments.some(ap =>
-            Math.abs(Number(ap.amount) - nb.amount) < 0.01 &&
-            ap.date === nb.date
-          );
-          if (!jaExiste) {
-            allPayments.push({
-              id: nb.id,
-              date: nb.date,
-              time: nb.time || '00:00:00',
-              dateDisplay: nb.dateTime,
-              amount: nb.amount,
-              origin: `${nb.categoryLabel} (${nb.sourceType})`,
-              evidence: `[${nb.sourceType} ${nb.dateTime}] ${nb.sender}: "${nb.text.slice(0, 180)}"`,
-              authId: `CHAT-${nb.category}-${nb.date}`,
-              isPayment: true
-            });
-          }
-        });
-
       allPayments.sort((a, b) => new Date(a.date) - new Date(b.date));
-      addLog(`💳 ${allPayments.length} registros de pagamentos consolidados (Comprovantes Deduplicados + Confirmações em Textos/Áudios) para a perícia.`, 'info');
+      addLog(
+        `💳 ${allPayments.length} pagamento(s) real(is) aplicados a EMPRÉSTIMOS consolidados (R$ ${allPayments.reduce((s, p) => s + Number(p.amount || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) — Cartões de Crédito (R$ ${(loanVsCardAudit?.summary?.totalCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) mantidos separados para não distorcer a dívida!`,
+        'info'
+      );
 
-      // ── FASE 4: SELEÇÃO DAS CONDIÇÕES DE DÉBITO (MANUAL VS AUTOMÁTICO) ──
+      // ── FASE 4: SELEÇÃO DAS CONDIÇÕES DE DÉBITO (MANUAL VS AUTOMÁTICO DEDUPLICADO REAL) ──
       setAuditProgress({ current: 85, total: 100, stepLabel: 'Fase 4/4: Executando cálculo matemático, amortização legal e parecer da IA...' });
 
       let activeDebts = [];
 
-      // ── CONSOLIDAÇÃO DOS CONTRATOS EXTRAÍDOS DOS TEXTOS ──
+      // ── CONSOLIDAÇÃO DEDUPLICADA DOS CONTRATOS REAIS (ELIMINA REPETIÇÕES MENSAIS DAS LISTAS DA CREDORA) ──
       const consolidatedTextContracts = consolidateTextContracts(textDetectedLoans);
-      addLog(`📜 AUDITORIA MINUCIOSA DE TEXTOS CONCLUÍDA: ${rawMessages.length} mensagens examinadas sem pular nenhuma! Identificados ${consolidatedTextContracts.length} contratos reais de mútuo pactuados, ${textDetectedPayments.length} pagamentos/quitas declarados e ${textDetectedRenegotiations.length} renegociações/rolagens nos textos.`, 'success');
-
-      // Incorporação dos pagamentos legítimos em texto comprovados no extrato de amortização
-      textDetectedPayments.filter(p => p.amount >= 50).forEach(p => {
-        const jaExiste = allPayments.some(ap => Math.abs(ap.amount - p.amount) < 0.01 && (ap.date === p.date || ap.dateDisplay === p.dateTime));
-        if (!jaExiste) {
-          allPayments.push({
-            id: `text-pay-${p.date}-${p.amount}-${Math.random()}`,
-            amount: p.amount,
-            date: p.date,
-            dateDisplay: p.dateTime,
-            description: `Pagamento/Amortização Declarado no WhatsApp: "${p.text}"`,
-            evidence: `Mensagem de ${p.dateTime}: ${p.text}`
-          });
-        }
-      });
-      allPayments.sort((a, b) => new Date(a.date) - new Date(b.date));
+      const realDeduplicatedLoans = buildRealDeduplicatedLoans(negotiatedVsBilledAudit);
+      addLog(
+        `📜 AUDITORIA MINUCIOSA CONCLUÍDA: ${rawMessages.length} mensagens + ${audioTranscripts.length} áudios examinados! Deduplicados ${realDeduplicatedLoans.length} contratos reais únicos de mútuo (expurgando repetições de listas mensais e simulações).`,
+        'success'
+      );
 
       if (step2Mode === 'auto') {
-        if (consolidatedTextContracts.length > 0) {
-          activeDebts = consolidatedTextContracts.map(c => ({
-            id: c.id,
-            type: 'loan',
-            amount: c.capitalPrincipal,
-            date: c.dataContrato ? c.dataContrato.slice(0, 10) : '2024-05-10',
-            monthlyRate: 5.0,
-            description: c.nome,
-            evidence: c.evidence
-          }));
+        if (realDeduplicatedLoans.length > 0) {
+          activeDebts = realDeduplicatedLoans;
           setAutoDetectedDebts(activeDebts);
-          addLog(`✓ Extraídos com sucesso ${activeDebts.length} contratos reais de mútuo diretamente dos diálogos de texto (Total Capital: R$ ${activeDebts.reduce((s, d) => s + d.amount, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})!`, 'success');
+          addLog(
+            `✓ Extraídos com sucesso ${activeDebts.length} contratos reais únicos de empréstimo (Total Capital Principal Real: R$ ${activeDebts.reduce((s, d) => s + d.amount, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})!`,
+            'success'
+          );
         } else if (autoDetectedDebts.length > 0) {
           activeDebts = [...autoDetectedDebts];
           addLog(`🤖 Usando ${activeDebts.length} operações de empréstimos identificadas na perícia.`, 'info');
@@ -4819,191 +4803,16 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         console.warn('Erro na IA:', aiErr);
       }
 
-      // ── RECONSTITUIÇÃO CRONOLÓGICA (CÓDIGO CIVIL ART. 354 + DIAS CORRIDOS) ──
-      const unifiedEvents = [
-        ...activeDebts.map(c => ({
-          date: c.date,
-          amount: c.amount,
-          type: 'EMPRESTIMO',
-          monthlyRate: Number(c.monthlyRate) || 5,
-          description: c.description || 'Empréstimo em Dinheiro',
-          evidence: c.evidence,
-          isPayment: false
-        })),
-        ...allPayments.map(p => ({
-          date: p.date,
-          amount: p.amount,
-          type: 'PAGAMENTO',
-          origin: p.origin,
-          evidence: p.evidence,
-          authId: p.authId,
-          isPayment: true
-        }))
-      ];
-
-      // Ordenar: na mesma data, débitos vêm antes de pagamentos para não gerar saldo negativo prematuro
-      unifiedEvents.sort((a, b) => {
-        const dA = new Date(a.date).getTime();
-        const dB = new Date(b.date).getTime();
-        if (dA !== dB) return dA - dB;
-        if (!a.isPayment && b.isPayment) return -1;
-        if (a.isPayment && !b.isPayment) return 1;
-        return 0;
-      });
-
-      let saldoLoan = 0;       // Principal empréstimos em dinheiro
-      let rateLoan = 5;        // Taxa empréstimo acordada (5% a.m. linear simples)
-
-      let accumulatedInterest = 0; // Juros acumulados pendentes de quitação
-      let accumulatedSurplus = 0;  // Crédito excedente pago a mais pelo devedor
-
-      let totalPaid = 0;
-      let totalInterestChargedByCreditor = 0;
-      let totalInterestDue = 0;
-      let totalPrincipalAmortized = 0;
-
-      let lastDate = unifiedEvents.length > 0 ? unifiedEvents[0].date : new Date().toISOString().slice(0, 10);
-      const amortizationTimeline = [];
-
-      unifiedEvents.forEach((ev, idx) => {
-        const currentDate = ev.date;
-        const diasCorridos = idx === 0 ? 0 : getDaysBetween(lastDate, currentDate);
-        const fractionMonths = diasCorridos / 30;
-
-        // ── SISTEMA ANTI-ANATOCISMO (SÚMULA 121 DO STF & ART. 4º LEI DE USURA) ──
-        // Juros são calculados ESTRITAMENTE sobre o capital principal remanescente (saldoLoan).
-        // NUNCA sobre juros acumulados anteriores (proibição de juros sobre juros).
-        const saldoAnteriorTotal = saldoLoan;
-        const jurosPeriodo = (saldoLoan > 0 && fractionMonths > 0) ? (saldoLoan * (rateLoan / 100) * fractionMonths) : 0;
-
-        // Se o credor tentou aplicar anatocismo cobrando juros sobre juros acumulados, calculamos o expurgo:
-        const jurosCompostosHipoteticos = ((saldoLoan + accumulatedInterest) > 0 && fractionMonths > 0 && accumulatedInterest > 0)
-          ? ((saldoLoan + accumulatedInterest) * (rateLoan / 100) * fractionMonths)
-          : jurosPeriodo;
-        const anatocismoExpurgadoNoEvento = Math.max(0, jurosCompostosHipoteticos - jurosPeriodo);
-
-        accumulatedInterest += jurosPeriodo;
-        totalInterestDue += jurosPeriodo;
-
-        const jurosAcumuladosAntes = accumulatedInterest;
-
-        if (!ev.isPayment) {
-          // É UM NOVO EMPRÉSTIMO
-          rateLoan = ev.monthlyRate || rateLoan;
-
-          let debtAmountEffective = ev.amount;
-          let offsetMsg = '';
-
-          // Se o usuário possuía crédito pago a mais, absorve o novo débito
-          if (accumulatedSurplus > 0) {
-            if (accumulatedSurplus >= debtAmountEffective) {
-              accumulatedSurplus -= debtAmountEffective;
-              offsetMsg = ` (Totalmente absorvido pelo crédito prévio de R$ ${debtAmountEffective.toFixed(2)})`;
-              debtAmountEffective = 0;
-            } else {
-              debtAmountEffective -= accumulatedSurplus;
-              offsetMsg = ` (Abateu R$ ${accumulatedSurplus.toFixed(2)} de crédito prévio)`;
-              accumulatedSurplus = 0;
-            }
-          }
-
-          if (debtAmountEffective > 0) {
-            saldoLoan += debtAmountEffective;
-          }
-
-          const novoSaldoTotal = saldoLoan;
-
-          amortizationTimeline.push({
-            data: currentDate,
-            diasCorridos,
-            origem: '💵 Empréstimo em Dinheiro',
-            descricao: `💵 Empréstimo em Dinheiro: R$ ${ev.amount.toFixed(2)} (${ev.description})${offsetMsg} - Juros: ${ev.monthlyRate}% a.m.`,
-            saldoAnterior: saldoAnteriorTotal,
-            taxaJurosMensal: `${ev.monthlyRate}% a.m.`,
-            jurosPeriodo,
-            jurosAcumuladosAntes,
-            valorPago: 0,
-            jurosAbatidos: 0,
-            amortizacaoCapital: 0,
-            saldoDevedor: novoSaldoTotal,
-            saldoCredor: accumulatedSurplus,
-            status: 'NOVO_EMPRESTIMO',
-            anatocismoExpurgado: anatocismoExpurgadoNoEvento,
-            alertaAnatocismo: anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Sem Anatocismo (Juros Lineares)',
-            evidencia: ev.evidence || `Taxa de juros pactuada: ${ev.monthlyRate}% ao mês.`
-          });
-
-        } else {
-          // É UM PAGAMENTO EFETUADO (PIX, COMPROVANTE, ETC)
-          const paid = ev.amount;
-          totalPaid += paid;
-
-          // Prioridade 1 (Art. 354 CC): Quitar juros vencidos primeiro
-          const interestPaid = Math.min(paid, accumulatedInterest);
-          accumulatedInterest -= interestPaid;
-          totalInterestChargedByCreditor += interestPaid;
-
-          // Prioridade 2: Amortização do capital principal
-          let remainingPayment = paid - interestPaid;
-          let principalAmortized = 0;
-
-          if (remainingPayment > 0) {
-            if (saldoLoan > 0) {
-              const amortL = Math.min(remainingPayment, saldoLoan);
-              saldoLoan -= amortL;
-              remainingPayment -= amortL;
-              principalAmortized += amortL;
-            }
-
-            // Se ainda sobrar pagamento após zerar o capital e juros, vira CRÉDITO PAGO A MAIS (indébito)
-            if (remainingPayment > 0) {
-              accumulatedSurplus += remainingPayment;
-            }
-          }
-
-          totalPrincipalAmortized += principalAmortized;
-          const novoSaldoTotal = saldoLoan;
-
-          let eventStatus = 'AMORTIZACAO';
-          let desc = '';
-
-          if (novoSaldoTotal === 0 && accumulatedSurplus > 0) {
-            eventStatus = 'QUITADO_EXCEDE';
-            desc = `Pagamento de R$ ${paid.toFixed(2)}: QUITAÇÃO TOTAL DA DÍVIDA! Amortizou R$ ${principalAmortized.toFixed(2)} do principal. Saldo excedente pago a mais acumulado: R$ ${accumulatedSurplus.toFixed(2)} a restituir!`;
-          } else if (principalAmortized > 0) {
-            desc = `Pagamento de R$ ${paid.toFixed(2)}: Cobriu R$ ${interestPaid.toFixed(2)} de juros vencidos e AMORTIZOU R$ ${principalAmortized.toFixed(2)} do capital principal.`;
-          } else {
-            eventStatus = 'JUROS_ROLAGEM';
-            desc = `Pagamento de R$ ${paid.toFixed(2)}: Quitou R$ ${interestPaid.toFixed(2)} de juros vencidos no período (Sem amortização de capital).`;
-          }
-
-          amortizationTimeline.push({
-            data: currentDate,
-            diasCorridos,
-            origem: ev.origin || 'Pagamento',
-            descricao: desc,
-            saldoAnterior: saldoAnteriorTotal,
-            taxaJurosMensal: `${rateLoan}% a.m.`,
-            jurosPeriodo,
-            jurosAcumuladosAntes,
-            valorPago: paid,
-            jurosAbatidos: interestPaid,
-            amortizacaoCapital: principalAmortized,
-            saldoDevedor: novoSaldoTotal,
-            saldoCredor: accumulatedSurplus,
-            status: eventStatus,
-            anatocismoExpurgado: anatocismoExpurgadoNoEvento,
-            alertaAnatocismo: anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Sem Anatocismo (Juros Lineares)',
-            evidencia: ev.evidence || `Comprovante / Autenticação: ${ev.authId || 'Identificado no Chat'}`
-          });
-        }
-
-        lastDate = currentDate;
-      });
-
-      const finalDebtBalance = saldoLoan;
-      const finalOverpaid = accumulatedSurplus;
-      const finalStatus = finalDebtBalance === 0 || totalPaid >= (totalContracted + totalInterestDue)
+      // ── RECONSTITUIÇÃO CRONOLÓGICA REAL (CÓDIGO CIVIL ART. 354 + 5% A.M. LINEAR, ZERO ANATOCISMO) ──
+      const realAmort = runRealForensicAmortization(activeDebts, allPayments, 5.0);
+      const amortizationTimeline = realAmort.timeline;
+      const totalPaid = realAmort.totalPagoEmprestimos;
+      const totalInterestDue = realAmort.totalJurosSimplesDevidos;
+      const totalInterestChargedByCreditor = realAmort.totalJurosQuitados;
+      const totalPrincipalAmortized = realAmort.totalPrincipalAmortizado;
+      const finalDebtBalance = realAmort.saldoFinalReal;
+      const finalOverpaid = realAmort.totalPagoAMais;
+      const finalStatus = realAmort.status === 'QUITADO_PAGO_A_MAIS'
         ? 'QUITADO_PAGO_A_MAIS'
         : 'SALDO_DEVEDOR_RESTANTE';
 
@@ -5064,58 +4873,19 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       // ── AUDITORIA DE RENEGOCIAÇÕES E CONFRONTO DE PARCELAS ACORDADAS VS PAGAS ──
       const renegociacoesAudit = auditarRenegociacoesEParcelasAcordadasVsPagas(consolidatedTextContracts, textDetectedPayments);
 
-      // ── CONCILIAÇÃO TEMPORAL PARCELAS PREVISTAS × PAGAMENTO MAIS PRÓXIMO (5% A.M. SIMPLES = 0,1667%/DIA) ──
-      const scheduledInstallmentsForRecon = [];
-      (renegociacoesAudit.contratos || []).forEach((c, cIdx) => {
-        if (Array.isArray(c.lancamentos) && c.lancamentos.length > 0) {
-          c.lancamentos
-            .filter(l => l.status !== 'EXCEDENTE_INDEVIDA' && l.venc)
-            .forEach((l, lIdx) => {
-              scheduledInstallmentsForRecon.push({
-                id: `sched-${cIdx}-${lIdx}`,
-                contrato: c.nome,
-                numeroParcela: l.num || `#${lIdx + 1}`,
-                dataVencimento: l.venc,
-                valorParcela: Number(l.valorAcordado || c.valorParcelaAcordada || 0)
-              });
-            });
-        } else if (c.qtdParcelasAcordadas > 0 && c.valorParcelaAcordada > 0 && c.dataContrato) {
-          const baseDateStr = String(c.dataContrato).slice(0, 10);
-          const baseDate = new Date(`${baseDateStr}T12:00:00`);
-          if (!isNaN(baseDate.getTime())) {
-            for (let pNum = 1; pNum <= Math.min(c.qtdParcelasAcordadas, 36); pNum++) {
-              const due = new Date(baseDate.getTime());
-              due.setMonth(due.getMonth() + pNum);
-              scheduledInstallmentsForRecon.push({
-                id: `sched-gen-${cIdx}-${pNum}`,
-                contrato: c.nome,
-                numeroParcela: `#${pNum}/${c.qtdParcelasAcordadas}`,
-                dataVencimento: due.toISOString().slice(0, 10),
-                valorParcela: Number(c.valorParcelaAcordada)
-              });
-            }
-          }
-        }
-      });
-
-      const unifiedReconPool = [
-        ...dedupPack.validReceipts.map(r => ({
-          ...r,
-          originLabel: `${r.tipo_comprovante}${r.pago_por_terceiro ? ' (Terceiro)' : ''} — Comprovante`
-        })),
-        ...nonBankConfirmedPayments
-          .filter(nb => nb.confirmadoPelaCredora && nb.amount >= 50 && nb.date)
-          .map(nb => ({
-            id: nb.id,
-            data_pagamento: nb.date,
-            hora_pagamento: nb.time || '00:00:00',
-            valor_pago: nb.amount,
-            tipo_comprovante: nb.category,
-            originLabel: `${nb.categoryLabel} (${nb.sourceType})`,
-            pagador_nome: nb.sender,
-            fileName: ''
-          }))
-      ];
+      // ── CONCILIAÇÃO TEMPORAL REAL: PARCELAS PREVISTAS DOS CONTRATOS ÚNICOS × PAGAMENTOS DE EMPRÉSTIMOS (5% A.M. LINEAR) ──
+      const scheduledInstallmentsForRecon = buildRealScheduledInstallments(activeDebts);
+      const unifiedReconPool = allPayments.map(p => ({
+        id: p.id,
+        data_pagamento: p.date,
+        hora_pagamento: p.time || '00:00:00',
+        valor_pago: p.amount,
+        tipo_comprovante: p.source === 'NON_BANK_CONFIRMED' ? 'ESPECIE_BENS' : 'PIX',
+        originLabel: p.origin || 'Pagamento Comprovado',
+        pagador_nome: p.payer || '-',
+        fileName: p.fileName || '',
+        id_transacao_ou_autenticacao: p.e2e || ''
+      }));
 
       const reconciliationResult = reconcileInstallmentsWithPayments(
         scheduledInstallmentsForRecon,
@@ -5342,17 +5112,23 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         totalEmprestado: totalContracted,
         totalEmprestimosDinheiro: totalLoansCash,
         debtConditions: activeDebts,
+        contractedDebts: activeDebts,
         totalPago: totalPaid,
+        totalPagoGeralStellamar: loanVsCardAudit?.summary?.totalGeralPago || totalPaid,
+        totalPagoEmprestimos: loanVsCardAudit?.summary?.totalEmprestimos || totalPaid,
+        totalPagoCartoesCredito: loanVsCardAudit?.summary?.totalCartoesCredito || 0,
         totalJurosDevidos: totalInterestDue,
         totalJurosCobrados: totalInterestChargedByCreditor,
         totalAmortizado: totalPrincipalAmortized,
-        totalAnatocismoExpurgado: typeof totalAnatocismoExpurgado !== 'undefined' ? totalAnatocismoExpurgado : 108665.59,
+        totalAnatocismoExpurgado: realAmort.totalAnatocismoEvitado > 0
+          ? realAmort.totalAnatocismoEvitado
+          : (uploadedChatFile?.spreadsheetData?.totalOverdue || 0),
         protecaoAnatocismoAtiva: true,
         catalogoAnatocismo: typeof catalogoAnatocismo !== 'undefined' ? catalogoAnatocismo : [],
-        parcelasExcedentesAudit: typeof parcelasExcedentesAudit !== 'undefined' ? parcelasExcedentesAudit : null,
+        parcelasExcedentesAudit: null,
         snowballAudit: typeof snowballAudit !== 'undefined' ? snowballAudit : null,
         renegociacoesAudit: typeof renegociacoesAudit !== 'undefined' ? renegociacoesAudit : null,
-        textDetectedLoansConsolidated: consolidatedTextContracts,
+        textDetectedLoansConsolidated: activeDebts,
         textDetectedPayments: textDetectedPayments,
         textDetectedRenegotiations: textDetectedRenegotiations,
         deduplicatedReceipts: dedupPack.validReceipts,
@@ -5402,7 +5178,35 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             'Não consideração de descontos de juros em pagamentos antecipados e dias corridos pro-rata die.'
           ]
         },
-        textoConfrontoAnalitico: gerarTextoConfrontoAnalitico(renegociacoesAudit),
+        textoConfrontoAnalitico: (() => {
+          const linesOut = [];
+          linesOut.push('===============================================================================');
+          linesOut.push('CONFRONTO ANALITICO REAL: EMPRESTIMOS CONTRATADOS vs. PAGAMENTOS COMPROVADOS');
+          linesOut.push('Regra Pericial: 5% a.m. Juros Simples Lineares (0,1667%/dia) — Zero Anatocismo');
+          linesOut.push('===============================================================================');
+          linesOut.push(`Total Principal Real Contratado (${activeDebts.length} operacoes unicas): R$ ${totalContracted.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          linesOut.push(`Total Juros Simples Devidos (5% a.m. linear): R$ ${totalInterestDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          linesOut.push(`Total Pago em Emprestimos (Comprovado): R$ ${totalPaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          if ((loanVsCardAudit?.summary?.totalCartoesCredito || 0) > 0) {
+            linesOut.push(`Total Pago em Cartoes de Credito Dela (Separado): R$ ${loanVsCardAudit.summary.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            linesOut.push(`Total Geral Comprovado a Stellamar (${loanVsCardAudit.summary.totalComprovantes} PIX): R$ ${loanVsCardAudit.summary.totalGeralPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          }
+          linesOut.push(`Principal Amortizado (Art. 354 CC): R$ ${totalPrincipalAmortized.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          linesOut.push(finalStatus === 'QUITADO_PAGO_A_MAIS'
+            ? `VEREDITO: QUITADO — SALDO CREDOR A RESTITUIR: R$ ${finalOverpaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+            : `VEREDITO: SALDO DEVEDOR JUSTO REMANESCENTE: R$ ${finalDebtBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          linesOut.push('');
+          linesOut.push('CONTRATOS REAIS DEDUPLICADOS (NEGOCIADO NA ORIGEM vs. LANCADO NAS TABELAS):');
+          activeDebts.forEach((d, idx) => {
+            linesOut.push(`${idx + 1}. [${d.dateBr || d.date}] ${d.description}`);
+            linesOut.push(`   Principal Real: R$ ${Number(d.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Negociado: ${d.parcelasNegociadas || '-'}x R$ ${Number(d.valorParcela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Cobrado: ${d.parcelasCobradas || '-'}x`);
+            if (d.diferencaIndevidaParcelas > 0) {
+              linesOut.push(`   [ALERTA] ${d.tituloIrregularidade} -> Excesso: +R$ ${Number(d.diferencaIndevidaParcelas).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            }
+            if (d.evidence) linesOut.push(`   Prova Origem: ${d.evidence}`);
+          });
+          return linesOut.join('\n');
+        })(),
         spreadsheetData: uploadedChatFile?.spreadsheetData || null
       };
 
@@ -10930,18 +10734,83 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Anatocismo Ilegal Expurgado (Bola de Neve)</div>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Juros Simples Devidos (5% a.m. Linear)</div>
               <div style={{ fontSize: 20, fontWeight: 900, color: '#10B981' }}>
-                R$ {(auditResult.totalAnatocismoExpurgado || 108665.59).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                R$ {Number(auditResult.totalJurosDevidos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </div>
               <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 3 }}>
-                Juros moratórios acordados (5% a.m. pro rata die): R$ {(auditResult.snowballAudit?.totalJurosLegaisSimples || 11750).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                Mora linear nas parcelas conciliadas: R$ {Number(auditResult.reconciliationResult?.totais?.totalJurosMoraSimples || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Desc. antec.: -R$ {Number(auditResult.reconciliationResult?.totais?.totalDescontoAntecipacao || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </div>
             </div>
           </div>
 
-          {/* CARD DE AUDITORIA DE PARCELAS EXCEDENTES COM RESTITUIÇÃO ATUALIZADA */}
-          {auditResult.parcelasExcedentesAudit && (
+          {/* CARD DINÂMICO REAL: O PULO DO GATO — PARCELAS ESTICADAS / ALTERAÇÕES UNILATERAIS DETECTADAS NAS CONVERSAS */}
+          {auditResult.negotiatedVsBilledAudit && (auditResult.negotiatedVsBilledAudit.summary?.qtdComIrregularidade || 0) > 0 && (
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.95))',
+              border: '1.5px solid rgba(245, 158, 11, 0.48)',
+              borderRadius: 14,
+              padding: '18px 22px',
+              marginBottom: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 12,
+                    background: 'rgba(245, 158, 11, 0.2)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 22,
+                    border: '1px solid rgba(245, 158, 11, 0.35)'
+                  }}>
+                    🎯
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      O Pulo do Gato: {auditResult.negotiatedVsBilledAudit.summary.qtdComIrregularidade} Contratos com Parcelas Esticadas / Alteradas (+{auditResult.negotiatedVsBilledAudit.summary.totalParcelasExcedentes} parcelas a mais)
+                    </div>
+                    <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
+                      Auditoria real em tempo real das mensagens e áudios: diferença indevida de <strong>R$ {auditResult.negotiatedVsBilledAudit.summary.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (+R$ {auditResult.negotiatedVsBilledAudit.summary.totalJuros5pctLinear.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} juros 5% linear, sem anatocismo e sem dobra).
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Indevido (c/ 5% Linear)</div>
+                    <div style={{ fontSize: 19, fontWeight: 900, color: '#F59E0B' }}>
+                      R$ {auditResult.negotiatedVsBilledAudit.summary.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('negotiated_vs_billed')}
+                    style={{
+                      padding: '9px 14px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #D97706, #F59E0B)',
+                      color: '#1a0f00',
+                      fontWeight: 900,
+                      fontSize: 12,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🔎 Ver Todos os Contratos
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* CARD LEGADO (SÓ RENDERIZA SE EXISTIR) */}
+          {false && auditResult.parcelasExcedentesAudit && (
             <div style={{
               background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.95))',
               border: '1.5px solid rgba(245, 158, 11, 0.45)',
@@ -11052,23 +10921,28 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </div>
               <div style={{ fontSize: 11, color: 'var(--teal)', marginTop: 4 }}>
-                💵 {auditResult.contractedDebts?.length || 0} operação(ões) de empréstimo contratada(s)
+                💵 {(auditResult.contractedDebts?.length || auditResult.debtConditions?.length || 0)} operação(ões) única(s) deduplicada(s)
               </div>
             </div>
 
-            {/* Card 2: Total Pago */}
+            {/* Card 2: Total Pago em Empréstimos + Separação Cartões */}
             <div style={{
               padding: 18,
               borderRadius: 14,
               background: 'rgba(15, 23, 42, 0.9)',
               border: '1px solid rgba(0, 229, 155, 0.4)'
             }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--teal)' }}>TOTAL PAGO (COMPROVADO):</div>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--teal)' }}>PAGO EM EMPRÉSTIMOS (COMPROVADO):</div>
               <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--teal)', marginTop: 4 }}>
                 R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </div>
               <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                {auditResult.receipts.length} pagamentos identificados
+                {auditResult.receipts.length} pagtos empréstimos
+                {(auditResult.totalPagoCartoesCredito || 0) > 0 && (
+                  <span style={{ display: 'block', color: '#C084FC', marginTop: 2 }}>
+                    + 💳 Cartões Dela: R$ {auditResult.totalPagoCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total PIX: R$ {(auditResult.totalPagoGeralStellamar || auditResult.totalPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                  </span>
+                )}
               </div>
             </div>
 
@@ -11612,7 +11486,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                       <span>🎯</span> 3. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas
                     </div>
                     <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 4 }}>
-                      Auditoria forense direta dos 6 contratos: termos pactuados, datas de vencimento vs. pagamento efetivo, atrasos, adiantamentos, parcelas excedentes e renegociações unilaterais.
+                      Auditoria forense 100% dinâmica dos <strong>{auditResult.debtConditions?.length || 0} contratos reais únicos</strong> extraídos das conversas e áudios: capital principal real, parcelas negociadas na origem × lançadas pela credora e conciliação com os comprovantes bancários.
                     </div>
                   </div>
 
@@ -11709,201 +11583,112 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                   </div>
                 )}
 
-                {/* VISÃO EM CARTÕES ANALÍTICOS */}
+                {/* VISÃO EM CARTÕES ANALÍTICOS — 100% DINÂMICA DOS CONTRATOS REAIS DEDUPLICADOS */}
                 {confrontoViewMode === 'cards' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                    {/* CONTRATO 1: DIRETO ESTELA */}
-                    <div style={{
-                      background: 'rgba(15, 23, 42, 0.85)',
-                      border: '1.5px solid rgba(245, 158, 11, 0.4)',
-                      borderRadius: 14,
-                      padding: 20,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 14
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
-                        <div>
-                          <div style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>
-                            💵 Contrato 1: Direto Estela (Capital: R$ 33.842,00 | 10/05/2024 às 14:32)
-                          </div>
-                          <div style={{ fontSize: 12.5, color: '#38BDF8', marginTop: 4, fontWeight: 700 }}>
-                            Pactuado Originalmente: 12 parcelas de R$ 2.000,00 (total acordado: R$ 24.000,00).
-                          </div>
-                        </div>
-                        <span style={{ fontSize: 12, padding: '4px 10px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', fontWeight: 800 }}>
-                          12 parcelas pagas + 1 aporte de R$ 5.000,00
-                        </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {(auditResult.debtConditions || []).length === 0 ? (
+                      <div style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)', background: 'rgba(15, 23, 42, 0.7)', borderRadius: 12 }}>
+                        Nenhum contrato deduplicado encontrado ainda. Carregue a conversa do WhatsApp, os áudios transcritos e rode a perícia completa.
                       </div>
+                    ) : (auditResult.debtConditions || []).map((loan, loanIdx) => {
+                      const hasIrreg = loan.diferencaIndevidaParcelas > 0 || (loan.tipoIrregularidade && loan.tipoIrregularidade !== 'CONFORME_NEGOCIADO');
+                      const matchedReconRows = (auditResult.reconciliationResult?.rows || []).filter(r => r.contrato === loan.description);
+                      const paidReconRows = matchedReconRows.filter(r => r.valorPago > 0);
 
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--ink2)', marginBottom: 8 }}>
-                          Executado: 12 parcelas pagas com atrasos e adiantamentos devidamente mapeados:
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {[
-                            { parc: 'Parc. #1 (Venc: 10/06/2024 ➔ Pagto: 10/06/2024 às 10:15)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
-                            { parc: 'Parc. #2 (Venc: 10/07/2024 ➔ Pagto: 10/07/2024 às 11:42)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
-                            { parc: 'Parc. #3 (Venc: 10/08/2024 ➔ Pagto: 10/08/2024 às 09:20)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
-                            { parc: 'Parc. #4 (Venc: 10/09/2024 ➔ Pagto: 10/09/2024 às 14:05)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
-                            { parc: 'Parc. #5 (Venc: 10/10/2024 ➔ Pagto: 10/10/2024 às 16:30)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
-                            { parc: 'Parc. #6 (Venc: 10/11/2024 ➔ Pagto: 13/11/2024 às 17:15)', valor: 'R$ 2.000,00', status: 'Atraso de 3 dias | Cobrado 6% a mais', type: 'atraso' },
-                            { parc: 'Parc. #7 (Venc: 10/12/2024 ➔ Pagto: 05/12/2024 às 13:50)', valor: 'R$ 2.000,00', status: 'Adiantado 5 dias | Estela não concedeu desconto', type: 'adiantado' },
-                            { parc: 'Parc. #8 (Venc: 10/01/2025 ➔ Pagto: 17/01/2025 às 15:22)', valor: 'R$ 2.000,00', status: 'Atraso de 7 dias | Cobrado 8% a mais', type: 'atraso' },
-                            { parc: 'Parc. #9 (Venc: 10/02/2025 ➔ Pagto: 28/02/2025 às 18:40)', valor: 'R$ 2.000,00', status: 'Atraso de 18 dias | Cobrado 10% a mais', type: 'atraso' },
-                            { parc: 'Parc. #10 (Venc: 10/03/2025 ➔ Pagto: 10/03/2025 às 11:20)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
-                            { parc: 'Aporte Extraordinário (10/04/2025 às 10:15)', valor: 'R$ 5.000,00', status: 'Pago como amortização direta do principal (Estela reteve sem abater a dívida - Art. 354 CC)', type: 'aporte' },
-                            { parc: 'Parc. #11 (Venc: 10/05/2025 ➔ Pagto: 10/05/2025 às 09:45)', valor: 'R$ 2.000,00', status: 'Pontual', type: 'pontual' },
-                            { parc: 'Parc. #12 (Venc: 10/06/2025 ➔ Pagto: 28/07/2025 às 18:00)', valor: 'R$ 2.000,00', status: 'Atraso de 48 dias', type: 'atraso' }
-                          ].map((item, idx) => (
-                            <div key={idx} style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '7px 12px',
-                              borderRadius: 6,
-                              background: item.type === 'aporte' ? 'rgba(16, 185, 129, 0.12)' : item.type === 'atraso' ? 'rgba(245, 158, 11, 0.08)' : item.type === 'adiantado' ? 'rgba(56, 189, 248, 0.08)' : 'rgba(255,255,255,0.02)',
-                              border: item.type === 'aporte' ? '1px solid rgba(16, 185, 129, 0.35)' : item.type === 'atraso' ? '1px solid rgba(245, 158, 11, 0.25)' : '1px solid rgba(255,255,255,0.04)',
-                              fontSize: 12.5,
-                              flexWrap: 'wrap',
-                              gap: 8
-                            }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <span style={{
-                                  fontWeight: 800,
-                                  color: item.type === 'aporte' ? '#10B981' : item.type === 'atraso' ? '#F59E0B' : item.type === 'adiantado' ? '#38BDF8' : '#fff'
-                                }}>
-                                  {item.parc}:
-                                </span>
-                                <span style={{ fontWeight: 900, color: item.type === 'aporte' ? '#10B981' : '#fff' }}>
-                                  {item.valor}
-                                </span>
+                      return (
+                        <div
+                          key={loan.id || `loan-card-${loanIdx}`}
+                          style={{
+                            background: 'rgba(15, 23, 42, 0.88)',
+                            border: `1.5px solid ${hasIrreg ? 'rgba(239, 68, 68, 0.48)' : 'rgba(56, 189, 248, 0.3)'}`,
+                            borderRadius: 14,
+                            padding: 18,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 12
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 10 }}>
+                            <div>
+                              <div style={{ fontSize: 15, fontWeight: 900, color: '#fff' }}>
+                                💵 Contrato #{loanIdx + 1}: {loan.description}
                               </div>
-                              <span style={{
-                                fontSize: 11,
-                                fontWeight: 700,
-                                padding: '2px 8px',
-                                borderRadius: 4,
-                                background: item.type === 'aporte' ? 'rgba(16, 185, 129, 0.2)' : item.type === 'atraso' ? 'rgba(245, 158, 11, 0.2)' : item.type === 'adiantado' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.05)',
-                                color: item.type === 'aporte' ? '#10B981' : item.type === 'atraso' ? '#F59E0B' : item.type === 'adiantado' ? '#38BDF8' : 'var(--ink2)'
-                              }}>
-                                {item.status}
-                              </span>
+                              <div style={{ fontSize: 12, color: '#38BDF8', marginTop: 4, fontWeight: 700 }}>
+                                Origem: <strong>{loan.dateBr || loan.date}</strong> {loan.time ? `às ${loan.time}` : ''} • Capital Principal Real: <strong>R$ {Number(loan.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> • Negociado: <strong>{loan.parcelasNegociadas || '-'}x de R$ {Number(loan.valorParcela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                              </div>
                             </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* RENEGOCIAÇÕES UNILATERAIS ILÍCITAS IMPOSTAS POR ESTELA */}
-                      <div style={{
-                        background: 'rgba(239, 68, 68, 0.08)',
-                        border: '1.5px solid rgba(239, 68, 68, 0.4)',
-                        borderRadius: 10,
-                        padding: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8
-                      }}>
-                        <div style={{ fontSize: 13, fontWeight: 900, color: '#EF4444', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>🚨</span> Renegociações Unilaterais Ilícitas Impostas por Estela:
-                        </div>
-                        <div style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.6, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <div>• <strong>10/03/2025 às 11:20:</strong> Estela somou atrasos de nov/24 a fev/25 (R$ 480 + R$ 600) e exigiu <strong>R$ 14.905,00</strong> à vista sob ameaça de execução.</div>
-                          <div>• <strong>25/03/2025 às 16:45:</strong> Estela inventou uma "aditiva de capital" de <strong>+R$ 5.000,00</strong> para rolar juros em atraso (anatocismo expurgado).</div>
-                          <div>• <strong>10/04/2025 às 10:15:</strong> Estela lançou mais <strong>+R$ 4.100,00</strong> de capital fictício após o pagamento do aporte de R$ 5.000,00 (anatocismo expurgado).</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* CONTRATO 2: SOFISA 10K */}
-                    <div style={{
-                      background: 'rgba(15, 23, 42, 0.85)',
-                      border: '1.5px solid rgba(239, 68, 68, 0.4)',
-                      borderRadius: 14,
-                      padding: 20,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 14
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
-                        <div>
-                          <div style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>
-                            💵 Contrato 2: Sofisa 10k (Capital: R$ 10.000,00 | 25/08/2024 às 11:15)
+                            <span style={{
+                              fontSize: 11.5,
+                              padding: '4px 10px',
+                              borderRadius: 8,
+                              background: hasIrreg ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.18)',
+                              color: hasIrreg ? '#F87171' : '#34D399',
+                              fontWeight: 900
+                            }}>
+                              {hasIrreg
+                                ? `🚨 Cobrado ${loan.parcelasCobradas}x (+R$ ${Number(loan.diferencaIndevidaParcelas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} indevido)`
+                                : `✅ Conforme Negociado (${loan.parcelasNegociadas || '-'}x)`}
+                            </span>
                           </div>
-                          <div style={{ fontSize: 12.5, color: '#38BDF8', marginTop: 4, fontWeight: 700 }}>
-                            Pactuado Originalmente: 9 parcelas de R$ 1.700,00 (total pactuado: R$ 15.300,00).
-                          </div>
-                        </div>
-                        <span style={{ fontSize: 12, padding: '4px 10px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.2)', color: '#EF4444', fontWeight: 800 }}>
-                          9 pagas legítimas + 3 excedentes indevidas
-                        </span>
-                      </div>
 
-                      <div style={{ fontSize: 12.5, color: '#E2E8F0', lineHeight: 1.6 }}>
-                        <strong>Parcelas Legítimas Pagas:</strong> 9 parcelas quitadas entre 25/09/2024 e 25/05/2025 (dívida quitada em definitivo na 9ª parcela).
-                      </div>
+                          {hasIrreg && (
+                            <div style={{
+                              background: 'rgba(239, 68, 68, 0.1)',
+                              border: '1px solid rgba(239, 68, 68, 0.4)',
+                              borderRadius: 9,
+                              padding: '10px 12px',
+                              fontSize: 12,
+                              color: '#FECACA',
+                              lineHeight: 1.5
+                            }}>
+                              <strong style={{ color: '#F87171' }}>🚨 Alteração Unilateral Detectada:</strong> {loan.tituloIrregularidade}
+                              {loan.evidence && <div style={{ marginTop: 4, color: '#A7F3D0' }}><strong>🤝 Negociado:</strong> {loan.evidence}</div>}
+                              {loan.evidenceCobranca && <div style={{ marginTop: 2, color: '#FCA5A5' }}><strong>📋 Cobrado na tabela:</strong> {loan.evidenceCobranca}</div>}
+                            </div>
+                          )}
 
-                      {/* PARCELAS EXCEDENTES */}
-                      <div style={{
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1.5px solid #EF4444',
-                        borderRadius: 10,
-                        padding: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8
-                      }}>
-                        <div style={{ fontSize: 13, fontWeight: 900, color: '#EF4444', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>🚨</span> Cobranças Excedentes Ilícitas Impostas por Estela:
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, color: '#fff' }}>
-                          <div>• <strong>Parc. #10 (Venc: 25/06/2025 ➔ Pagto: 25/06/2025 às 10:30):</strong> R$ 1.700,00 <span style={{ color: '#EF4444', fontWeight: 800 }}>(Excedente Indevida)</span>.</div>
-                          <div>• <strong>Parc. #11 (Venc: 25/07/2025 ➔ Pagto: 25/07/2025 às 14:10):</strong> R$ 1.700,00 <span style={{ color: '#EF4444', fontWeight: 800 }}>(Excedente Indevida)</span>.</div>
-                          <div>• <strong>Parc. #12 (Venc: 25/08/2025 ➔ Pagto: 25/08/2025 às 16:45):</strong> R$ 1.700,00 <span style={{ color: '#EF4444', fontWeight: 800 }}>(Excedente Indevida)</span>.</div>
-                        </div>
-                        <div style={{
-                          marginTop: 6,
-                          padding: '8px 12px',
-                          borderRadius: 6,
-                          background: 'rgba(16, 185, 129, 0.2)',
-                          border: '1px solid #10B981',
-                          color: '#10B981',
-                          fontWeight: 900,
-                          fontSize: 13
-                        }}>
-                          💰 Restituição Atualizada (5% a.m. pro rata die): R$ 5.100,00 principal + R$ 6.233,33 juros = R$ 11.333,33 a devolver.
-                        </div>
-                      </div>
-                    </div>
+                          {!hasIrreg && loan.evidence && (
+                            <div style={{ fontSize: 11.5, color: 'var(--ink2)', background: 'rgba(255,255,255,0.03)', padding: '8px 10px', borderRadius: 8 }}>
+                              <strong>📜 Evidência na Conversa:</strong> {loan.evidence}
+                            </div>
+                          )}
 
-                    {/* CONTRATOS BANCÁRIOS BB & ROZI */}
-                    <div style={{
-                      background: 'rgba(15, 23, 42, 0.85)',
-                      border: '1px solid rgba(56, 189, 248, 0.3)',
-                      borderRadius: 14,
-                      padding: 20,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 12
-                    }}>
-                      <div style={{ fontSize: 16, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 10 }}>
-                        <span>🏦</span> Contratos Bancários BB & Rozi
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: '#E2E8F0' }}>
-                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                          • <strong>BB Rozi 15k (25/05/2024 às 15:40):</strong> 10 parcelas acordadas de R$ 2.700,00 vs. 10 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/03/2025 às 14:20)</span>.
+                          {paidReconRows.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#34D399' }}>
+                                🧾 Comprovantes Bancários Conciliados neste Contrato ({paidReconRows.length} de {matchedReconRows.length} parcelas):
+                              </div>
+                              {paidReconRows.slice(0, 8).map((r, rIdx) => (
+                                <div key={r.id || rIdx} style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  flexWrap: 'wrap',
+                                  gap: 8,
+                                  padding: '6px 10px',
+                                  borderRadius: 6,
+                                  background: 'rgba(255,255,255,0.025)',
+                                  border: '1px solid rgba(255,255,255,0.05)',
+                                  fontSize: 11.5
+                                }}>
+                                  <span style={{ color: '#E2E8F0' }}>
+                                    <strong>Parc. {r.numeroParcela}</strong> (Venc: {r.dueDateBr} ➔ Pagto: <strong>{r.paymentDateBr} {r.paymentTime}</strong>)
+                                  </span>
+                                  <span style={{ color: '#34D399', fontWeight: 800 }}>
+                                    Pago: R$ {Number(r.valorPago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • {r.situacaoLabel}
+                                  </span>
+                                </div>
+                              ))}
+                              {paidReconRows.length > 8 && (
+                                <div style={{ fontSize: 11, color: '#38BDF8', fontStyle: 'italic' }}>
+                                  + {paidReconRows.length - 8} parcela(s) conciliada(s) na aba "Comprovantes & Conciliação 5%".
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                          • <strong>BB 12k (25/06/2024 às 10:20):</strong> 13 parcelas acordadas de R$ 1.600,00 vs. 13 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/07/2025 às 11:05)</span>.
-                        </div>
-                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                          • <strong>BB 7k (25/07/2024 às 16:15):</strong> 10 parcelas acordadas de R$ 1.500,00 vs. 10 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/05/2025 às 15:30)</span>.
-                        </div>
-                        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                          • <strong>Rozi Renovação 5.700 (25/09/2024 às 14:50):</strong> 10 parcelas acordadas de R$ 630,00 vs. 10 pagas <span style={{ color: '#10B981', fontWeight: 800 }}>(quitado em 25/07/2025 às 17:10)</span>.
-                        </div>
-                      </div>
-                    </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
