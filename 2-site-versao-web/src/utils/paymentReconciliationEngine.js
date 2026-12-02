@@ -119,12 +119,32 @@ function parseTimeToSec(timeStr) {
   return parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3] || '0', 10);
 }
 
-export function deduplicatePaymentReceipts(rawReceipts = []) {
+export const TARGET_BENEFICIARY_NAME = 'Stellamar Horrana Alves Feitosa Vilardi';
+
+export function isBeneficiaryStellamar(favorecidoNome) {
+  const norm = String(favorecidoNome || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!norm) return false;
+  if (norm.includes('STELLAMAR')) return true;
+  if (norm.includes('HORRANA') && (norm.includes('VILARDI') || norm.includes('FEITOSA') || norm.includes('ALVES'))) return true;
+  if (norm.includes('FEITOSA VILARDI')) return true;
+  if (/^STELLA\s+.*(HORRANA|VILARDI|FEITOSA)/.test(norm)) return true;
+  return false;
+}
+
+export function deduplicatePaymentReceipts(rawReceipts = [], options = {}) {
+  const { onlyTargetBeneficiary = true } = options;
   const seenHashes = new Map();
   const seenE2E = new Map();
   const validReceipts = [];
   const duplicateReceipts = [];
   const invalidReceipts = [];
+  const excludedOtherBeneficiary = [];
 
   for (let idx = 0; idx < rawReceipts.length; idx++) {
     const r = rawReceipts[idx];
@@ -157,6 +177,12 @@ export function deduplicatePaymentReceipts(rawReceipts = []) {
       duplicateReason: '',
       duplicateOf: ''
     };
+
+    // Filtro estrito de favorecido: retira pagamentos feitos para outras pessoas/empresas
+    if (onlyTargetBeneficiary && normalized.favorecido_nome && !isBeneficiaryStellamar(normalized.favorecido_nome)) {
+      excludedOtherBeneficiary.push(normalized);
+      continue;
+    }
 
     // Camada 1: Hash SHA-256 binário idêntico
     if (normalized.sha256 && seenHashes.has(normalized.sha256)) {
@@ -225,6 +251,7 @@ export function deduplicatePaymentReceipts(rawReceipts = []) {
     validReceipts,
     duplicateReceipts,
     invalidReceipts,
+    excludedOtherBeneficiary,
     summary: {
       totalAnalisados: rawReceipts.length,
       totalValidos: validReceipts.length,
@@ -232,6 +259,8 @@ export function deduplicatePaymentReceipts(rawReceipts = []) {
       totalDuplicados: duplicateReceipts.length,
       valorEvitadoDuplicados: round2(duplicateReceipts.reduce((s, r) => s + r.valor_pago, 0)),
       totalInvalidos: invalidReceipts.length,
+      totalExcluidosOutroFavorecido: excludedOtherBeneficiary.length,
+      valorExcluidoOutroFavorecido: round2(excludedOtherBeneficiary.reduce((s, r) => s + r.valor_pago, 0)),
       totalPagosPorTerceiros: validReceipts.filter(r => r.pago_por_terceiro).length
     }
   };
