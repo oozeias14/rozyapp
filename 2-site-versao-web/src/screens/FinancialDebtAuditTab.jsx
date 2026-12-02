@@ -1625,6 +1625,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   // ── RESULTADOS E LAUDO PERICIAL ──
   const [auditResult, setAuditResult] = useState(null);
+  const resultsSectionRef = useRef(null);
   const [activeTab, setActiveTab] = useState('confronto_analitico'); // 'confronto_analitico' | 'gatos_audit' | 'delays_snowball' | 'summary' | 'negotiations_audit' | 'dialogue' | 'receipts' | 'transcripts'
   const [confrontoViewMode, setConfrontoViewMode] = useState('cards'); // 'cards' | 'text'
   const [confrontoCopied, setConfrontoCopied] = useState(false);
@@ -5406,9 +5407,18 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       };
 
       setAuditResult(finalResult);
+      setWizardStep(4);
       setActiveTab('confronto_analitico');
       setAuditProgress({ current: 100, total: 100, stepLabel: 'Perícia Concluída com Sucesso!' });
       addLog('🏁 PERÍCIA FINALIZADA COM SUCESSO! Resultados, planilha Excel e arquivo de transcrição prontos para download.', 'success');
+
+      // Fecha automaticamente o pop-up de progresso e leva direto para os resultados e botões de download
+      setTimeout(() => {
+        setShowAuditProgressModal(false);
+        setTimeout(() => {
+          resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 180);
+      }, 900);
 
       // Limpa checkpoint pois a perícia foi concluída com sucesso total
       await clearAuditCheckpoint();
@@ -8011,7 +8021,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
       {/* POP-UP MODAL COM CRONÔMETRO REGRESSIVO DE 3 MINUTOS (180s) & FEED AO VIVO DE CONVERSAS E ÁUDIOS */}
       {showAuditProgressModal && (
         <div className="modal-bg" style={{ zIndex: 14500, backdropFilter: 'blur(10px)', background: 'rgba(3, 7, 18, 0.88)' }}>
-          <div className="modal" style={{ maxWidth: 760, width: '95%', maxHeight: '92vh', padding: 24, display: 'flex', flexDirection: 'column', gap: 14, border: '1px solid rgba(0, 229, 155, 0.45)', boxShadow: '0 12px 48px rgba(0, 229, 155, 0.25)', overflow: 'hidden' }}>
+          <div className="modal" style={{ maxWidth: 780, width: '95%', maxHeight: '92vh', padding: 20, display: 'flex', flexDirection: 'column', gap: 12, border: '1px solid rgba(0, 229, 155, 0.45)', boxShadow: '0 12px 48px rgba(0, 229, 155, 0.25)', overflowY: 'auto' }}>
             
             {/* Cabeçalho */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
@@ -8108,6 +8118,65 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                 }} />
               </div>
             </div>
+
+            {/* BARRA DE AÇÃO IMEDIATA NO TOPO QUANDO A PERÍCIA TERMINA */}
+            {!isAuditing && auditResult && (
+              <div style={{
+                background: 'rgba(16, 185, 129, 0.16)',
+                border: '1.5px solid rgba(16, 185, 129, 0.55)',
+                borderRadius: 10,
+                padding: '10px 14px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 8
+              }}>
+                <span style={{ fontSize: 12.5, fontWeight: 900, color: '#6EE7B7' }}>
+                  ✅ Resultados, Tabelas e Downloads Prontos!
+                </span>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAuditProgressModal(false);
+                      setWizardStep(4);
+                      setTimeout(() => {
+                        resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 120);
+                    }}
+                    style={{
+                      padding: '8px 16px',
+                      borderRadius: 8,
+                      background: 'linear-gradient(135deg, #00E59B, #10B981)',
+                      border: 'none',
+                      color: '#04120c',
+                      fontWeight: 900,
+                      fontSize: 12.5,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📊 Abrir Resultados & Downloads Agora
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportAuditToExcel}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: 'rgba(56, 189, 248, 0.2)',
+                      border: '1px solid rgba(56, 189, 248, 0.5)',
+                      color: '#38BDF8',
+                      fontWeight: 800,
+                      fontSize: 12,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📥 Baixar Excel (.xlsx)
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* TELEMETRIA MINUCIOSA AO VIVO: CONFERÊNCIA SEM PULAR MENSAGENS */}
             <div style={{
@@ -8489,7 +8558,8 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                     border: '1px solid rgba(255, 255, 255, 0.1)',
                     borderRadius: 12,
                     padding: 14,
-                    height: 360,
+                    minHeight: 160,
+                    maxHeight: '32vh',
                     overflowY: 'auto',
                     display: 'flex',
                     flexDirection: 'column',
@@ -9991,373 +10061,6 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
         </div>
 
         {/* Navegação da Etapa 3 */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 10 }}>
-          <button
-            type="button"
-            onClick={() => setWizardStep(2)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '10px 18px',
-              borderRadius: 10,
-              background: 'rgba(255,255,255,0.06)',
-              border: '1px solid var(--line)',
-              color: '#fff',
-              fontSize: 12.5,
-              fontWeight: 800,
-              cursor: 'pointer'
-            }}
-          >
-            ⬅ Voltar para Etapa 2
-          </button>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => setWizardStep(4)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '12px 24px',
-                borderRadius: 10,
-                background: 'var(--teal)',
-                color: '#081018',
-                fontSize: 13.5,
-                fontWeight: 900,
-                border: 'none',
-                cursor: 'pointer',
-                boxShadow: '0 4px 15px rgba(0, 229, 155, 0.35)'
-              }}
-            >
-              Avançar para Etapa 4: Análise & Laudo ➔
-            </button>
-          </div>
-        </div>
-      </div>
-    )}
-
-      {/* ────────────────── ETAPA 4: EXECUTAR PERÍCIA & RESULTADOS DO LAUDO ────────────────── */}
-      {wizardStep === 4 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-
-
-
-          {/* RESUMO DAS ETAPAS ANTERIORES E AÇÕES DE RETORNO */}
-          <div style={{
-            background: 'rgba(15, 23, 42, 0.9)',
-            border: '1px solid var(--line)',
-            borderRadius: 16,
-            padding: 20,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>🚀</span> Etapa 4: Executar Perícia Forense & Gerar Laudo
-              </div>
-              <button
-                type="button"
-                onClick={() => setWizardStep(1)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '6px 14px',
-                  borderRadius: 8,
-                  background: 'rgba(255,255,255,0.06)',
-                  border: '1px solid var(--line)',
-                  color: 'var(--teal)',
-                  fontSize: 12,
-                  fontWeight: 800,
-                  cursor: 'pointer'
-                }}
-              >
-                ⚙️ Ajustar Configurações
-              </button>
-            </div>
-
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: 10,
-              padding: 12,
-              borderRadius: 10,
-              background: 'rgba(0,0,0,0.3)',
-              border: '1px solid rgba(255,255,255,0.05)'
-            }}>
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>👤 CREDOR / ALVO:</div>
-                <div style={{ fontSize: 13.5, fontWeight: 900, color: '#fff', marginTop: 2 }}>
-                  {selectedContact?.name || 'Credor'}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--teal)', fontWeight: 800, fontFamily: 'monospace', marginTop: 2 }}>
-                  📞 {selectedContact?.displayPhone || (selectedContact?.phone ? formatPhoneBR(selectedContact.phone) : '') || manualPhone || (uploadedChatFile ? uploadedChatFile.name : 'Não selecionado')}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>⚙️ MODO DE EMPRÉSTIMO:</div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#38BDF8', marginTop: 2 }}>
-                  {step2Mode === 'auto' ? '🤖 Automático (Robô & IA)' : '📝 Manual'}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
-                  {step2Mode === 'auto'
-                    ? `${autoDetectedDebts.length} débito(s) pré-escaneado(s)`
-                    : `${debtConditions.length} empréstimo(s) cadastrado(s)`}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>🧾 COMPROVANTES:</div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#10B981', marginTop: 2 }}>
-                  {manualTotalPaidSaved > 0
-                    ? `R$ ${manualTotalPaidSaved.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
-                    : `${uploadedReceipts.length} anexo(s) + WhatsApp`}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
-                  {manualTotalPaidSaved > 0 ? 'Total pago fixado manualmente' : 'Leitura de OCR e histórico'}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>🎙️ TRANSCRIÇÃO DE ÁUDIOS:</div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#F59E0B', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {audioTranscriptionMode === 'financial_priority' ? '🎯 Filtro Financeiro' : audioTranscriptionMode === 'skip' ? '⚡ Rápido (Sem Áudio)' : '🎙️ Todos os Áudios'}
-                  <button
-                    type="button"
-                    onClick={() => setShowApiKeyModal(true)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#38BDF8',
-                      fontSize: 11,
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
-                      padding: 0
-                    }}
-                  >
-                    [Configurar]
-                  </button>
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
-                  {audioTranscriptionMode === 'financial_priority'
-                    ? 'Foca em áudios de empréstimos, juros e acordos'
-                    : audioTranscriptionMode === 'skip'
-                    ? '100% dos textos/planilhas em segundos (0 cota)'
-                    : 'Transcreve todos os áudios sequencialmente'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* STATUS DE TRANSCRIÇÕES PRÉ-PROCESSADAS IMPORTADAS */}
-          {importedTranscriptsMeta && (
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.12), rgba(15, 23, 42, 0.95))',
-              border: '1.5px solid rgba(56, 189, 248, 0.4)',
-              borderRadius: 14,
-              padding: '14px 18px',
-              marginBottom: 16,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 24 }}>⚡</span>
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {importedTranscriptsMeta.count} Áudios de Voz Vinculados
-                    <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(0, 229, 155, 0.2)', color: 'var(--teal)', fontWeight: 800 }}>
-                      0ms Espera / Sem Cota
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
-                    Período histórico: <strong style={{ color: '#fff' }}>{importedTranscriptsMeta.firstDate}</strong> até <strong style={{ color: '#fff' }}>{importedTranscriptsMeta.lastDate}</strong> ({importedTranscriptsMeta.fileName})
-                  </div>
-                </div>
-              </div>
-
-              <label style={{
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                color: '#fff',
-                borderRadius: 8,
-                padding: '6px 12px',
-                fontSize: 11,
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}>
-                🔄 Atualizar JSON
-                <input
-                  type="file"
-                  accept=".json"
-                  style={{ display: 'none' }}
-                  onChange={handleImportTranscriptsJson}
-                />
-              </label>
-            </div>
-          )}
-
-          {/* CARD DE RECUPERAÇÃO DE BACKUP AUTOMÁTICO CASO EXISTA */}
-          {checkpointMeta && !isAuditing && (
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98))',
-              border: '2px solid rgba(0, 229, 155, 0.45)',
-              borderRadius: 16,
-              padding: '20px 24px',
-              marginBottom: 24,
-              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.45)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 16
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: 'rgba(0, 229, 155, 0.15)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 22,
-                    border: '1px solid rgba(0, 229, 155, 0.3)'
-                  }}>
-                    💾
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 16, fontWeight: 900, color: '#00E59B', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      Deseja continuar do último backup?
-                      <span style={{
-                        fontSize: 11,
-                        padding: '2px 8px',
-                        borderRadius: 20,
-                        background: 'rgba(0, 229, 155, 0.2)',
-                        color: '#00E59B',
-                        fontWeight: 800
-                      }}>
-                        {checkpointMeta.percentage}% Concluído
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 2 }}>
-                      Backup salvo automaticamente em: <strong style={{ color: '#fff' }}>{checkpointMeta.savedAtFormatted}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleClearCheckpoint}
-                  style={{
-                    background: 'transparent',
-                    border: '1px solid rgba(239, 68, 68, 0.35)',
-                    color: '#F87171',
-                    borderRadius: 8,
-                    padding: '6px 12px',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🗑️ Descartar Backup
-                </button>
-              </div>
-
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
-                gap: 10,
-                background: 'rgba(0, 0, 0, 0.35)',
-                padding: '12px 16px',
-                borderRadius: 10,
-                border: '1px solid rgba(255, 255, 255, 0.06)'
-              }}>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Ponto Onde Parou</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: '#fff' }}>Msg #{checkpointMeta.processedCount} de {checkpointMeta.totalMessages}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Data na Conversa</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: '#38BDF8' }}>📅 {checkpointMeta.lastMessageDate || 'N/A'}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Áudios Transcritos</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: '#F59E0B' }}>🎙️ {checkpointMeta.audioCount || 0} áudios</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--ink3)', textTransform: 'uppercase', fontWeight: 700 }}>Tempo Anterior</div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--teal)' }}>⏱️ {checkpointMeta.elapsedTimeFormatted || 'N/A'}</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => runFullDebtForensicAudit(true)}
-                  style={{
-                    flex: 1,
-                    minWidth: 240,
-                    padding: '14px 24px',
-                    borderRadius: 10,
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #00E59B, #00B377)',
-                    color: '#081018',
-                    fontSize: 14.5,
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 15px rgba(0, 229, 155, 0.35)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8
-                  }}
-                >
-                  <span>▶️</span> Continuar do Último Backup ({checkpointMeta.percentage}%)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => runFullDebtForensicAudit(false)}
-                  style={{
-                    padding: '14px 20px',
-                    borderRadius: 10,
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    color: '#fff',
-                    fontSize: 13.5,
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🔄 Iniciar do Zero
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* SELEÇÃO PRÉVIA DA CADÊNCIA DA PERÍCIA */}
-          <div style={{
-            maxWidth: 580,
-            margin: '0 auto 18px auto',
-            background: 'rgba(255,255,255,0.03)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12,
-            padding: '12px 18px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            alignItems: 'center'
-          }}>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--ink1)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>⏱️ Cadência e Velocidade de Leitura da Perícia:</span>
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--ink2)', textAlign: 'center' }}>
               Escolha a velocidade da auditoria. No modo padrão, você pode assistir à conferência linha por linha em tempo real:
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
@@ -10527,7 +10230,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
 
       {/* ── RESULTADOS COMPLETOS DA PERÍCIA ───────────────────────────── */}
       {auditResult && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div ref={resultsSectionRef} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
           {/* BADGE DE MODO UTILIZADO E COMPARATIVO */}
           <div style={{
