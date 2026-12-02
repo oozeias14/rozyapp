@@ -327,6 +327,10 @@ export function analyzeNonBankAndConfirmedPayments(
   if (!text || typeof text !== 'string') return [];
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length < 4) return [];
+  // Ignora anúncios imobiliários / classificados encaminhados no WhatsApp (ex: "Vendo lote no Vale do Sol A partir de R$55.000")
+  if (/\b(?:vendo\s+lote|a\s+partir\s+de\s+R\$|lotes?\s+residenciais|lotes?\s+comerciais|condom[ií]nio\s+fechado|vale\s+do\s+sol)\b/i.test(clean)) {
+    return [];
+  }
 
   const isCredor = !isFromMe;
   const detected = [];

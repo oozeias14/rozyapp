@@ -99,6 +99,68 @@ async function saveCachedAudio(audioKey, data) {
   }
 }
 
+function normalizeAudioCacheKey(rawKey) {
+  return String(rawKey || '')
+    .replace(/[\u200e\u200f\u202a-\u202e\u00a0\u202f]/g, '')
+    .split(/[\/\\]/)
+    .pop()
+    .trim()
+    .toLowerCase();
+}
+
+async function saveCachedAudioBatch(entries = []) {
+  if (!entries.length) return 0;
+  try {
+    const db = await openAuditDB();
+    if (!db) return 0;
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(AUDIT_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(AUDIT_STORE_NAME);
+      const now = Date.now();
+      let saved = 0;
+      for (const [rawKey, val] of entries) {
+        if (!val || typeof val !== 'object') continue;
+        const normKey = normalizeAudioCacheKey(val.filename || rawKey);
+        if (!normKey) continue;
+        store.put({ id: normKey, data: val, savedAt: now });
+        saved++;
+      }
+      tx.oncomplete = () => resolve(saved);
+      tx.onerror = () => reject(tx.error || new Error('Falha ao salvar lote no IndexedDB'));
+    });
+  } catch (e) {
+    console.warn('Erro ao salvar lote de áudios no IndexedDB:', e);
+    return 0;
+  }
+}
+
+async function getAllCachedAudiosMap() {
+  const resultMap = new Map();
+  try {
+    const db = await openAuditDB();
+    if (!db) return resultMap;
+    return new Promise((resolve) => {
+      const tx = db.transaction(AUDIT_STORE_NAME, 'readonly');
+      const store = tx.objectStore(AUDIT_STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = req.result || [];
+        for (const row of rows) {
+          if (!row?.data) continue;
+          const k1 = normalizeAudioCacheKey(row.id);
+          const k2 = normalizeAudioCacheKey(row.data.filename || '');
+          if (k1) resultMap.set(k1, row.data);
+          if (k2) resultMap.set(k2, row.data);
+        }
+        resolve(resultMap);
+      };
+      req.onerror = () => resolve(resultMap);
+    });
+  } catch {
+    return resultMap;
+  }
+}
+
 async function saveAuditCheckpoint(checkpointData) {
   try {
     const db = await openAuditDB();
@@ -3193,11 +3255,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
       for (const [key, val] of entries) {
         if (val && typeof val === 'object') {
-          const baseKey = key.split(/[\/\\]/).pop().toLowerCase();
-          await saveCachedAudio(key, val);
-          await saveCachedAudio(baseKey, val);
-
-          if (!uniqueKeys.has(baseKey)) {
+          const baseKey = normalizeAudioCacheKey(val.filename || key);
+          if (baseKey && !uniqueKeys.has(baseKey)) {
             uniqueKeys.add(baseKey);
             const d = val.dateBr || val.date;
             if (d) {
@@ -3210,6 +3269,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           }
         }
       }
+
+      // Salva tudo em uma única transação atômica no IndexedDB (aguarda tx.oncomplete para garantia 100%)
+      await saveCachedAudioBatch(entries);
 
       const count = uniqueKeys.size;
 
@@ -3863,6 +3925,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       let lastCheckpointTime = Date.now();
       let lastCheckpointIndex = startIndex;
 
+      // Carrega TODAS as transcrições do IndexedDB (transcricoes_groq.json) em 1 única leitura rápida (~40ms)
+      const cachedAudiosMemMap = await getAllCachedAudiosMap();
+      if (cachedAudiosMemMap.size > 0) {
+        addLog(`🎙️ BANCO LOCAL DE ÁUDIOS ATIVO: ${cachedAudiosMemMap.size} transcrição(ões) pré-processada(s) carregadas em memória para cruzamento imediato!`, 'success');
+      } else if (importedTranscriptsMeta?.count > 0) {
+        addLog(`⚠️ ATENÇÃO: O navegador ainda não tem os ${importedTranscriptsMeta.count} áudios gravados neste domínio. Reimporte "transcricoes_groq.json" na Etapa 1 para cruzar os áudios!`, 'warn');
+      }
+
       for (let i = startIndex; i < rawMessages.length; i++) {
         if (abortAuditRef.current) break;
         const msg = rawMessages[i];
@@ -4070,15 +4140,22 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           let audData = null;
           let fromCache = false;
 
-          // 1. Checa PRIMEIRO se o áudio já foi transcrito (transcricoes_groq.json / IndexedDB)
+          // 1. Checa PRIMEIRO no mapa em memória carregado do IndexedDB (transcricoes_groq.json)
           // Mesmo em Modo Super Rápido ou Prioridade Financeira, aproveita 100% das transcrições já importadas (0ms, 0 cota)!
           try {
-            let cachedResult = await getCachedAudio(audioKey);
-            if (!cachedResult && audioKey) {
-              cachedResult = await getCachedAudio(String(audioKey).toLowerCase());
+            const normKey = normalizeAudioCacheKey(audioKey);
+            let cachedResult = (normKey && cachedAudiosMemMap.get(normKey)) || cachedAudiosMemMap.get(String(audioKey || '').toLowerCase());
+            if (!cachedResult && normKey) {
+              cachedResult = await getCachedAudio(normKey);
             }
-            if (cachedResult && cachedResult.transcricao) {
-              audData = cachedResult;
+            if (!cachedResult && audioKey) {
+              cachedResult = await getCachedAudio(audioKey);
+            }
+            if (cachedResult && (cachedResult.transcricao || cachedResult.transcription || cachedResult.text)) {
+              audData = {
+                ...cachedResult,
+                transcricao: cachedResult.transcricao || cachedResult.transcription || cachedResult.text
+              };
               fromCache = true;
             }
           } catch (cErr) {}
@@ -4573,6 +4650,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const combinedDialogForLoanVsCard = [
         ...textRecords.map(t => ({
           date: t.date || t.isoDate || '',
+          time: t.time || '00:00',
           dateTime: t.dateTime || `${t.date || ''} ${t.time || ''}`.trim(),
           sender: t.sender || 'Participante',
           text: t.text || '',
@@ -4580,6 +4658,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         })),
         ...audioTranscripts.map(a => ({
           date: a.date || a.isoDate || '',
+          time: a.time || '00:00',
           dateTime: a.dateTime || `${a.date || ''} ${a.time || ''}`.trim(),
           sender: a.sender || 'Participante',
           text: a.transcription || a.text || '',
@@ -4624,9 +4703,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       }
 
       // Livro-razão LIMPO de pagamentos destinados a EMPRÉSTIMOS:
-      // usa exclusivamente a parcela de empréstimos dos comprovantes válidos deduplicados
-      // + espécie/lote/carro/cheque confirmados pela credora (sem duplicar PIX e sem misturar cartões de crédito!).
-      const cleanLoanLedger = buildCleanLoanPaymentLedger(loanVsCardAudit, nonBankConfirmedPayments);
+      // usa ESTRITAMENTE a parcela de empréstimos dos comprovantes bancários válidos deduplicados
+      // (sem misturar cartões de crédito e sem injetar anúncios de lote/carro do chat no saldo!)
+      const cleanLoanLedger = buildCleanLoanPaymentLedger(loanVsCardAudit);
       if (cleanLoanLedger.length > 0) {
         allPayments = cleanLoanLedger;
       } else if (manualTotalPaidSaved !== null && manualTotalPaidSaved > 0 && allPayments.length === 0) {
@@ -4655,7 +4734,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
       // ── CONSOLIDAÇÃO DEDUPLICADA DOS CONTRATOS REAIS (ELIMINA REPETIÇÕES MENSAIS DAS LISTAS DA CREDORA) ──
       const consolidatedTextContracts = consolidateTextContracts(textDetectedLoans);
-      const realDeduplicatedLoans = buildRealDeduplicatedLoans(negotiatedVsBilledAudit);
+      const realDeduplicatedLoans = buildRealDeduplicatedLoans(negotiatedVsBilledAudit, combinedDialogForLoanVsCard);
       addLog(
         `📜 AUDITORIA MINUCIOSA CONCLUÍDA: ${rawMessages.length} mensagens + ${audioTranscripts.length} áudios examinados! Deduplicados ${realDeduplicatedLoans.length} contratos reais únicos de mútuo (expurgando repetições de listas mensais e simulações).`,
         'success'
@@ -10674,40 +10753,16 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                   O número <span style={{ color: 'var(--teal)' }}>{auditResult.targetContactDisplay}</span> DEVE RESTITUIR <span style={{ color: 'var(--teal)', textDecoration: 'underline' }}>R$ {auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> A VOCÊ!
                 </div>
                 <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                  Sua dívida está <strong>TOTALMENTE QUITADA</strong>. Você pagou um total de <strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, enquanto a dívida legal recalculada em dias corridos somava <strong>R$ {(auditResult.totalEmprestado + auditResult.totalJurosDevidos).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>. O valor pago a mais de <strong>R$ {auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> é indébito e deve ser devolvido imediatamente pelo credor.
-                </div>
-                <div style={{
-                  marginTop: 12,
-                  padding: '10px 16px',
-                  borderRadius: 10,
-                  background: 'rgba(0, 229, 155, 0.12)',
-                  border: '1px solid rgba(0, 229, 155, 0.35)',
-                  fontSize: 13,
-                  color: '#fff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 8
-                }}>
-                  <div>
-                    <span style={{ fontWeight: 900, color: 'var(--teal)' }}>⚖️ DIREITO À RESTITUIÇÃO EM DOBRO (Art. 42 CDC & Art. 940 CC):</span>
-                    <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 2 }}>
-                      Cobranças continuadas de quantias já quitadas geram direito legal à devolução em dobro do montante indébito:
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 20, fontWeight: 900, color: '#00E59B', fontFamily: 'monospace' }}>
-                    R$ {(auditResult.totalPagoAMais * 2).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </div>
+                  Sua dívida está <strong>TOTALMENTE QUITADA</strong>. Você pagou em empréstimos um total comprovado de <strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões de crédito da credora), enquanto o capital + juros simples lineares de 5% a.m. somavam <strong>R$ {(auditResult.totalEmprestado + auditResult.totalJurosDevidos).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>. Saldo credor simples (sem dobra): <strong>R$ {auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
                 </div>
               </div>
             ) : (
               <div>
                 <div style={{ fontSize: 24, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
-                  Você deve <span style={{ color: '#F59E0B' }}>R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> ao número <span style={{ color: '#F59E0B' }}>{auditResult.targetContactDisplay}</span>.
+                  Saldo remanescente recalculado (5% a.m. linear): <span style={{ color: '#F59E0B' }}>R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> ({auditResult.targetContactDisplay})
                 </div>
                 <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                  Do total contratado de <strong>R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, você já pagou <strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (quitando <strong>R$ {auditResult.totalJurosCobrados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> de juros e amortizando <strong>R$ {auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> do principal). Restam <strong>R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> do capital principal a pagar.
+                  Do principal real contratado em empréstimos de <strong>R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> + <strong>R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> de juros simples lineares (5% a.m., zero anatocismo), os comprovantes já enviados na pasta de pagamentos somam <strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> aplicados em empréstimos (quitando <strong>R$ {auditResult.totalJurosCobrados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> de juros e amortizando <strong>R$ {auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> do principal), além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> pagos em faturas dos cartões de crédito dela. <em>Obs.: comprovantes de 2026 ainda não anexados na pasta e parcelas esticadas (+R$ {(auditResult.negotiatedVsBilledAudit?.summary?.totalDiferencaIndevida || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) abatem este saldo.</em>
                 </div>
               </div>
             )}
