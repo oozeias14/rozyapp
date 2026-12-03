@@ -11,6 +11,7 @@ import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliat
 import NegotiatedVsBilledPanel from '../components/NegotiatedVsBilledPanel';
 import ExecutiveSummaryView from '../components/ExecutiveSummaryView';
 import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
+import { auditAllPaymentMethods } from '../utils/allPaymentMethodsEngine';
 import {
   openForensicReportPdf,
   downloadForensicReportWord
@@ -4672,7 +4673,16 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         }))
       ];
       const loanVsCardAudit = classifyReceiptsLoanVsCard(dedupPack.validReceipts, combinedDialogForLoanVsCard);
+      const allPaymentMethodsAudit = auditAllPaymentMethods(combinedDialogForLoanVsCard, dedupPack.validReceipts, loanVsCardAudit);
       const negotiatedVsBilledAudit = auditNegotiatedVsBilledInstallments(combinedDialogForLoanVsCard);
+
+      if (allPaymentMethodsAudit?.summary?.valorTotalExtrasForaPasta > 0) {
+        const ps = allPaymentMethodsAudit.summary;
+        addLog(
+          `💵 TODAS AS FORMAS DE PAGAMENTO: Comprovantes R$ ${ps.valorComprovantesBancarios.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${ps.totalComprovantesBancarios}) + Espécie "em mãos" R$ ${ps.valorEspecieSemPrint.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${ps.qtdEspecieSemPrint}) + Cheque/Sem Print Confirmados R$ ${ps.valorConfirmadosSemPrint.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${ps.qtdConfirmadosSemPrint}) = TOTAL GERAL R$ ${ps.totalGeralConsolidadoStellamar.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`,
+          'success'
+        );
+      }
 
       if ((negotiatedVsBilledAudit.contracts || []).length > 0) {
         const ns = negotiatedVsBilledAudit.summary;
@@ -4711,7 +4721,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       // Livro-razão LIMPO de pagamentos destinados a EMPRÉSTIMOS:
       // usa ESTRITAMENTE a parcela de empréstimos dos comprovantes bancários válidos deduplicados
       // (sem misturar cartões de crédito e sem injetar anúncios de lote/carro do chat no saldo!)
-      const cleanLoanLedger = buildCleanLoanPaymentLedger(loanVsCardAudit);
+      const cleanLoanLedger = buildCleanLoanPaymentLedger(loanVsCardAudit, allPaymentMethodsAudit);
       if (cleanLoanLedger.length > 0) {
         allPayments = cleanLoanLedger;
       } else if (manualTotalPaidSaved !== null && manualTotalPaidSaved > 0 && allPayments.length === 0) {
@@ -5218,9 +5228,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         debtConditions: activeDebts,
         contractedDebts: activeDebts,
         totalPago: totalPaid,
-        totalPagoGeralStellamar: loanVsCardAudit?.summary?.totalGeralPago || totalPaid,
-        totalPagoEmprestimos: loanVsCardAudit?.summary?.totalEmprestimos || totalPaid,
-        totalPagoCartoesCredito: loanVsCardAudit?.summary?.totalCartoesCredito || 0,
+        totalPagoGeralStellamar: allPaymentMethodsAudit?.summary?.totalGeralConsolidadoStellamar || loanVsCardAudit?.summary?.totalGeralPago || totalPaid,
+        totalPagoEmprestimos: allPaymentMethodsAudit?.summary?.totalEmprestimosConsolidado || loanVsCardAudit?.summary?.totalEmprestimos || totalPaid,
+        totalPagoCartoesCredito: allPaymentMethodsAudit?.summary?.totalCartoesConsolidado || loanVsCardAudit?.summary?.totalCartoesCredito || 0,
+        allPaymentMethodsAudit: allPaymentMethodsAudit,
         totalJurosDevidos: totalInterestDue,
         totalJurosCobrados: totalInterestChargedByCreditor,
         totalAmortizado: totalPrincipalAmortized,
@@ -6053,6 +6064,36 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       ]);
       const wsConfronto = XLSX.utils.aoa_to_sheet([confrontoHeaders, ...confrontoRows]);
       XLSX.utils.book_append_sheet(wb, wsConfronto, 'Confronto Planilha vs Real');
+
+      // ABA 12: TODAS AS FORMAS DE PAGAMENTO (COMPROVANTES, ESPÉCIE, CHEQUE, PROMISSÓRIAS, CARRO & LOTE)
+      if (auditResult.allPaymentMethodsAudit) {
+        const pm = auditResult.allPaymentMethodsAudit;
+        const ps = pm.summary || {};
+        const pmRows = [
+          ['AUDITORIA CONSOLIDADA DE TODAS AS FORMAS DE PAGAMENTO (STELLAMAR)'],
+          [],
+          ['Modalidade', 'Qtd.', 'Valor Total (R$)', 'Observação / Situação Documental'],
+          ['PIX Bancários (Comprovantes)', ps.qtdPix || 0, ps.valorPix || 0, 'Comprovantes válidos deduplicados na pasta pagamentos/'],
+          ['TED Bancária (Comprovantes)', ps.qtdTed || 0, ps.valorTed || 0, 'Venda de lote direcionada em 16/06/2026 (Ana Cristina -> Stellamar)'],
+          ['Depósito em Dinheiro no Caixa BB', ps.qtdDepositoDinheiro || 0, ps.valorDepositoDinheiro || 0, 'Comprovantes de depósito em espécie (22/07/2026)'],
+          ['SUBTOTAL COMPROVANTES BANCÁRIOS', ps.totalComprovantesBancarios || 0, ps.valorComprovantesBancarios || 0, `Conta Rozy: ${ps.qtdProprioRozy || 0} (R$ ${(ps.valorProprioRozy || 0).toFixed(2)}) | Terceiros/Promissórias: ${ps.qtdTerceirosPromissorias || 0} (R$ ${(ps.valorTerceirosPromissorias || 0).toFixed(2)})`],
+          ['Dinheiro em Espécie ("Em Mãos" fora da pasta)', ps.qtdEspecieSemPrint || 0, ps.valorEspecieSemPrint || 0, 'Entregas em mãos registradas e confirmadas no WhatsApp (2026)'],
+          ['Cheque + Remessa EUA + Confirmados sem Print', ps.qtdConfirmadosSemPrint || 0, ps.valorConfirmadosSemPrint || 0, '100% confirmados por escrito pela própria Estela no WhatsApp/Planilha'],
+          ['TOTAL GERAL CONSOLIDADO (STELLAMAR)', (ps.totalComprovantesBancarios || 0) + (ps.qtdTotalExtrasForaPasta || 0), ps.totalGeralConsolidadoStellamar || 0, `Empréstimos: R$ ${(ps.totalEmprestimosConsolidado || 0).toFixed(2)} | Cartões: R$ ${(ps.totalCartoesConsolidado || 0).toFixed(2)} | Outros: R$ ${(ps.totalOutrosConsolidado || 0).toFixed(2)}`],
+          [],
+          ['DETALHAMENTO DOS PAGAMENTOS FORA DA PASTA (ESPÉCIE, CHEQUE E CONFIRMADOS SEM PRINT)'],
+          ['Data', 'Modalidade', 'Valor Total (R$)', 'Parte Empréstimos (R$)', 'Parte Cartões (R$)', 'Status', 'Descrição / Prova Literal'],
+          ...(pm.allExtraItems || []).map(x => [x.dateBr, x.categoryLabel, x.amount, x.emprestimoValue, x.cartaoValue, x.status, `${x.description} | ${x.evidence}`]),
+          [],
+          ['AUDITORIA DOCUMENTAL DE CARRO, LOTE E PROMISSÓRIAS'],
+          ['Bem / Modalidade', 'Status Oficial', 'Resumo Pericial'],
+          ['Carro / Veículo', pm.carAudit?.statusLabel || '', pm.carAudit?.resumo || ''],
+          ['Lote / Terreno / Imóvel', pm.lotAudit?.statusLabel || '', pm.lotAudit?.resumo || ''],
+          ['Notas Promissórias / Terceiros', pm.promissoriasAudit?.statusLabel || '', pm.promissoriasAudit?.resumo || '']
+        ];
+        const wsPm = XLSX.utils.aoa_to_sheet(pmRows);
+        XLSX.utils.book_append_sheet(wb, wsPm, 'Todas Formas Pagamento');
+      }
 
       const safePhone = (selectedContact?.phone || manualPhone || 'credor').replace(/\D/g, '');
       const filename = `pericia_financeira_${auditResult.executionMode}_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -10896,6 +10937,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 nonBankConfirmedPayments={auditResult.nonBankConfirmedPayments || []}
                 reconciliationResult={auditResult.reconciliationResult || null}
                 loanVsCardAudit={auditResult.loanVsCardAudit || null}
+                allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit || null}
                 onUploadFolder={handleUploadVaultReceiptsFolder}
                 onImportJson={handleImportAnalyzedReceiptsJson}
                 onClearVault={handleClearVaultReceipts}

@@ -98,12 +98,18 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   const totalCobradoAMaisDireto = Number((parcelasEsticadasTotal + anatocismoExpurgado).toFixed(2));
 
   const byYear = auditResult?.loanVsCardAudit?.byYear || [];
+  const allPaymentMethodsAudit = auditResult?.allPaymentMethodsAudit || null;
+  const extraPaymentItems = allPaymentMethodsAudit?.allExtraItems || [];
   const contractsList = auditResult?.contractedDebts || auditResult?.debtConditions || [];
   const timelineList = auditResult?.timeline || [];
 
   // Tabela Anual Completa Simplificada (Ano | Pegou | Juros 5% | Deveria Pagar | Pagou Empr. | Pagou Cartões | Total Pago | Cobrou a Mais)
   const yearSet = new Set();
   for (const y of byYear) if (y?.year && /^\d{4}$/.test(y.year)) yearSet.add(y.year);
+  for (const ex of extraPaymentItems) {
+    const mY = String(ex?.date || '').match(/(20\d{2})/);
+    if (mY) yearSet.add(mY[1]);
+  }
   for (const c of contractsList) {
     const mY = String(c?.date || c?.dataContrato || '').match(/(20\d{2})/);
     if (mY) yearSet.add(mY[1]);
@@ -137,6 +143,16 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
       annualMap[y.year].pagouCartao = Number(y.card || 0);
       annualMap[y.year].pagouOutros = Number(y.other || 0);
       annualMap[y.year].pagouTotal = Number(y.total || 0);
+    }
+  }
+  // Soma pagamentos extras confirmados fora da pasta (espécie "em mãos", cheque e confirmados sem print) no respectivo ano
+  for (const ex of extraPaymentItems) {
+    const mY = String(ex?.date || '').match(/(20\d{2})/);
+    if (mY && annualMap[mY[1]]) {
+      annualMap[mY[1]].count += 1;
+      annualMap[mY[1]].pagouEmp += Number(ex.emprestimoValue || 0);
+      annualMap[mY[1]].pagouCartao += Number(ex.cartaoValue || 0);
+      annualMap[mY[1]].pagouTotal += Number(ex.amount || 0);
     }
   }
   for (const c of contractsList) {
@@ -210,6 +226,7 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     totalCobradoAMaisDireto,
     byYear,
     annualSummaryRows,
+    allPaymentMethodsAudit,
     totalComprovantesValidos,
     qtdContratosUnicos,
     pctEmp,
@@ -788,6 +805,56 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
   ` : '';
 
+  // Tabela Compacta: Todas as Formas de Pagamento (Comprovantes, Espécie, Cheque, Sem Print, Promissórias, Carro & Lote)
+  const pm = m.allPaymentMethodsAudit;
+  const paymentMethodsHtml = pm ? `
+    <div class="sec-title"><span class="sec-num">02B</span> Formas de Pagamento Auditadas (Comprovantes × Espécie × Cheque/Sem Print × Carro &amp; Lote)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th width="34%">Modalidade de Pagamento</th>
+          <th class="ctr" width="9%">Qtd.</th>
+          <th class="num" width="16%">Valor (R$)</th>
+          <th width="41%">Situação Documental / Provas</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>PIX + TED + Depósito Dinheiro (Comprovantes)</strong></td>
+          <td class="ctr">${pm.summary.totalComprovantesBancarios}</td>
+          <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(pm.summary.valorComprovantesBancarios)}</td>
+          <td>${pm.summary.qtdPix} PIX + ${pm.summary.qtdTed} TED (venda lote) + ${pm.summary.qtdDepositoDinheiro} Dep. BB (${pm.summary.qtdTerceirosPromissorias} via terceiros/promissórias = R$ ${fmtMoney(pm.summary.valorTerceirosPromissorias)})</td>
+        </tr>
+        <tr>
+          <td><strong>Dinheiro em Espécie ("Em Mãos" fora da pasta)</strong></td>
+          <td class="ctr">${pm.summary.qtdEspecieSemPrint}</td>
+          <td class="num" style="color:#b45309;font-weight:700;">R$ ${fmtMoney(pm.summary.valorEspecieSemPrint)}</td>
+          <td>${(pm.cashInHandItems || []).map(x => `${x.dateBr} (R$ ${fmtMoney(x.amount)})`).join(' • ') || 'Nenhum'}</td>
+        </tr>
+        <tr>
+          <td><strong>Cheque + EUA + Confirmados sem Print (Estela)</strong></td>
+          <td class="ctr">${pm.summary.qtdConfirmadosSemPrint}</td>
+          <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(pm.summary.valorConfirmadosSemPrint)}</td>
+          <td>${(pm.confirmedNoPrintItems || []).map(x => `${x.dateBr} (R$ ${fmtMoney(x.amount)})`).join(' • ') || 'Nenhum'}</td>
+        </tr>
+        <tr>
+          <td><strong>Carro / Veículo &amp; Lote / Terreno</strong></td>
+          <td class="ctr">0 diretos</td>
+          <td class="num">R$ 0,00 extras</td>
+          <td>Sem transferência direta de carro ou lote para Estela (venda de lote gerou a TED de R$ 25.000 em 16/06/26 já nos comprovantes)</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>TOTAL GERAL CONSOLIDADO (STELLAMAR)</td>
+          <td class="ctr">${pm.summary.totalComprovantesBancarios + pm.summary.qtdTotalExtrasForaPasta}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(pm.summary.totalGeralConsolidadoStellamar)}</td>
+          <td>Empréstimos: R$ ${fmtMoney(pm.summary.totalEmprestimosConsolidado)} | Cartões: R$ ${fmtMoney(pm.summary.totalCartoesConsolidado)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  ` : '';
+
   // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas)
   const puloDoGatoHtml = m.irregularContracts.length > 0 ? `
     <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas / Alterações Unilaterais</div>
@@ -1030,6 +1097,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
 
     ${yearTableHtml}
+    ${paymentMethodsHtml}
     ${puloDoGatoHtml}
     ${contractsTableHtml}
     ${parecerHtml}

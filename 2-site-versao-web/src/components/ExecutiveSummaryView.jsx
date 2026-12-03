@@ -270,6 +270,89 @@ export default function ExecutiveSummaryView({
         </div>
       )}
 
+      {/* ── 2B. TODAS AS FORMAS DE PAGAMENTO (COMPROVANTES, ESPÉCIE, CHEQUE, PROMISSÓRIAS, SEM PRINT, CARRO & LOTE) ── */}
+      {m.allPaymentMethodsAudit && (
+        <div style={{
+          background: 'rgba(15, 23, 42, 0.95)',
+          border: '1.5px solid rgba(16, 185, 129, 0.35)',
+          borderRadius: 14,
+          padding: '18px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12
+        }}>
+          <div>
+            <div style={{ fontSize: 14.5, fontWeight: 900, color: '#34D399' }}>
+              💳 Todas as Formas de Pagamento Auditadas (Comprovantes × Espécie × Cheque/Sem Print × Carro & Lote)
+            </div>
+            <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>
+              Levantamento completo sem duplicidade nas 15.688 mensagens, 4.560 áudios e comprovantes bancários.
+            </div>
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: 'rgba(255,255,255,0.05)', color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                  <th style={{ padding: '8px', textAlign: 'left' }}>Modalidade de Pagamento</th>
+                  <th style={{ padding: '8px', textAlign: 'center' }}>Qtd.</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>Valor (R$)</th>
+                  <th style={{ padding: '8px', textAlign: 'left' }}>Situação / Provas</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <td style={{ padding: '7px 8px', color: '#fff', fontWeight: 700 }}>🏦 PIX + TED + Depósito Dinheiro (Pasta Comprovantes)</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1' }}>{m.allPaymentMethodsAudit.summary.totalComprovantesBancarios}</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'right', color: '#34D399', fontWeight: 800 }}>R$ {fmtMoney(m.allPaymentMethodsAudit.summary.valorComprovantesBancarios)}</td>
+                  <td style={{ padding: '7px 8px', color: '#CBD5E1' }}>
+                    {m.allPaymentMethodsAudit.summary.qtdPix} PIX + {m.allPaymentMethodsAudit.summary.qtdTed} TED (venda lote) + {m.allPaymentMethodsAudit.summary.qtdDepositoDinheiro} Dep. BB • {m.allPaymentMethodsAudit.summary.qtdTerceirosPromissorias} via Terceiros/Promissórias (R$ {fmtMoney(m.allPaymentMethodsAudit.summary.valorTerceirosPromissorias)})
+                  </td>
+                </tr>
+                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <td style={{ padding: '7px 8px', color: '#FCD34D', fontWeight: 700 }}>🖐️ Dinheiro em Espécie ("Em Mãos" fora da pasta)</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1' }}>{m.allPaymentMethodsAudit.summary.qtdEspecieSemPrint}</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FBBF24', fontWeight: 800 }}>R$ {fmtMoney(m.allPaymentMethodsAudit.summary.valorEspecieSemPrint)}</td>
+                  <td style={{ padding: '7px 8px', color: '#CBD5E1' }}>
+                    10/07/26 (R$ 5k), 17/07/26 (R$ 5k), 13/09/26 (R$ 2,2k), 09/10/26 (R$ 2,9k) — integrados no Art. 354 CC
+                  </td>
+                </tr>
+                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <td style={{ padding: '7px 8px', color: '#7DD3FC', fontWeight: 700 }}>🧾 Cheque + Remessa EUA + Confirmados sem Print</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1' }}>{m.allPaymentMethodsAudit.summary.qtdConfirmadosSemPrint}</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'right', color: '#38BDF8', fontWeight: 800 }}>R$ {fmtMoney(m.allPaymentMethodsAudit.summary.valorConfirmadosSemPrint)}</td>
+                  <td style={{ padding: '7px 8px', color: '#CBD5E1' }}>
+                    16/06/22 Cheque→Dinheiro (R$ 10k), Mai/26 EUA (R$ 3k), 13/07/26 (R$ 15k), 09/10/26 PIX (R$ 1,8k) — 100% confirmados por Estela
+                  </td>
+                </tr>
+                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <td style={{ padding: '7px 8px', color: '#FCA5A5', fontWeight: 700 }}>🚗 Carro / Veículo & 🏡 Lote / Terreno</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'center', color: '#94A3B8' }}>0 diretos</td>
+                  <td style={{ padding: '7px 8px', textAlign: 'right', color: '#94A3B8' }}>R$ 0,00 extras</td>
+                  <td style={{ padding: '7px 8px', color: '#CBD5E1' }}>
+                    Sem transferência direta de carro/lote à Estela (R$ 25.000 da venda de lote em 16/06/26 já constam na TED acima)
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr style={{ background: 'rgba(0, 229, 155, 0.1)', borderTop: '2px solid rgba(0, 229, 155, 0.4)', fontWeight: 900 }}>
+                  <td style={{ padding: '9px 8px', color: '#fff' }}>TOTAL GERAL AUDITADO (STELLAMAR)</td>
+                  <td style={{ padding: '9px 8px', textAlign: 'center', color: '#fff' }}>
+                    {m.allPaymentMethodsAudit.summary.totalComprovantesBancarios + m.allPaymentMethodsAudit.summary.qtdTotalExtrasForaPasta}
+                  </td>
+                  <td style={{ padding: '9px 8px', textAlign: 'right', color: '#00E59B' }}>
+                    R$ {fmtMoney(m.allPaymentMethodsAudit.summary.totalGeralConsolidadoStellamar)}
+                  </td>
+                  <td style={{ padding: '9px 8px', color: '#A7F3D0' }}>
+                    Empréstimos: R$ {fmtMoney(m.allPaymentMethodsAudit.summary.totalEmprestimosConsolidado)} • Cartões: R$ {fmtMoney(m.allPaymentMethodsAudit.summary.totalCartoesConsolidado)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* ── 3. O PULO DO GATO: PARCELAS ESTICADAS / ALTERAÇÕES UNILATERAIS ── */}
       {m.irregularContracts.length > 0 && (
         <div style={{

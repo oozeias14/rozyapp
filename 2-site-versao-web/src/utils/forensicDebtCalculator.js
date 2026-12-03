@@ -386,13 +386,13 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
 
 /**
  * Monta o livro-razão limpo de pagamentos aplicáveis a EMPRÉSTIMOS:
- * usa ESTRITAMENTE os comprovantes bancários válidos deduplicados da Stellamar
- * (parte destinada a empréstimos), sem misturar faturas de cartão de crédito
- * e sem jamais injetar anúncios de lote/carro ou frases soltas de conversa
- * que distorceriam o saldo! (Pagamentos em espécie/lote/carro ficam auditáveis
- * em separado na sub-aba "Espécie, Lote, Carro & Confirmações".)
+ * usa os comprovantes bancários válidos deduplicados da Stellamar (parte
+ * destinada a empréstimos) + pagamentos em espécie ("em mãos"), cheque e
+ * pagamentos sem print EXPLICITAMENTE confirmados pela credora no chat/planilha
+ * (via `allPaymentMethodsAudit`), sem misturar faturas de cartão de crédito
+ * e sem jamais injetar anúncios de imóveis/carros.
  */
-export function buildCleanLoanPaymentLedger(loanVsCardAudit = null) {
+export function buildCleanLoanPaymentLedger(loanVsCardAudit = null, allPaymentMethodsAudit = null) {
   const items = loanVsCardAudit?.items || [];
   const ledger = [];
 
@@ -417,6 +417,32 @@ export function buildCleanLoanPaymentLedger(loanVsCardAudit = null) {
       e2e: it.e2e || '',
       fileName: it.fileName || '',
       evidence: `${it.detail}${it.evidence ? ` | ${it.evidence}` : ''}`,
+      isPayment: true
+    });
+  }
+
+  // Inclui pagamentos auditados fora da pasta (Dinheiro em Espécie "em mãos", Cheque e Confirmados sem print pela Estela)
+  const extraItems = allPaymentMethodsAudit?.allExtraItems || [];
+  for (const ex of extraItems) {
+    const empVal = round2(ex.emprestimoValue || 0);
+    if (empVal <= 0 || !ex.date) continue;
+    const tFull = ex.time && ex.time.length === 5 ? `${ex.time}:00` : (ex.time || '12:00:00');
+    ledger.push({
+      id: ex.id,
+      date: ex.date,
+      dateBr: ex.dateBr || formatIsoToBr(ex.date),
+      time: tFull,
+      dateDisplay: `${ex.dateBr || formatIsoToBr(ex.date)} às ${tFull}`,
+      amount: empVal,
+      totalPixAmount: round2(ex.amount || empVal),
+      cartaoPortion: round2(ex.cartaoValue || 0),
+      source: ex.category || 'EXTRA_CONFIRMADO',
+      origin: `${ex.categoryLabel || 'Pagamento Confirmado'} (Empr.: R$ ${empVal.toFixed(2)} de R$ ${Number(ex.amount || empVal).toFixed(2)})`,
+      payer: 'ROZY COSTA',
+      bank: ex.category === 'DINHEIRO_ESPECIE' ? 'Em Mãos (Espécie)' : 'Confirmado no Chat/Planilha',
+      e2e: '',
+      fileName: ex.id,
+      evidence: `${ex.description} | ${ex.evidence || ''}`,
       isPayment: true
     });
   }

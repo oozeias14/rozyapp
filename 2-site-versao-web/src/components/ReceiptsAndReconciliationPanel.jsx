@@ -17,6 +17,7 @@ export default function ReceiptsAndReconciliationPanel({
   nonBankConfirmedPayments = [],
   reconciliationResult = null,
   loanVsCardAudit = null,
+  allPaymentMethodsAudit = null,
   onUploadFolder,
   onImportJson,
   onClearVault,
@@ -877,9 +878,114 @@ export default function ReceiptsAndReconciliationPanel({
         </div>
       )}
 
-      {/* ── SUB-ABA 4: PAGAMENTOS NÃO-BANCÁRIOS & CONFIRMAÇÕES NO CHAT (TEXTOS E ÁUDIOS) ── */}
+      {/* ── SUB-ABA 4: TODAS AS FORMAS DE PAGAMENTO (ESPÉCIE, CHEQUE, PROMISSÓRIAS, SEM PRINT, CARRO & LOTE) ── */}
       {subTab === 'nonbank' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {allPaymentMethodsAudit && (
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(10, 22, 36, 0.96))',
+              border: '1.5px solid rgba(16, 185, 129, 0.45)',
+              borderRadius: 14,
+              padding: 16,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14
+            }}>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 900, color: '#34D399' }}>
+                  💳 Auditoria Consolidada de Todas as Formas de Pagamento (Comprovantes + Espécie + Cheque + Promissórias + Carro & Lote)
+                </div>
+                <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 2 }}>
+                  Soma sem duplicidade: comprovantes bancários da pasta + dinheiro em espécie ("em mãos") + pagamentos sem print confirmados por escrito pela própria Estela.
+                </div>
+              </div>
+
+              {/* 4 Cards Consolidados */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+                <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: 10, padding: 12 }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: '#34D399' }}>🏦 COMPROVANTES BANCÁRIOS</div>
+                  <div style={{ fontSize: 19, fontWeight: 900, color: '#fff', marginTop: 4 }}>{fmtBRL(allPaymentMethodsAudit.summary.valorComprovantesBancarios)}</div>
+                  <div style={{ fontSize: 10.5, color: '#A7F3D0', marginTop: 4 }}>
+                    {allPaymentMethodsAudit.summary.qtdPix} PIX + {allPaymentMethodsAudit.summary.qtdTed} TED + {allPaymentMethodsAudit.summary.qtdDepositoDinheiro} Dep. Dinheiro
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.38)', borderRadius: 10, padding: 12 }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: '#FBBF24' }}>🖐️ ESPÉCIE ("EM MÃOS" FORA DA PASTA)</div>
+                  <div style={{ fontSize: 19, fontWeight: 900, color: '#fff', marginTop: 4 }}>{fmtBRL(allPaymentMethodsAudit.summary.valorEspecieSemPrint)}</div>
+                  <div style={{ fontSize: 10.5, color: '#FDE68A', marginTop: 4 }}>
+                    {allPaymentMethodsAudit.summary.qtdEspecieSemPrint} entrega(s) em mãos (total dinheiro vivo: {fmtBRL(allPaymentMethodsAudit.summary.valorTotalDinheiroVivo)})
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.38)', borderRadius: 10, padding: 12 }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: '#38BDF8' }}>🧾 CHEQUE / EUA / SEM PRINT (CONFIRM.)</div>
+                  <div style={{ fontSize: 19, fontWeight: 900, color: '#fff', marginTop: 4 }}>{fmtBRL(allPaymentMethodsAudit.summary.valorConfirmadosSemPrint)}</div>
+                  <div style={{ fontSize: 10.5, color: '#BAE6FD', marginTop: 4 }}>
+                    {allPaymentMethodsAudit.summary.qtdConfirmadosSemPrint} pagamento(s) confirmados por escrito pela Estela
+                  </div>
+                </div>
+
+                <div style={{ background: 'linear-gradient(135deg, rgba(0, 229, 155, 0.2), rgba(56, 189, 248, 0.15))', border: '1.5px solid #00E59B', borderRadius: 10, padding: 12 }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 900, color: '#00E59B' }}>💰 TOTAL GERAL CONSOLIDADO</div>
+                  <div style={{ fontSize: 19, fontWeight: 900, color: '#fff', marginTop: 4 }}>{fmtBRL(allPaymentMethodsAudit.summary.totalGeralConsolidadoStellamar)}</div>
+                  <div style={{ fontSize: 10.5, color: '#E2E8F0', marginTop: 4 }}>
+                    Empr.: {fmtBRL(allPaymentMethodsAudit.summary.totalEmprestimosConsolidado)} | Cartões: {fmtBRL(allPaymentMethodsAudit.summary.totalCartoesConsolidado)}
+                  </div>
+                </div>
+              </div>
+
+              {/* Tabela dos Pagamentos Extras (Espécie + Cheque + Confirmados sem Print) */}
+              {(allPaymentMethodsAudit.allExtraItems || []).length > 0 && (
+                <div style={{ overflowX: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10 }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+                    <thead>
+                      <tr style={{ background: 'rgba(15, 23, 42, 0.95)', color: '#94A3B8', textAlign: 'left' }}>
+                        <th style={{ padding: '8px 10px' }}>Data</th>
+                        <th style={{ padding: '8px 10px' }}>Modalidade</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Total</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right', color: '#34D399' }}>Empréstimos</th>
+                        <th style={{ padding: '8px 10px', textAlign: 'right', color: '#C084FC' }}>Cartões</th>
+                        <th style={{ padding: '8px 10px' }}>Prova Literal no WhatsApp / Planilha</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {allPaymentMethodsAudit.allExtraItems.map((ex, i) => (
+                        <tr key={ex.id || i} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                          <td style={{ padding: '8px 10px', fontWeight: 800, color: '#fff', whiteSpace: 'nowrap' }}>{ex.dateBr}</td>
+                          <td style={{ padding: '8px 10px', color: '#FCD34D', fontWeight: 700 }}>{ex.categoryLabel}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 900, color: '#fff' }}>{fmtBRL(ex.amount)}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#34D399' }}>{fmtBRL(ex.emprestimoValue)}</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', color: '#C084FC' }}>{fmtBRL(ex.cartaoValue)}</td>
+                          <td style={{ padding: '8px 10px', color: '#CBD5E1', lineHeight: 1.4 }}>{ex.evidence}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* 3 Cards Documentais: Carro, Lote e Promissórias */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+                <div style={{ background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: '#F87171' }}>🚗 CARRO / VEÍCULO</div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#FCA5A5', marginTop: 3 }}>{allPaymentMethodsAudit.carAudit?.statusLabel}</div>
+                  <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 5, lineHeight: 1.45 }}>{allPaymentMethodsAudit.carAudit?.resumo}</div>
+                </div>
+                <div style={{ background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: '#38BDF8' }}>🏡 LOTE / TERRENO / IMÓVEL</div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#7DD3FC', marginTop: 3 }}>{allPaymentMethodsAudit.lotAudit?.statusLabel}</div>
+                  <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 5, lineHeight: 1.45 }}>{allPaymentMethodsAudit.lotAudit?.resumo}</div>
+                </div>
+                <div style={{ background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: '#A78BFA' }}>📜 NOTAS PROMISSÓRIAS & TERCEIROS</div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#DDD6FE', marginTop: 3 }}>{allPaymentMethodsAudit.promissoriasAudit?.statusLabel}</div>
+                  <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 5, lineHeight: 1.45 }}>{allPaymentMethodsAudit.promissoriasAudit?.resumo}</div>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
