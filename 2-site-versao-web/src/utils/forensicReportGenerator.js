@@ -83,6 +83,7 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   const parcelasEsticadasTotal = Number(nvbSummary.totalExpurgoComJuros5pct || (parcelasEsticadasPrincipal + parcelasEsticadasJuros5));
 
   const anatocismoExpurgado = Number(
+    auditResult?.totalAnatocismoExpurgado ||
     auditResult?.totalAnatocismoEvitado ||
     auditResult?.forensicAmortization?.totalAnatocismoEvitado ||
     auditResult?.snowballAudit?.totalAnatocismoExpurgado ||
