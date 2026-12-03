@@ -129,25 +129,12 @@ export function auditAllPaymentMethods(fullDialog = [], validReceipts = [], loan
     });
   }
 
-  // 2b. 17/07/2026: R$ 5.000,00 em mãos (Rozy: "Mas 5 em maos.")
-  const hitJul17Rozy = msgs.find(m => m.iso === '2026-07-17' && /mas\s*5\s*em\s*m[aã]os|mais\s*5\s*em\s*m[aã]os/i.test(m.text));
-  if (hitJul17Rozy && !hasReceiptNear(receipts, '2026-07-17', 5000)) {
-    cashInHandItems.push({
-      id: 'cash-2026-07-17-5000',
-      category: 'DINHEIRO_ESPECIE',
-      categoryLabel: '💵 Dinheiro em Espécie (Em Mãos)',
-      date: '2026-07-17',
-      dateBr: '17/07/2026',
-      time: hitJul17Rozy.time || '12:51',
-      amount: 5000.00,
-      emprestimoValue: 5000.00,
-      cartaoValue: 0,
-      confirmedByCreditor: false,
-      status: 'REGISTRADO_NO_CHAT',
-      description: 'Pagamento em espécie (em mãos) registrado por Rozy após cobrança do saldo de julho (R$ 8.501,02)',
-      evidence: `Rozy ${hitJul17Rozy.dateBr} ${hitJul17Rozy.time}: "${hitJul17Rozy.text}" (sem print PIX correspondente na pasta)`
-    });
-  }
+  // 2b. AUDITORIA ANTI-DUPLICIDADE (17/07/2026):
+  // Em 17/07/2026 12:51 Rozy escreveu "Mas 5 em maos. So pra registar este mes..", mas
+  // Estela respondeu imediatamente às 12:52: "Sim menina 20.000,00 / Aquiii / Faltam 8.501,00",
+  // provando que se tratava da REPETIÇÃO dos mesmos R$ 5.000,00 já pagos em 10/07/2026
+  // (que somados aos R$ 15.000,00 de 16/07/2026 formavam exatamente R$ 20.000,00).
+  // Portanto, NÃO é somado novamente (zero duplicidade!).
 
   // 2c. 13/09/2026: R$ 2.200,00 em mãos (Rozy + Estela confirmou literalmente em 16/09 e 21/09!)
   const hitSet13Rozy = msgs.find(m => m.iso === '2026-09-13' && /2\.?200\s*em\s*m[aã]os/i.test(m.text));
@@ -215,44 +202,50 @@ export function auditAllPaymentMethods(fullDialog = [], validReceipts = [], loan
     });
   }
 
-  // 3b. Maio/Junho 2026: Remessa EUA R$ 3.000,00 (consta na planilha oficial de Estela IMG-20260616-WA0607.jpg)
+  // 3b. 29/05/2026: Remessa EUA R$ 3.600,00 confirmada literalmente pela própria Estela no ato
+  // ("Ela mandou / 3600 / Vou mandar pro Jhony logo / Pro dia 4"), embora na planilha de jun/26
+  // (IMG-20260616-WA0607.jpg) ela tenha abatido apenas R$ 3.000,00 (diferença de R$ 600,00).
+  const hitMai29Estela3600 = msgs.find(m => m.iso === '2026-05-29' && m.isEstela && /\b3\.?600\b/.test(m.text));
   const hitJun16Estela = msgs.find(m => m.iso === '2026-06-16' && m.isEstela && /29\.?936,33|IMG-20260616-WA0607/i.test(m.text));
-  if (hitJun16Estela && !hasReceiptNear(receipts, '2026-05-20', 3000, 25)) {
+  if ((hitMai29Estela3600 || hitJun16Estela) && !hasReceiptNear(receipts, '2026-05-29', 3600, 15) && !hasReceiptNear(receipts, '2026-05-29', 3000, 15)) {
+    const valEua = hitMai29Estela3600 ? 3600.00 : 3000.00;
+    const empEua = round2(valEua * 0.9106); // 91,06% Empréstimos conforme planilha jun/26 da própria Estela
+    const cardEua = round2(valEua - empEua);
     confirmedNoPrintItems.push({
-      id: 'noprint-2026-05-31-3000-eua',
+      id: 'noprint-2026-05-29-3600-eua',
       category: 'CONFIRMADO_SEM_PRINT',
-      categoryLabel: '🌎 Remessa EUA (Planilha Estela)',
-      date: '2026-05-31',
-      dateBr: '31/05/2026',
-      time: '12:00',
-      amount: 3000.00,
-      emprestimoValue: 2731.80, // 91,06% Empréstimos conforme planilha jun/26 da própria Estela
-      cartaoValue: 268.20,
+      categoryLabel: '🌎 Remessa EUA (Confirmado por Estela)',
+      date: '2026-05-29',
+      dateBr: '29/05/2026',
+      time: hitMai29Estela3600?.time || '21:35',
+      amount: valEua,
+      emprestimoValue: empEua,
+      cartaoValue: cardEua,
       confirmedByCreditor: true,
       status: 'CONFIRMADO_PELA_CREDORA',
-      description: 'Remessa EUA (promissória cliente Sandriane) registrada na planilha oficial de Estela de jun/26 sem print na pasta',
-      evidence: 'Planilha oficial Estela IMG-20260616-WA0607.jpg (16/06/2026 16:24): "EUA PG MAIO USADO JUNHO — R$ 3.000,00"'
+      description: 'Remessa EUA (promissória cliente Sandriane) confirmada no ato por Estela (R$ 3.600,00 em 29/05; na planilha jun/26 ela lançou só R$ 3.000,00)',
+      evidence: 'Estela 29/05/2026 21:35: "Oii / Ela mandou / 3600 / Vou mandar pro Jhony logo / Pro dia 4" | Planilha Estela 16/06/2026 (IMG-20260616-WA0607.jpg): "EUA PG MAIO USADO JUNHO — R$ 3.000,00" (R$ 600,00 a menor)'
     });
   }
 
-  // 3c. 13–16/07/2026: Pagamento de R$ 15.000,00 confirmado por Estela em 16/07/2026 14:07 ("Você pagou: 15.000+5000=20.000")
-  const hitJul16Estela15k = msgs.find(m => m.iso === '2026-07-16' && m.isEstela && /15\.?000\s*\+\s*5\.?000\s*=\s*20\.?000/i.test(m.text));
-  if (hitJul16Estela15k && !hasReceiptNear(receipts, '2026-07-14', 15000, 5)) {
+  // 3c. 16/07/2026: Pagamento de R$ 15.000,00 confirmado por Estela às 11:00 ("Caiu 15 mil aqui") e 14:07 ("Você pagou: 15.000+5000=20.000")
+  const hitJul16Estela15k = msgs.find(m => m.iso === '2026-07-16' && m.isEstela && (/caiu\s*15\s*mil/i.test(m.text) || /15\.?000\s*\+\s*5\.?000\s*=\s*20\.?000/i.test(m.text)));
+  if (hitJul16Estela15k && !hasReceiptNear(receipts, '2026-07-16', 15000, 5)) {
     // Em 16/07 Estela informou: Empréstimos 25.820 (90,59%) + Cartões 2.681,02 (9,41%) = 28.501,02
     confirmedNoPrintItems.push({
-      id: 'noprint-2026-07-13-15000',
+      id: 'noprint-2026-07-16-15000',
       category: 'CONFIRMADO_SEM_PRINT',
       categoryLabel: '✅ Confirmado por Estela (Sem Print)',
-      date: '2026-07-13',
-      dateBr: '13/07/2026',
-      time: '12:59',
+      date: '2026-07-16',
+      dateBr: '16/07/2026',
+      time: '11:00',
       amount: 15000.00,
       emprestimoValue: 13588.97,
       cartaoValue: 1411.03,
       confirmedByCreditor: true,
       status: 'CONFIRMADO_PELA_CREDORA',
-      description: 'Pagamento de R$ 15.000,00 confirmado por escrito pela Estela em 16/07/2026 (90,59% Empr. / 9,41% Cartões)',
-      evidence: 'Áudio Rozy 13/07 12:59: "Vou te mandar 15 mil" | Estela 16/07/2026 14:07: "Você pagou: 15.000+5000=20.000 | Faltam 8.501,02"'
+      description: 'Pagamento de R$ 15.000,00 (cliente da Ray) confirmado por escrito pela Estela em 16/07/2026 (90,59% Empr. / 9,41% Cartões)',
+      evidence: 'Estela 16/07/2026 11:00: "Oi / Caiu 15 mil aqui" | Rozy 12:03: "Isso e da mulher da ray" | Estela 16/07 14:07: "Você pagou: 15.000+5000=20.000 | Faltam 8.501,02"'
     });
   }
 
@@ -306,7 +299,7 @@ export function auditAllPaymentMethods(fullDialog = [], validReceipts = [], loan
     qtdComprovantesTerceirosJaContabilizados: bankBreakdown.terceirosPromissoriasCount,
     valorComprovantesTerceirosJaContabilizados: bankBreakdown.terceirosPromissoriasTotal,
     statusLabel: `${bankBreakdown.terceirosPromissoriasCount} PIX/TED DE TERCEIROS/PROMISSÓRIAS (JÁ NOS COMPROVANTES)`,
-    resumo: `Foram identificadas ${promissoriasMentions} menções a notas promissórias de clientes (inclusive remessas da cliente Sandriane dos EUA). Os valores efetivamente pagos por terceiros direto para Stellamar totalizam ${bankBreakdown.terceirosPromissoriasCount} comprovantes (R$ ${bankBreakdown.terceirosPromissoriasTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}), já inclusos no total bancário sem duplicidade (mais R$ 3.000,00 de maio/2026 da planilha da Estela).`
+    resumo: `Foram identificadas ${promissoriasMentions} menções a notas promissórias de clientes (inclusive remessas da cliente Sandriane dos EUA). Os valores efetivamente pagos por terceiros direto para Stellamar totalizam ${bankBreakdown.terceirosPromissoriasCount} comprovantes (R$ ${bankBreakdown.terceirosPromissoriasTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}), já inclusos no total bancário sem duplicidade (mais R$ 3.600,00 de 29/05/2026 confirmados por Estela no chat).`
   };
 
   // Pagamento informativo a terceiros a mando da Estela (Welington Jhony 06/01/2026 — fora do filtro Stellamar)
