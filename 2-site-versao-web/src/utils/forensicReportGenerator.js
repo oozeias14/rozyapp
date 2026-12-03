@@ -97,17 +97,84 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   const totalCobradoAMaisDireto = Number((parcelasEsticadasTotal + anatocismoExpurgado).toFixed(2));
 
   const byYear = auditResult?.loanVsCardAudit?.byYear || [];
+  const contractsList = auditResult?.contractedDebts || auditResult?.debtConditions || [];
+  const timelineList = auditResult?.timeline || [];
+
+  // Tabela Anual Completa Simplificada (Ano | Pegou | Juros 5% | Deveria Pagar | Pagou Empr. | Pagou Cartões | Total Pago | Cobrou a Mais)
+  const yearSet = new Set();
+  for (const y of byYear) if (y?.year && /^\d{4}$/.test(y.year)) yearSet.add(y.year);
+  for (const c of contractsList) {
+    const mY = String(c?.date || c?.dataContrato || '').match(/(20\d{2})/);
+    if (mY) yearSet.add(mY[1]);
+  }
+  for (const t of timelineList) {
+    const mY = String(t?.data || '').match(/(20\d{2})/);
+    if (mY) yearSet.add(mY[1]);
+  }
+  const sortedYears = [...yearSet].sort();
+  const annualMap = {};
+  for (const yr of sortedYears) {
+    annualMap[yr] = {
+      year: yr,
+      count: 0,
+      pegou: 0,
+      juros5: 0,
+      deveriaEmp: 0,
+      pagouEmp: 0,
+      pagouCartao: 0,
+      pagouOutros: 0,
+      pagouTotal: 0,
+      esticado5: 0,
+      anatocismo: 0,
+      cobrouMais: 0
+    };
+  }
+  for (const y of byYear) {
+    if (annualMap[y.year]) {
+      annualMap[y.year].count = Number(y.count || 0);
+      annualMap[y.year].pagouEmp = Number(y.emp || 0);
+      annualMap[y.year].pagouCartao = Number(y.card || 0);
+      annualMap[y.year].pagouOutros = Number(y.other || 0);
+      annualMap[y.year].pagouTotal = Number(y.total || 0);
+    }
+  }
+  for (const c of contractsList) {
+    const mY = String(c?.date || c?.dataContrato || '').match(/(20\d{2})/);
+    if (mY && annualMap[mY[1]]) {
+      annualMap[mY[1]].pegou += Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
+    }
+  }
+  for (const t of timelineList) {
+    const mY = String(t?.data || '').match(/(20\d{2})/);
+    if (mY && annualMap[mY[1]]) {
+      annualMap[mY[1]].juros5 += Number(t.jurosPeriodo || 0);
+      annualMap[mY[1]].anatocismo += Number(t.anatocismoExpurgado || 0);
+    }
+  }
+  for (const c of irregularContracts) {
+    const mY = String(c?.dataNegociacaoBr || c?.dataNegociacaoIso || '').match(/(20\d{2})/);
+    if (mY && annualMap[mY[1]]) {
+      annualMap[mY[1]].esticado5 += Number(c.totalExpurgoComJuros5pct ?? c.diferencaIndevida ?? 0);
+    }
+  }
+  const annualSummaryRows = sortedYears.map(yr => {
+    const r = annualMap[yr];
+    r.pegou = Number(r.pegou.toFixed(2));
+    r.juros5 = Number(r.juros5.toFixed(2));
+    r.deveriaEmp = Number((r.pegou + r.juros5).toFixed(2));
+    r.esticado5 = Number(r.esticado5.toFixed(2));
+    r.anatocismo = Number(r.anatocismo.toFixed(2));
+    r.cobrouMais = Number((r.esticado5 + r.anatocismo).toFixed(2));
+    return r;
+  });
+
   const totalComprovantesValidos = Number(
     auditResult?.loanVsCardAudit?.summary?.totalComprovantes ||
     auditResult?.deduplicatedReceipts?.length ||
     auditResult?.receipts?.length ||
     0
   );
-  const qtdContratosUnicos = Number(
-    auditResult?.contractedDebts?.length ||
-    auditResult?.debtConditions?.length ||
-    0
-  );
+  const qtdContratosUnicos = Number(contractsList.length || 0);
 
   const pctEmp = totalPagoGeral > 0 ? (totalPagoEmprestimos / totalPagoGeral) * 100 : 0;
   const pctCard = totalPagoGeral > 0 ? (totalPagoCartoes / totalPagoGeral) * 100 : 0;
@@ -141,13 +208,14 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     descontoAntecipacao,
     totalCobradoAMaisDireto,
     byYear,
+    annualSummaryRows,
     totalComprovantesValidos,
     qtdContratosUnicos,
     pctEmp,
     pctCard,
     pctOutros,
     metrics: auditResult?.metrics || {},
-    contractsList: auditResult?.contractedDebts || auditResult?.debtConditions || [],
+    contractsList,
     diagnostico: auditResult?.aiReport?.diagnostico_pericial || '',
     irregularidades: auditResult?.aiReport?.irregularidades_detectadas || []
   };
@@ -674,46 +742,46 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </tr>
   `;
 
-  // Tabela Anual 2021–2026
-  const yearTableHtml = m.byYear.length > 0 ? `
-    <div class="sec-title"><span class="sec-num">02</span> Evolução Anual dos Pagamentos Comprovados (Empréstimos vs. Cartões)</div>
-    <table>
+  // Tabela Anual Completa Simplificada (Quanto Pegou × Quanto Deveria Pagar × Quanto Pagou × Quanto Cobrou a Mais)
+  const yearTableHtml = m.annualSummaryRows.length > 0 ? `
+    <div class="sec-title"><span class="sec-num">02</span> Resumo Anual Simplificado: Pegou × Deveria Pagar × Pagou × Cobrou a Mais</div>
+    <table class="compact">
       <thead>
         <tr>
           <th class="ctr">Ano</th>
-          <th class="ctr">Comprov.</th>
-          <th class="num">Total Pago (R$)</th>
-          <th class="num">Empréstimos (R$)</th>
-          <th class="num">Cartões Credora (R$)</th>
-          <th class="num">Outros (R$)</th>
-          <th class="ctr">% Empr.</th>
+          <th class="num">Pegou (Empr.)</th>
+          <th class="num">Juros 5% Lin.</th>
+          <th class="num">Deveria (Empr.)</th>
+          <th class="num">Pagou (Empr.)</th>
+          <th class="num">Pagou (Cartões)</th>
+          <th class="num">Total Pago PIX</th>
+          <th class="num">Cobrou a Mais</th>
         </tr>
       </thead>
       <tbody>
-        ${m.byYear.map(y => {
-          const pEmp = y.total > 0 ? (y.emp / y.total) * 100 : 0;
-          return `
-            <tr>
-              <td class="ctr"><strong>${escHtml(y.year)}</strong></td>
-              <td class="ctr">${y.count}</td>
-              <td class="num"><strong>R$ ${fmtMoney(y.total)}</strong></td>
-              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(y.emp)}</td>
-              <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(y.card)}</td>
-              <td class="num">R$ ${fmtMoney(y.other)}</td>
-              <td class="ctr"><span class="pill pill-green">${fmtPct(pEmp)}%</span></td>
-            </tr>
-          `;
-        }).join('')}
+        ${m.annualSummaryRows.map(y => `
+          <tr>
+            <td class="ctr"><strong>${escHtml(y.year)}</strong></td>
+            <td class="num">R$ ${fmtMoney(y.pegou)}</td>
+            <td class="num">R$ ${fmtMoney(y.juros5)}</td>
+            <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(y.deveriaEmp)}</td>
+            <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(y.pagouEmp)}</td>
+            <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(y.pagouCartao)}</td>
+            <td class="num"><strong>R$ ${fmtMoney(y.pagouTotal)}</strong></td>
+            <td class="num" style="color:${y.cobrouMais > 0 ? '#be123c' : '#64748b'};font-weight:${y.cobrouMais > 0 ? 700 : 400};">R$ ${fmtMoney(y.cobrouMais)}</td>
+          </tr>
+        `).join('')}
       </tbody>
       <tfoot>
         <tr>
           <td class="ctr">TOTAL</td>
-          <td class="ctr">${m.totalComprovantesValidos}</td>
-          <td class="num">R$ ${fmtMoney(m.totalPagoGeral)}</td>
+          <td class="num">R$ ${fmtMoney(m.totalEmprestado)}</td>
+          <td class="num">R$ ${fmtMoney(m.totalJurosDevidos)}</td>
+          <td class="num" style="color:#0369a1;">R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</td>
           <td class="num" style="color:#047857;">R$ ${fmtMoney(m.totalPagoEmprestimos)}</td>
           <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(m.totalPagoCartoes)}</td>
-          <td class="num">R$ ${fmtMoney(m.totalPagoOutros)}</td>
-          <td class="ctr">${fmtPct(m.pctEmp)}%</td>
+          <td class="num">R$ ${fmtMoney(m.totalPagoGeral)}</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(m.totalCobradoAMaisDireto)}</td>
         </tr>
       </tfoot>
     </table>

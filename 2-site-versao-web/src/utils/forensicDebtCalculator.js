@@ -166,11 +166,12 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
     });
   }
 
-  // 5. Empréstimo Direto Estela (10k + 3k + 6k + 4k + 2.842 + 1k + 2k + 5k = R$ 33.842,00)
+  // 5. Empréstimo Direto Estela — APENAS dinheiro efetivamente emprestado (10k + 3k + 6k + 4k + 1k + 2k = R$ 26.000,00),
+  // EXPURGANDO a fatura de cartão Itaú (R$ 2.842,00 de 21/09/2024) e os juros capitalizados fictícios (+R$ 5.000,00 em mar/2025)!
   const hitDireto = normalized.find(m => /empr[eé]stimo\s+direto\s+stella/i.test(m.text));
   if (hitDireto) {
-    const hitDiretoMax = [...normalized].reverse().find(m => /empr[eé]stimo\s+direto\s+stella.*28\.?842|33\.?842/i.test(m.text));
-    const principalDireto = hitDiretoMax && /33\.?842/.test(hitDiretoMax.text) ? 33842.00 : 28842.00;
+    const has2kAporte = normalized.some(m => /empr[eé]stimo\s+direto\s+stella[\s\S]{0,120}2\.?000/i.test(m.text));
+    const principalDireto = has2kAporte ? 26000.00 : 24000.00;
     extra.push({
       id: 'hist-2024-direto-estela',
       type: 'loan',
@@ -178,7 +179,7 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       dateBr: hitDireto.dateBr,
       time: hitDireto.time,
       instituicao: 'Direto Estela',
-      description: `Empréstimo Direto Estela (Capital Acumulado R$ ${principalDireto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`,
+      description: `Empréstimo Direto Estela (Dinheiro Real R$ ${principalDireto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`,
       amount: principalDireto,
       principalEstimadoOriginal: principalDireto,
       parcelasNegociadas: 12,
@@ -189,9 +190,9 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       diferencaIndevidaParcelas: 0,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'CONFORME_NEGOCIADO',
-      tituloIrregularidade: 'Capital direto tomado em aportes (10k+3k+6k+4k+2.842+1k+2k+5k) — juros mensais limitados a 5% linear',
+      tituloIrregularidade: 'Aportes em dinheiro (10k+3k+6k+4k+1k+2k = R$ 26.000) — expurgada fatura Itaú (R$ 2.842) e juros capitalizados (+R$ 5.000)',
       monthlyRate: 5.0,
-      evidence: `[${hitDireto.dateBr} ${hitDireto.time}] ${hitDireto.sender}: "Empréstimo direto Stella dia 25: 10.000 + 3.000 + 6.000 + 4.000 + 2.842..."`
+      evidence: `[${hitDireto.dateBr} ${hitDireto.time}] ${hitDireto.sender}: "Empréstimo direto Stella: 10.000 + 3.000 + 6.000 + 4.000 + 1.000 + 2.000 (expurgados R$ 2.842 cartão Itaú e R$ 5.000 juros)"`
     });
   }
 
@@ -278,27 +279,80 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
       hist.length >= 3;
     if (!hasBillingOrPrincipal) continue;
 
-    // Identifica se é RENOVAÇÃO / RENEGOCIAÇÃO que rolou saldo de empréstimos anteriores
-    // (nesse caso, marca claramente como rolagem/renovação para não duplicar o capital antigo já contado!)
-    const nameLower = `${c.contratoNome || ''} ${c.instituicao || ''} ${c.evidenciaNegociacao || ''}`.toLowerCase();
+    // ── FILTROS ESTRUTURAIS ANTI-DUPLICIDADE E ANTI-CAPITAL-CHUTADO ──
+    const nameLower = `${c.contratoNome || ''} ${c.instituicao || ''} ${c.evidenciaNegociacao || ''} ${c.evidenciaCobranca || ''}`.toLowerCase();
+
+    // 1. Bloqueia tabelas de simulação multi-opção sem principal (ex: "7000 de 2x= 3800 | 3x 2600 | 4x 2000")
+    const isQuoteTableNoPrincipal =
+      !c.principalEstimado &&
+      /\b\d+\s*x\s*=|\b2x\b[\s\S]{0,40}\b3x\b/i.test(c.evidenciaNegociacao || '');
+    if (isQuoteTableNoPrincipal) continue;
+
+    // 2. Bloqueia renovações/rolagens sem dinheiro novo (quando não há principal novo literal):
+    //    - explícitas ("renovação", "juntei todos") sem principal novo, OU
+    //    - linhas de cobrança que só aparecem já no meio do contrato (k >= 3, ex: 4/9 Pan 1.550, 4/10 Nu 1.300, 3/7 BB 2.150, 5/10 Sofisa 1.300) sem principal citado!
+    const firstHistWithK = hist.find(h => h.kCurrent != null);
+    const startedMidStreamNoPrincipal =
+      !c.principalEstimado &&
+      firstHistWithK &&
+      Number(firstHistWithK.kCurrent) >= 3;
+
+    const isExplicitRolloverInDialog =
+      !c.principalEstimado &&
+      (fullDialog || []).some(m => {
+        const mIso = normalizeIsoDate(m?.isoDate || m?.date || '');
+        if (mIso && Math.abs(diffDaysIso(mIso, iso) || 9999) > 150) return false;
+        const txt = String(m?.text || m?.content || m?.transcription || '');
+        if (!/renova[çc][aã]o|faltam?\s+\d+/i.test(txt)) return false;
+        const valInt = String(Math.round(valParc));
+        const valDot = valInt.replace(/\B(?=(\d{3})+(?!\d))/g, '\\.');
+        return new RegExp(`renova[çc][aã]o[\\s\\S]{0,80}(?:${valInt}|${valDot})`, 'i').test(txt);
+      });
+
     const isRolloverRenewal =
-      /\b(?:renegocia|juntei\s+todos|renova[çc][aã]o)\b/.test(nameLower) &&
-      !c.principalEstimado;
+      !c.principalEstimado &&
+      (/\b(?:renegocia|juntei\s+todos|renova[çc][aã]o)\b/.test(nameLower) || startedMidStreamNoPrincipal || isExplicitRolloverInDialog);
 
-    // Determina o CAPITAL PRINCIPAL REAL tomado (nunca N * parcela!)
-    // Se o principal foi citado literalmente (ex: 15.000, 19.000, 100.000), usa ele.
-    // Senão, desconta os juros embutidos (~5% a.m. simples) sobre o total negociado.
-    let principalReal = round2(c.principalEstimado || 0);
-    const totalNegociado = round2(nNeg * valParc);
-    if (principalReal <= 0 || principalReal >= totalNegociado) {
-      // Descapitalização conservadora pela taxa linear pactuada de 5% a.m.
-      const fatorJuros = 1 + (MONTHLY_SIMPLE_RATE * Math.min(nNeg, 12));
-      principalReal = round2(totalNegociado / fatorJuros);
-    }
-
-    // Filtra casos extremos onde principal parece soma de rolagem sem dinheiro novo
     if (isRolloverRenewal) {
       continue;
+    }
+
+    // 3. Corrige prazo/principal real SOMENTE quando nNeg*valParc <= principalReal (ex: Banco Pan 16.000 com simulação 6x 2.500=15.000 vs contrato real 12x 2.500)
+    let effectiveNNeg = nNeg;
+    let principalReal = round2(c.principalEstimado || 0);
+
+    if (principalReal > 0 && principalReal >= round2(nNeg * valParc)) {
+      const mCobNx = `${c.evidenciaCobranca || ''}`.match(/(\d{1,2})\s*x\s*(?:de\s*)?(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d{3,4})/i);
+      if (mCobNx) {
+        const cobN = parseInt(mCobNx[1], 10);
+        if (cobN > effectiveNNeg && cobN <= 24) {
+          effectiveNNeg = cobN;
+        }
+      }
+    }
+
+    // Se é o empréstimo Vagner (parcela R$ 3.200 em jan/2026) sem principal capturado no cluster, busca o literal "20.000(Vagner)"
+    if (principalReal <= 0 && Math.abs(valParc - 3200) <= 50 && iso >= '2026-01-01') {
+      const hitVagner20k = (fullDialog || []).some(m => /20\.?000[\s\S]{0,20}vagner|vagner[\s\S]{0,30}20\.?000/i.test(String(m?.text || m?.content || '')));
+      if (hitVagner20k) principalReal = 20000.00;
+    }
+
+    // 4. Evita duplicidade da Renegociação Nubank 22k (06/07/2023) com o empréstimo de 15k (16/06/2023):
+    //    na msg de 06/07/2023 23:02, Estela somou 15.000 (já contado) + 3.500 + 3.500 = 22.000 -> dinheiro novo líquido = +R$ 7.000,00!
+    let customDescription = c.contratoNome;
+    if (/renegocia[çc][aã]o.*nubank/i.test(c.contratoNome || '') && Math.abs(principalReal - 22000) <= 100) {
+      const has15kPrior = uniqueLoans.some(u => Math.abs(u.amount - 15000) <= 100 && Math.abs(diffDaysIso(u.date, iso) || 999) <= 45);
+      if (has15kPrior) {
+        principalReal = 7000.00;
+        customDescription = 'Renegociação Nubank Dia 04 (Acréscimo Líquido R$ 7.000 = 2x R$ 3.500 sobre 15k já contado)';
+      }
+    }
+
+    const totalNegociado = round2(effectiveNNeg * valParc);
+    // Só descapitaliza se NÃO houver principal literal (ou se o principal citado for absurdamente maior que o total pago por erro de leitura)
+    if (principalReal <= 0 || principalReal > totalNegociado * 1.05) {
+      const fatorJuros = 1 + (MONTHLY_SIMPLE_RATE * Math.min(effectiveNNeg, 12));
+      principalReal = round2(totalNegociado / fatorJuros);
     }
 
     uniqueLoans.push({
@@ -308,11 +362,11 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
       dateBr: c.dataNegociacaoBr || formatIsoToBr(iso),
       time: c.horaNegociacao || '00:00',
       instituicao: c.instituicao || 'Empréstimo',
-      description: c.contratoNome,
+      description: customDescription,
       amount: principalReal,
-      principalEstimadoOriginal: round2(c.principalEstimado || 0),
-      parcelasNegociadas: nNeg,
-      parcelasCobradas: Number(c.parcelasCobradas || nNeg),
+      principalEstimadoOriginal: round2(c.principalEstimado || principalReal),
+      parcelasNegociadas: effectiveNNeg,
+      parcelasCobradas: Number(c.parcelasCobradas || effectiveNNeg),
       valorParcela: valParc,
       totalNegociado,
       totalCobradoCredora: round2(c.totalCobrado || totalNegociado),

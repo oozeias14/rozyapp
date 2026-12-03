@@ -417,6 +417,27 @@ function parseTimeSeconds(timeStr) {
 
 function runThreeLayerDeduplication(records) {
   const seenHashes = new Map();
+function normalizeE2EOcrSafe(str) {
+  return normalizeToken(str)
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1');
+}
+
+function areE2ELikelySame(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length < 10 || b.length < 10 || Math.abs(a.length - b.length) > 1) return false;
+  const minLen = Math.min(a.length, b.length);
+  let diffs = Math.abs(a.length - b.length);
+  for (let i = 0; i < minLen; i++) {
+    if (a[i] !== b[i]) {
+      diffs++;
+      if (diffs > 2) return false;
+    }
+  }
+  return diffs <= 2;
+}
+
   const seenE2E = new Map();
   const validItems = [];
   const duplicateItems = [];
@@ -439,8 +460,8 @@ function runThreeLayerDeduplication(records) {
       continue;
     }
 
-    // Camada 2: Mesmo código E2E / Autenticação bancária
-    const e2eNorm = normalizeToken(clone.id_transacao_ou_autenticacao);
+    // Camada 2: Mesmo código E2E / Autenticação bancária (com normalização anti-erro OCR: O/0 e I/L/1)
+    const e2eNorm = normalizeE2EOcrSafe(clone.id_transacao_ou_autenticacao);
     if (e2eNorm.length >= 10 && seenE2E.has(e2eNorm)) {
       clone.isDuplicate = true;
       clone.duplicateReason = `CAMADA_2_MESMO_ID_E2E_AUTENTICACAO (${clone.id_transacao_ou_autenticacao})`;
@@ -461,8 +482,8 @@ function runThreeLayerDeduplication(records) {
         if (Math.abs(prevVal - curVal) <= 0.01) {
           const prevSec = parseTimeSeconds(prev.hora_pagamento);
           if (curSec !== null && prevSec !== null && Math.abs(curSec - prevSec) <= 120) {
-            const prevE2E = normalizeToken(prev.id_transacao_ou_autenticacao);
-            if (e2eNorm.length >= 10 && prevE2E.length >= 10 && e2eNorm !== prevE2E) {
+            const prevE2E = normalizeE2EOcrSafe(prev.id_transacao_ou_autenticacao);
+            if (e2eNorm.length >= 10 && prevE2E.length >= 10 && !areE2ELikelySame(e2eNorm, prevE2E)) {
               continue;
             }
             matchedTemporal = prev;

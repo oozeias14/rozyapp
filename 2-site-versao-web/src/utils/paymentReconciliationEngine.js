@@ -113,6 +113,27 @@ function normalizeToken(str) {
   return String(str || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+function normalizeE2EOcrSafe(str) {
+  return normalizeToken(str)
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1');
+}
+
+function areE2ELikelySame(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length < 10 || b.length < 10 || Math.abs(a.length - b.length) > 1) return false;
+  const minLen = Math.min(a.length, b.length);
+  let diffs = Math.abs(a.length - b.length);
+  for (let i = 0; i < minLen; i++) {
+    if (a[i] !== b[i]) {
+      diffs++;
+      if (diffs > 2) return false;
+    }
+  }
+  return diffs <= 2;
+}
+
 function parseTimeToSec(timeStr) {
   const m = String(timeStr || '').match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
   if (!m) return null;
@@ -164,7 +185,7 @@ export function deduplicatePaymentReceipts(rawReceipts = [], options = {}) {
     const timeHms = normalizeTimeWithSeconds(r.hora_pagamento || r.time || '');
     const val = round2(Number(r.valor_pago ?? r.amount ?? 0));
     const e2eRaw = String(r.id_transacao_ou_autenticacao || r.e2e || r.authCode || '').trim();
-    const e2eNorm = normalizeToken(e2eRaw);
+    const e2eNorm = normalizeE2EOcrSafe(e2eRaw);
 
     const normalized = {
       ...r,
@@ -229,9 +250,9 @@ export function deduplicatePaymentReceipts(rawReceipts = [], options = {}) {
         if (Math.abs(prev.valor_pago - val) > 0.01) continue;
         const prevSec = parseTimeToSec(prev.hora_pagamento);
         if (curSec !== null && prevSec !== null && Math.abs(curSec - prevSec) <= 120) {
-          const prevE2E = normalizeToken(prev.id_transacao_ou_autenticacao);
-          if (e2eNorm.length >= 10 && prevE2E.length >= 10 && e2eNorm !== prevE2E) {
-            continue; // Dois PIX distintos feitos no mesmo minuto com E2E diferentes!
+          const prevE2E = normalizeE2EOcrSafe(prev.id_transacao_ou_autenticacao);
+          if (e2eNorm.length >= 10 && prevE2E.length >= 10 && !areE2ELikelySame(e2eNorm, prevE2E)) {
+            continue; // Dois PIX distintos feitos no mesmo minuto com E2E realmente diferentes!
           }
           matchedTemporal = prev;
           break;

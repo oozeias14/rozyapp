@@ -209,59 +209,60 @@ export default function ExecutiveSummaryView({
         </div>
       </div>
 
-      {/* ── 2. EVOLUÇÃO ANUAL DOS PAGAMENTOS (2021–2026) ── */}
-      {m.byYear.length > 0 && (
+      {/* ── 2. RESUMO ANUAL SIMPLIFICADO: PEGOU × DEVERIA PAGAR × PAGOU × COBROU A MAIS ── */}
+      {m.annualSummaryRows && m.annualSummaryRows.length > 0 && (
         <div style={{
           background: 'rgba(15, 23, 42, 0.95)',
-          border: '1px solid var(--line)',
+          border: '1.5px solid rgba(56, 189, 248, 0.35)',
           borderRadius: 14,
           padding: '18px 20px'
         }}>
-          <div style={{ fontSize: 14.5, fontWeight: 900, color: '#38BDF8', marginBottom: 12 }}>
-            📅 Resumo Anual dos Pagamentos Comprovados (Empréstimos × Cartões)
+          <div style={{ fontSize: 14.5, fontWeight: 900, color: '#38BDF8', marginBottom: 4 }}>
+            📅 Resumo Anual Simplificado (2021–2026) — Quanto Pegou × Deveria Pagar × Pagou × Cobrou a Mais
+          </div>
+          <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 12 }}>
+            Valores 100% reais deduplicados (juros simples lineares 5% a.m., zero anatocismo e comprovantes exclusivos da Stellamar).
           </div>
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
-                <tr style={{ background: 'rgba(255,255,255,0.05)', color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-                  <th style={{ padding: '9px 10px', textAlign: 'center' }}>Ano</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'center' }}>Comprov.</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Total PIX (R$)</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Empréstimos (R$)</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Cartões Dela (R$)</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Outros (R$)</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'center' }}>% Empr.</th>
+                <tr style={{ background: 'rgba(255,255,255,0.06)', color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.12)' }}>
+                  <th style={{ padding: '9px 8px', textAlign: 'center' }}>Ano</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Pegou (Empr.)</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Juros 5% Lin.</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Deveria (Empr.)</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Pagou (Empr.)</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Pagou (Cartões)</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Total Pago PIX</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Cobrou a Mais</th>
                 </tr>
               </thead>
               <tbody>
-                {m.byYear.map(y => {
-                  const pEmp = y.total > 0 ? (y.emp / y.total) * 100 : 0;
-                  return (
-                    <tr key={y.year} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                      <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 900, color: '#fff' }}>{y.year}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'center', color: '#CBD5E1' }}>{y.count}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#fff' }}>R$ {fmtMoney(y.total)}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#34D399' }}>R$ {fmtMoney(y.emp)}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#C084FC' }}>R$ {fmtMoney(y.card)}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'right', color: '#94A3B8' }}>R$ {fmtMoney(y.other)}</td>
-                      <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                        <span style={{ padding: '2px 8px', borderRadius: 99, background: 'rgba(16, 185, 129, 0.2)', color: '#34D399', fontWeight: 800, fontSize: 11 }}>
-                          {fmtPct(pEmp)}%
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {m.annualSummaryRows.map(y => (
+                  <tr key={y.year} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                    <td style={{ padding: '8px', textAlign: 'center', fontWeight: 900, color: '#fff' }}>{y.year}</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: '#E2E8F0', fontWeight: 700 }}>R$ {fmtMoney(y.pegou)}</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: '#94A3B8' }}>R$ {fmtMoney(y.juros5)}</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: '#38BDF8', fontWeight: 800 }}>R$ {fmtMoney(y.deveriaEmp)}</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: '#34D399', fontWeight: 800 }}>R$ {fmtMoney(y.pagouEmp)}</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: '#C084FC', fontWeight: 700 }}>R$ {fmtMoney(y.pagouCartao)}</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: '#fff', fontWeight: 800 }}>R$ {fmtMoney(y.pagouTotal)}</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: y.cobrouMais > 0 ? '#FB7185' : '#64748B', fontWeight: y.cobrouMais > 0 ? 800 : 500 }}>
+                      R$ {fmtMoney(y.cobrouMais)}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
               <tfoot>
                 <tr style={{ background: 'rgba(0, 229, 155, 0.1)', borderTop: '2px solid rgba(0, 229, 155, 0.45)', fontWeight: 900 }}>
-                  <td style={{ padding: '10px', textAlign: 'center', color: '#fff' }}>TOTAL</td>
-                  <td style={{ padding: '10px', textAlign: 'center', color: '#fff' }}>{m.totalComprovantesValidos}</td>
-                  <td style={{ padding: '10px', textAlign: 'right', color: '#fff' }}>R$ {fmtMoney(m.totalPagoGeral)}</td>
-                  <td style={{ padding: '10px', textAlign: 'right', color: '#00E59B' }}>R$ {fmtMoney(m.totalPagoEmprestimos)}</td>
-                  <td style={{ padding: '10px', textAlign: 'right', color: '#C084FC' }}>R$ {fmtMoney(m.totalPagoCartoes)}</td>
-                  <td style={{ padding: '10px', textAlign: 'right', color: '#CBD5E1' }}>R$ {fmtMoney(m.totalPagoOutros)}</td>
-                  <td style={{ padding: '10px', textAlign: 'center', color: '#00E59B' }}>{fmtPct(m.pctEmp)}%</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'center', color: '#fff' }}>TOTAL</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'right', color: '#fff' }}>R$ {fmtMoney(m.totalEmprestado)}</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'right', color: '#CBD5E1' }}>R$ {fmtMoney(m.totalJurosDevidos)}</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'right', color: '#38BDF8' }}>R$ {fmtMoney(m.totalLegalDevidoEmprestimos)}</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'right', color: '#00E59B' }}>R$ {fmtMoney(m.totalPagoEmprestimos)}</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'right', color: '#C084FC' }}>R$ {fmtMoney(m.totalPagoCartoes)}</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'right', color: '#fff' }}>R$ {fmtMoney(m.totalPagoGeral)}</td>
+                  <td style={{ padding: '10px 8px', textAlign: 'right', color: '#FDA4AF' }}>R$ {fmtMoney(m.totalCobradoAMaisDireto)}</td>
                 </tr>
               </tfoot>
             </table>

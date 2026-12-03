@@ -288,8 +288,17 @@ function buildDynamicContractsFromMentions(mentions = []) {
         continue;
       }
 
-      // Evita juntar uma renovação completamente nova (ex: 10/10 quitado e meses depois começa 1/10)
+      // Evita juntar contratos distintos separados por > 90 dias com prazo N diferente
+      // (ex: empréstimo 6x530 de out/25 vs novo empréstimo 10x520 de jan/26, ou Pan 9x1550 jul/25 vs Pan 12x1580 abr/26)
+      if (m.nTotal !== c.baseN && daysSinceLast > 90) {
+        continue;
+      }
+
+      // Evita juntar uma renovação ou contrato completamente novo que recomeça em 1/N ou 2/N após o anterior já estar avançado
       if (c.maxKSeen >= Math.max(c.baseN - 1, 3) && m.kCurrent && m.kCurrent <= 2 && daysSinceLast > 20) {
+        continue;
+      }
+      if (c.maxKSeen >= 3 && m.kCurrent && m.kCurrent <= 2 && daysSinceLast > 45) {
         continue;
       }
 
@@ -617,20 +626,33 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
     if (alreadyCovered) continue;
 
     const firstEvt = cl.events[0];
-    const billingEvts = cl.events.filter(e => e.isBilling);
+    const isCreditorMsg = (e) => /estela|stella/i.test(e.sender || '');
+    const billingEvts = cl.events.filter(e => e.isBilling && isCreditorMsg(e));
     const nonOptionEvts = cl.events.filter(e => !e.isOptionOffer);
     const originEvt = nonOptionEvts[0] || firstEvt;
 
     const nNegociado = originEvt.nTotal;
     const valNegociado = originEvt.installmentVal;
-    const nCobradoMax = Math.max(...cl.events.map(e => e.nTotal));
-    const valCobradoMax = Math.max(...cl.events.map(e => e.installmentVal));
+    // Regra anti-falso-positivo: só considera cobrança/esticamento o que foi efetivamente COBRADO PELA CREDORA (nunca simulações ou mensagens digitadas pela própria devedora!)
+    const sameContractBillings = billingEvts.filter(e => {
+      const gapFromOrigin = Math.abs(diffDaysIso(originEvt.iso, e.iso) || 0);
+      // Se passou de 90 dias com prazo N diferente ou recomeçou em 1/N / 2/N, é outro contrato
+      if (e.nTotal !== nNegociado && gapFromOrigin > 90) return false;
+      return true;
+    });
+    const nCobradoMax = sameContractBillings.length > 0
+      ? Math.max(nNegociado, ...sameContractBillings.map(e => e.nTotal))
+      : nNegociado;
+    const valCobradoMax = sameContractBillings.length > 0
+      ? Math.max(valNegociado, ...sameContractBillings.map(e => e.installmentVal))
+      : valNegociado;
 
-    // Detecta contador k/N REALMENTE repetido em ciclos mensais distintos (distância >= 25 dias, evitando reenvio da mesma lista de fim de mês!)
+    // Detecta contador k/N REALMENTE repetido em ciclos mensais distintos (somente cobranças da credora, k >= 2, distância >= 27 dias, vencimentos distintos)
     const evtsByK = new Map();
     let repeatedKInfo = null;
-    for (const ev of billingEvts) {
-      if (!ev.kCurrent || ev.isPaidOk) continue; // Ignora histórico de parcelas já marcadas "ok" repetido no cabeçalho
+    for (const ev of sameContractBillings) {
+      // Ignora parcela 1/N (frequentemente anunciada antes do 1º vencimento e cobrada no mês seguinte) e parcelas já marcadas "ok"
+      if (!ev.kCurrent || ev.kCurrent < 2 || ev.isPaidOk) continue;
       const keyK = `${ev.kCurrent}/${ev.nTotal}`;
       if (!evtsByK.has(keyK)) evtsByK.set(keyK, []);
       evtsByK.get(keyK).push(ev);
@@ -656,20 +678,20 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
     let titulo = `Cobrança conforme acordado (${nNegociado}x de R$ ${valNegociado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
     let parcelasExcedentes = 0;
     let diferencaIndevida = 0;
-    let alterEvt = billingEvts[billingEvts.length - 1] || cl.events[cl.events.length - 1];
+    let alterEvt = sameContractBillings[sameContractBillings.length - 1] || cl.events[cl.events.length - 1];
 
-    // Esticamento real exige que o contrato tenha pelo menos 2 cobranças ou evidência clara e aumento de 1 a 4 parcelas
-    if (nCobradoMax > nNegociado && (nCobradoMax - nNegociado) <= 4 && billingEvts.length >= 1) {
+    // Esticamento real exige cobrança efetiva da credora com aumento de 1 a 4 parcelas no mesmo contrato
+    if (nCobradoMax > nNegociado && (nCobradoMax - nNegociado) <= 4 && sameContractBillings.length >= 1) {
       tipo = 'ESTICAMENTO_PARCELAS';
       parcelasExcedentes = nCobradoMax - nNegociado;
       diferencaIndevida = round2(parcelasExcedentes * valCobradoMax);
-      alterEvt = cl.events.find(e => e.nTotal === nCobradoMax) || alterEvt;
+      alterEvt = sameContractBillings.find(e => e.nTotal === nCobradoMax) || alterEvt;
       titulo = `Esticado de ${nNegociado}x para ${nCobradoMax}x (+${parcelasExcedentes} parcela${parcelasExcedentes > 1 ? 's' : ''} indevida${parcelasExcedentes > 1 ? 's' : ''})`;
-    } else if (valCobradoMax > valNegociado * 1.03 && valCobradoMax <= valNegociado * 1.15 && billingEvts.length >= 2) {
+    } else if (valCobradoMax > valNegociado * 1.03 && valCobradoMax <= valNegociado * 1.15 && sameContractBillings.length >= 2) {
       tipo = 'VALOR_PARCELA_INFLADO';
       const diffPerParcela = round2(valCobradoMax - valNegociado);
-      alterEvt = cl.events.find(e => e.installmentVal === valCobradoMax) || alterEvt;
-      const inflatedCount = Math.max(1, billingEvts.filter(e => e.installmentVal === valCobradoMax).length);
+      alterEvt = sameContractBillings.find(e => e.installmentVal === valCobradoMax) || alterEvt;
+      const inflatedCount = Math.max(1, sameContractBillings.filter(e => e.installmentVal === valCobradoMax).length);
       diferencaIndevida = round2(diffPerParcela * inflatedCount);
       titulo = `Valor da parcela subiu de R$ ${valNegociado.toFixed(2)} para R$ ${valCobradoMax.toFixed(2)} (+R$ ${diffPerParcela.toFixed(2)}/mês)`;
     } else if (repeatedKInfo) {
