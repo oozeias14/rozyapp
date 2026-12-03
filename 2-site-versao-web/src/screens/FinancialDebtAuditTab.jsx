@@ -9,7 +9,12 @@ import {
 } from '../utils/paymentReconciliationEngine';
 import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliationPanel';
 import NegotiatedVsBilledPanel from '../components/NegotiatedVsBilledPanel';
+import ExecutiveSummaryView from '../components/ExecutiveSummaryView';
 import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
+import {
+  openForensicReportPdf,
+  downloadForensicReportWord
+} from '../utils/forensicReportGenerator';
 import {
   buildRealDeduplicatedLoans,
   buildCleanLoanPaymentLedger,
@@ -1694,6 +1699,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   // ── RESULTADOS E LAUDO PERICIAL ──
   const [auditResult, setAuditResult] = useState(null);
   const resultsSectionRef = useRef(null);
+  const [resultViewMode, setResultViewMode] = useState('resumida'); // 'resumida' (executiva até 5 págs) | 'completa' (perícia integral)
   const [activeTab, setActiveTab] = useState('confronto_analitico'); // 'confronto_analitico' | 'gatos_audit' | 'delays_snowball' | 'summary' | 'negotiations_audit' | 'dialogue' | 'receipts' | 'transcripts'
   const [confrontoViewMode, setConfrontoViewMode] = useState('cards'); // 'cards' | 'text'
   const [confrontoCopied, setConfrontoCopied] = useState(false);
@@ -6058,1090 +6064,40 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     }
   }
 
-  // ── GERADOR DE LAUDO OFICIAL EM WORD (.DOC) ─────────────────────────
-  function exportAuditToWord() {
-    if (!auditResult) {
-      alert('Nenhum resultado de perícia disponível para exportar.');
-      return;
-    }
+  // ── GERADOR DE LAUDO OFICIAL EM WORD (.DOC) — RESUMIDO (ATÉ 5 PÁGS) OU COMPLETO ──
+  function exportAuditToWord(mode = 'completo') {
+    const resolvedMode = typeof mode === 'string' ? mode : 'completo';
     try {
-      const targetPhone = selectedContact?.phone || (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) || 'Credor';
-      const targetDisplay = auditResult.targetContactDisplay || targetPhone;
-      const safePhone = String(targetPhone).replace(/\D/g, '') || 'credor';
-      const isPaidOff = auditResult.status === 'QUITADO_PAGO_A_MAIS';
-      const nowStr = new Date().toLocaleString('pt-BR');
-
-      const verdictTitle = isPaidOff
-        ? `O NÚMERO ${targetDisplay} DEVE RESTITUIR R$ ${auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} AO USUÁRIO (QUITADO / PAGO A MAIS)`
-        : `O USUÁRIO DEVE R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} AO NÚMERO ${targetDisplay} (SALDO RESTANTE RECALCULADO)`;
-
-      const docHtml = `
-        <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-        <head>
-          <meta charset='utf-8'>
-          <title>Laudo Pericial Financeiro - ${targetDisplay}</title>
-          <style>
-            body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; font-size: 11pt; color: #1e293b; line-height: 1.5; margin: 25mm 20mm; }
-            h1 { color: #0f172a; font-size: 18pt; border-bottom: 3px solid #00B377; padding-bottom: 8px; margin-bottom: 4px; }
-            h2 { color: #0284C7; font-size: 13pt; margin-top: 22px; margin-bottom: 8px; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 4px; }
-            .header-subtitle { font-size: 10pt; color: #64748b; margin-bottom: 20px; }
-            .box { padding: 14px 18px; border-radius: 8px; margin: 16px 0; }
-            .verdict-box { background-color: ${isPaidOff ? '#ecfdf5' : '#fffbeb'}; border: 2px solid ${isPaidOff ? '#10b981' : '#f59e0b'}; }
-            .verdict-title { font-size: 13pt; font-weight: bold; color: ${isPaidOff ? '#047857' : '#b45309'}; margin-bottom: 6px; }
-            .verdict-text { font-size: 10.5pt; color: #1e293b; line-height: 1.5; }
-            table { width: 100%; border-collapse: collapse; margin: 14px 0 20px 0; }
-            th { background-color: #0f172a; color: #ffffff; padding: 8px 10px; font-size: 9.5pt; text-align: left; border: 1px solid #334155; }
-            td { padding: 7px 10px; font-size: 9pt; border: 1px solid #cbd5e1; }
-            tr:nth-child(even) { background-color: #f8fafc; }
-            .badge-teal { background: #d1fae5; color: #065f46; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
-            .badge-amber { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
-            .footer-sign { margin-top: 40px; border-top: 1px dashed #94a3b8; padding-top: 20px; font-size: 10pt; color: #475569; text-align: center; }
-          </style>
-        </head>
-        <body>
-          <h1>LAUDO PERICIAL CONTÁBIL & AUDITORIA FORENSE</h1>
-          <div class="header-subtitle">
-            Sistema Órbita Forense (Módulo IA de Perícia Financeira de Conversa & Amortizações)<br>
-            Emissão: <strong>${nowStr}</strong> • Fundamento Legal: <strong>Código Civil Brasileiro (Art. 354)</strong>
-          </div>
-
-          <div class="box verdict-box">
-            <div class="verdict-title">⚖️ VEREDITO OFICIAL DA PERÍCIA (QUEM DEVE A QUEM):</div>
-            <div style="font-size: 12pt; font-weight: bold; margin-bottom: 6px;">${verdictTitle}</div>
-            <div class="verdict-text">
-              ${isPaidOff
-                ? `Após a recomposição cronológica de todos os mútuos financeiros e amortizações legais (Código Civil art. 354 com juros lineares pro-rata die em dias corridos), constatou-se que a dívida está <strong>TOTALMENTE QUITADA</strong>. O valor global pago de R$ ${auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} superou a obrigação contratada acrescida de juros legítimos. O saldo remanescente de <strong>R$ ${auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> constitui indébito e deve ser restituído imediatamente pelo credor ao devedor.`
-                : `Após a recomposição cronológica de todos os mútuos financeiros e pagamentos comprovados, restam <strong>R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> do capital principal a pagar. Todos os pagamentos intermediários abateram integralmente os juros vencidos da respectiva data, havendo amortização de R$ ${auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} do saldo principal.`}
-            </div>
-          </div>
-
-          <h2>1. Identificação das Partes e da Operação</h2>
-          <table>
-            <tr><td width="30%"><strong>Credor / Cobrador:</strong></td><td>${selectedContact?.name || 'Credor'} (${targetDisplay})</td></tr>
-            <tr><td><strong>Modo de Auditoria:</strong></td><td>${auditResult.executionMode === 'auto' ? 'Automático (Detectado por Inteligência Artificial)' : 'Manual (Informado pelo Usuário)'}</td></tr>
-            <tr><td><strong>Metodologia Aplicada:</strong></td><td>Amortização Linear Legal (Código Civil Art. 354: Juros primeiro, saldo principal em seguida)</td></tr>
-            <tr><td><strong>Regime de Juros:</strong></td><td>Pro-Rata Die (cálculo diário em dias corridos sobre o capital principal pendente)</td></tr>
-          </table>
-
-          <h2>2. Escopo Pericial & Estatísticas da Conversa (WhatsApp)</h2>
-          <table>
-            <tr><td width="35%"><strong>Total Geral de Mensagens Analisadas:</strong></td><td><strong>${auditResult.metrics?.totalMensagens || auditResult.fullDialog?.length || 0}</strong> (examinadas da 1ª à última mensagem de ambos os lados)</td></tr>
-            <tr><td><strong>Data da 1ª Mensagem da Conversa:</strong></td><td><strong>${auditResult.firstMessage?.dateTime || auditResult.firstMessage?.date || '-'}</strong> (${auditResult.firstMessage?.sender || '-'})</td></tr>
-            <tr><td><strong>Data da Última Mensagem Analisada:</strong></td><td>${auditResult.lastMessage?.dateTime || auditResult.lastMessage?.date || '-'}</td></tr>
-            <tr><td><strong>Ocorrências de Palavras-Chave:</strong></td><td><strong style="color: #b45309; background: #fef3c7; padding: 2px 6px; border-radius: 4px;">${auditResult.keywordEvents?.length || 0} mensagens e áudios com termos-chave encontrados</strong></td></tr>
-            <tr><td><strong>Mensagens de Texto Lidas:</strong></td><td>${auditResult.metrics?.totalTextos || auditResult.textRecords?.length || 0} textos examinados</td></tr>
-            <tr><td><strong>Áudios de Voz Escutados e Transcritos:</strong></td><td><strong>${auditResult.metrics?.totalAudios || auditResult.audioTranscripts?.length || 0} áudios</strong> (transcrição pericial com IA)</td></tr>
-            <tr><td><strong>Imagens e Prints Periciados (OCR):</strong></td><td><strong>${auditResult.metrics?.totalImagens || 0} imagens/prints</strong> (leitura ótica de comprovantes e extratos)</td></tr>
-            <tr><td><strong>Comprovantes Bancários Validados:</strong></td><td>${auditResult.receipts?.length || 0} pagamentos comprovados</td></tr>
-            <tr><td><strong>Período Histórico Auditado:</strong></td><td>De <strong>${auditResult.metrics?.periodoInicio || '-'}</strong> até <strong>${auditResult.metrics?.periodoFim || '-'}</strong></td></tr>
-          </table>
-
-          <h2>3. Resumo Geral dos Valores Apurados</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Descrição do Item</th>
-                <th>Valor Apurado (R$)</th>
-                <th>Detalhamento / Observações</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Total do Principal Contratado</strong></td>
-                <td><strong>R$ ${auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-                <td>Soma de todos os mútuos em dinheiro concedidos</td>
-              </tr>
-              <tr>
-                <td><strong>Total Efetivamente Pago</strong></td>
-                <td style="color: #047857; font-weight: bold;">R$ ${auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>Comprovado por recibos, PIX e histórico de pagamentos (${auditResult.receipts.length} comprovantes)</td>
-              </tr>
-              <tr>
-                <td><strong>Juros Legais Devidos (Dias Corridos)</strong></td>
-                <td>R$ ${auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>Apuração diária pro-rata die com base na taxa mensal pactuada</td>
-              </tr>
-              <tr>
-                <td><strong>Juros Efetivamente Abatidos</strong></td>
-                <td>R$ ${auditResult.totalJurosCobrados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>Juros quitados pelos pagamentos antes da amortização do capital</td>
-              </tr>
-              <tr>
-                <td><strong>Capital Principal Amortizado</strong></td>
-                <td style="color: #0284C7; font-weight: bold;">R$ ${auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>Excedente dos pagamentos que reduziu diretamente o principal</td>
-              </tr>
-              <tr style="background-color: ${isPaidOff ? '#ecfdf5' : '#fffbeb'};">
-                <td><strong>${isPaidOff ? 'VALOR PAGO A MAIS (A RESTITUIR)' : 'SALDO DEVEDOR REAL RESTANTE'}</strong></td>
-                <td style="font-size: 11pt; font-weight: bold; color: ${isPaidOff ? '#047857' : '#b45309'};">
-                  R$ ${(isPaidOff ? auditResult.totalPagoAMais : auditResult.saldoFinalReal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                </td>
-                <td>${isPaidOff ? 'Repetição de indébito exigível perante o credor' : 'Saldo remanescente devido legalmente'}</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <h2>3.1. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas</h2>
-          <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 14px; border-radius: 6px; margin-bottom: 14px; font-family: monospace; font-size: 8.5pt; white-space: pre-wrap; line-height: 1.5;">
-${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit)}
-          </div>
-          ${(auditResult.textDetectedLoansConsolidated || []).length > 0 ? `
-          <h2>3.2. Mapeamento Minucioso dos Contratos e Mútuos Extraídos dos Textos de WhatsApp (2021 a 2026)</h2>
-          <table>
-            <thead>
-              <tr style="background-color: #0369a1; color: #ffffff;">
-                <th style="padding: 6px;">#</th>
-                <th style="padding: 6px;">Data e Hora da Pactuação</th>
-                <th style="padding: 6px;">Remetente</th>
-                <th style="padding: 6px;">Capital Principal</th>
-                <th style="padding: 6px;">Condições Acordadas</th>
-                <th style="padding: 6px;">Total Pactuado</th>
-                <th style="padding: 6px;">Menções</th>
-                <th style="padding: 6px;">Citação Literal da Mensagem de WhatsApp</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.textDetectedLoansConsolidated || []).map((c, idx) => `
-                <tr>
-                  <td style="padding: 6px; font-weight: bold;">${idx + 1}</td>
-                  <td style="padding: 6px; white-space: nowrap;">${c.firstDateTime || c.dataContrato}</td>
-                  <td style="padding: 6px;">${c.sender || 'WhatsApp'}</td>
-                  <td style="padding: 6px; font-weight: bold; color: #059669;">R$ ${(c.capitalPrincipal || c.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="padding: 6px;">${c.qtdParcelasAcordadas}x de R$ ${(c.valorParcelaAcordada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="padding: 6px; font-weight: bold;">R$ ${(c.totalAcordado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="padding: 6px; text-align: center;">${c.occurrences || 1}x</td>
-                  <td style="padding: 6px; font-style: italic;">"${c.firstText || c.evidence || ''}"</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          ` : ''}
-
-          ${(auditResult.deduplicatedReceipts || []).length > 0 ? `
-          <h2>3.3. Comprovantes de Pagamento Auditados e Deduplicados (Data, Hora, Minutos, Segundos e Código E2E)</h2>
-          <p style="font-size: 9.5pt; color: #334155;">
-            Comprovantes válidos únicos: <strong>${(auditResult.deduplicatedReceipts || []).length}</strong> (Total: <strong>R$ ${(auditResult.vaultReceiptsSummary?.valorTotalValidos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) | Duplicados bloqueados (3 camadas): <strong>${(auditResult.duplicateReceiptsBlocked || []).length}</strong>.
-          </p>
-          <table>
-            <thead>
-              <tr style="background-color: #047857; color: #ffffff;">
-                <th>Data e Hora (HH:mm:ss)</th>
-                <th>Valor (R$)</th>
-                <th>Tipo / Banco</th>
-                <th>Pagador / Favorecido</th>
-                <th>ID E2E / Autenticação</th>
-                <th>Arquivo</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.deduplicatedReceipts || []).map(r => `
-                <tr>
-                  <td><strong>${r.dateTimeFull || '-'}</strong></td>
-                  <td style="font-weight: bold; color: #047857;">R$ ${Number(r.valor_pago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>${r.tipo_comprovante || '-'} ${r.banco_origem ? `(${r.banco_origem})` : ''}</td>
-                  <td>${r.pagador_nome || '-'} ➔ ${r.favorecido_nome || '-'}</td>
-                  <td style="font-size: 8pt;">${r.id_transacao_ou_autenticacao || '-'}</td>
-                  <td style="font-size: 8pt;">${r.fileName || '-'}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          ` : ''}
-
-          ${(auditResult.nonBankConfirmedPayments || []).length > 0 ? `
-          <h2>3.4. Pagamentos Não-Bancários e Confirmações na Conversa (Espécie/Dinheiro, Lote, Carro, Cheques, Terceiros e Sobras)</h2>
-          <p style="font-size: 9.5pt; color: #334155;">
-            Foram mapeadas <strong>${(auditResult.nonBankConfirmedPayments || []).length}</strong> evidências em textos e áudios transcritos (incluindo confirmações da credora "recebi/confirmo/tá pago", dinheiro em espécie, lote/terreno, carro/ATPV-e, cheques, terceiros/promissórias e sobras retidas):
-          </p>
-          <table>
-            <thead>
-              <tr style="background-color: #b45309; color: #ffffff;">
-                <th width="16%">Data e Hora</th>
-                <th width="10%">Fonte</th>
-                <th width="20%">Categoria</th>
-                <th width="14%">Valor Citado</th>
-                <th>Evidência (Remetente e Trecho)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.nonBankConfirmedPayments || []).slice(0, 120).map(nb => `
-                <tr>
-                  <td><strong>${nb.dateTime || '-'}</strong></td>
-                  <td>${nb.sourceType || 'TEXTO'}</td>
-                  <td>${nb.categoryLabel || nb.category}</td>
-                  <td>${nb.amount > 0 ? `R$ ${Number(nb.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '-'}</td>
-                  <td style="font-size: 8.5pt;"><strong>${nb.sender}:</strong> "${nb.text}"</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          ` : ''}
-
-          ${auditResult.reconciliationResult && (auditResult.reconciliationResult.rows || []).length > 0 ? `
-          <h2>3.5. Conciliação Temporal: Parcelas Previstas × Pagamento Mais Próximo (Taxa 5% a.m. Linear = 0,1667%/dia — Zero Anatocismo)</h2>
-          <p style="font-size: 9.5pt; color: #334155;">
-            Pontuais: <strong>${auditResult.reconciliationResult.totais?.qtdEmDia || 0}</strong> | Antecipadas: <strong>${auditResult.reconciliationResult.totais?.qtdAntecipadas || 0}</strong> (Crédito: -R$ ${(auditResult.reconciliationResult.totais?.totalDescontoAntecipacao || 0).toFixed(2)}) | Atrasadas: <strong>${auditResult.reconciliationResult.totais?.qtdAtrasadas || 0}</strong> (Juros Simples 5% a.m.: +R$ ${(auditResult.reconciliationResult.totais?.totalJurosMoraSimples || 0).toFixed(2)}).
-          </p>
-          <table>
-            <thead>
-              <tr style="background-color: #1e3a8a; color: #ffffff;">
-                <th>Contrato / Parcela</th>
-                <th>Vencimento</th>
-                <th>Pagto Mais Próximo</th>
-                <th>Situação Temporal</th>
-                <th>Parcela / Pago</th>
-                <th>Juros 5% / Desc. Antec.</th>
-                <th>Amortizado Principal</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${auditResult.reconciliationResult.rows.map(r => `
-                <tr>
-                  <td><strong>${r.contrato}</strong> (${r.numeroParcela})</td>
-                  <td>${r.dueDateBr}</td>
-                  <td>${r.paymentDateBr} ${r.paymentTime || ''}</td>
-                  <td>${r.situacaoLabel}</td>
-                  <td>R$ ${Number(r.valorParcela || 0).toFixed(2)} / <strong>R$ ${Number(r.valorPago || 0).toFixed(2)}</strong></td>
-                  <td>${r.jurosMoraSimples > 0 ? `+R$ ${r.jurosMoraSimples.toFixed(2)}` : r.descontoAntecipacao > 0 ? `-R$ ${r.descontoAntecipacao.toFixed(2)}` : 'R$ 0,00'}</td>
-                  <td><strong>R$ ${Number(r.amortizacaoEfetivaPrincipal || 0).toFixed(2)}</strong></td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          ` : ''}
-
-          ${(() => {
-            const lvc = (auditResult.loanVsCardAudit && (auditResult.loanVsCardAudit.items || []).length > 0)
-              ? auditResult.loanVsCardAudit
-              : classifyReceiptsLoanVsCard(auditResult.deduplicatedReceipts || [], []);
-            if (!lvc || !(lvc.items || []).length) return '';
-            const s = lvc.summary;
-            return `
-          <h2>3.6. Separação Pericial: Empréstimos vs. Cartões de Crédito (Favorecida: Stellamar Horrana)</h2>
-          <p style="font-size: 9.5pt; color: #334155;">
-            Do total comprovado de <strong>R$ ${s.totalGeralPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em <strong>${s.totalComprovantes}</strong> comprovantes bancários únicos:
-            <strong>Empréstimos (Parcelas, Quitações e Juros)</strong> somam <strong>R$ ${s.totalEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualEmprestimos.toFixed(2)}%)</strong>,
-            <strong>Cartões de Crédito Dela</strong> somam <strong>R$ ${s.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualCartoesCredito.toFixed(2)}%)</strong> e
-            <strong>Outros (Móveis/Comissão/Sobra)</strong> somam <strong>R$ ${s.totalOutros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualOutros.toFixed(2)}%)</strong>.
-          </p>
-          <table>
-            <thead>
-              <tr style="background-color: #1e293b; color: #ffffff;">
-                <th>Ano</th>
-                <th>Qtd. PIX</th>
-                <th>Total Pago (R$)</th>
-                <th>Empréstimos (R$)</th>
-                <th>Cartões de Crédito (R$)</th>
-                <th>Outros (R$)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(lvc.byYear || []).map(y => `
-                <tr>
-                  <td><strong>${y.year}</strong></td>
-                  <td>${y.count}</td>
-                  <td><strong>R$ ${y.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-                  <td>R$ ${y.emp.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>R$ ${y.card.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>R$ ${y.other.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                </tr>
-              `).join('')}
-              <tr style="background-color: #e2e8f0; font-weight: bold;">
-                <td>TOTAL</td>
-                <td>${s.totalComprovantes}</td>
-                <td>R$ ${s.totalGeralPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>R$ ${s.totalEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualEmprestimos.toFixed(2)}%)</td>
-                <td>R$ ${s.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualCartoesCredito.toFixed(2)}%)</td>
-                <td>R$ ${s.totalOutros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (${s.percentualOutros.toFixed(2)}%)</td>
-              </tr>
-            </tbody>
-          </table>
-          <table>
-            <thead>
-              <tr style="background-color: #0f766e; color: #ffffff;">
-                <th>#</th>
-                <th>Data e Hora (HH:mm:ss)</th>
-                <th>Categoria</th>
-                <th>Total PIX</th>
-                <th>Empréstimo</th>
-                <th>Cartão</th>
-                <th>Outros</th>
-                <th>Detalhamento e Evidência</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${lvc.items.map(it => `
-                <tr>
-                  <td>${it.idx}</td>
-                  <td><strong>${it.dateBr}</strong> ${it.time}</td>
-                  <td>${it.category}</td>
-                  <td><strong>R$ ${it.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-                  <td>${it.emprestimoValue > 0 ? 'R$ ' + it.emprestimoValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
-                  <td>${it.cartaoValue > 0 ? 'R$ ' + it.cartaoValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
-                  <td>${it.outrosValue > 0 ? 'R$ ' + it.outrosValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '-'}</td>
-                  <td style="font-size: 8pt;"><strong>${it.detail}</strong>${it.evidence ? ` — ${it.evidence}` : ''}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-            `;
-          })()}
-
-          ${(() => {
-            const nvb = auditResult.negotiatedVsBilledAudit;
-            if (!nvb || !(nvb.contracts || []).length) return '';
-            const ns = nvb.summary;
-            return `
-          <h2>3.7. O Pulo do Gato: Confronto de Empréstimos Negociados na Origem × Lançados nas Cobranças</h2>
-          <p style="font-size: 9.5pt; color: #334155;">
-            Foram auditados <strong>${ns.totalContratosAuditados}</strong> contratos ao longo das conversas de texto e áudios transcritos:
-            <strong>${ns.qtdComIrregularidade}</strong> apresentaram alteração unilateral nas tabelas de cobrança (<strong>+${ns.totalParcelasExcedentes} parcelas lançadas a mais</strong>, repetição de contador ou aumento indevido de valor), gerando uma diferença indevida de <strong>R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (ou <strong>R$ ${ns.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> com juros simples lineares de 5% a.m., sem anatocismo e sem dobra).
-          </p>
-          <table>
-            <thead>
-              <tr style="background-color: #991b1b; color: #ffffff;">
-                <th>Contrato</th>
-                <th>Origem</th>
-                <th>Negociado na Origem</th>
-                <th>Lançado nas Cobranças</th>
-                <th>A Mais (+Parc. / +R$)</th>
-                <th>Status & Provas Literais</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${nvb.contracts.map(c => `
-                <tr>
-                  <td><strong>${c.contratoNome}</strong></td>
-                  <td>${c.dataNegociacaoBr}</td>
-                  <td>${c.parcelasNegociadas}x R$ ${c.valorParcelaNegociado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total: R$ ${c.totalNegociado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</td>
-                  <td>${c.parcelasCobradas}x R$ ${c.valorParcelaCobrado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total: R$ ${c.totalCobrado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</td>
-                  <td><strong>${c.diferencaIndevida > 0 ? `+R$ ${c.diferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (+${c.parcelasExcedentes} parc.)` : 'R$ 0,00'}</strong></td>
-                  <td style="font-size: 8pt;"><strong>${c.tituloIrregularidade}</strong><br/><em>Negoc.:</em> ${c.evidenciaNegociacao}<br/><em>Cobr.:</em> ${c.evidenciaCobranca}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-            `;
-          })()}
-
-
-          <h2>4. Cronologia de Mensagens e Áudios com Palavras-Chave Identificadas (Empréstimo, Renegociação, Amortização, Parcelas)</h2>
-          <p style="font-size: 9.5pt; color: #475569;">
-            Foram identificadas <strong>${(auditResult.keywordEvents || []).length}</strong> mensagens e gravações de áudio contendo termos financeiros relevantes com suas respectivas datas e horários em ordem cronológica:
-          </p>
-          <table>
-            <thead>
-              <tr>
-                <th width="15%">Data e Hora</th>
-                <th width="12%">Tipo</th>
-                <th width="18%">Remetente</th>
-                <th>Conteúdo da Conversa / Áudio Transcrito (Termos em Destaque)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.keywordEvents || []).map(ev => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(ev.dateTime || ev.date, ev.time)}</strong></td>
-                  <td><span class="${ev.type === 'audio' ? 'badge-amber' : 'badge-teal'}">${ev.mediaTypeLabel || ev.type}</span></td>
-                  <td><strong>${ev.sender}</strong></td>
-                  <td style="font-size: 8.5pt;">${highlightKeywordsHtml(ev.content)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          ${auditResult.aiReport?.diagnostico_pericial ? `
-            <h2>5. Parecer Técnico & Diagnóstico Pericial</h2>
-            <div style="background-color: #f8fafc; padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 10pt;">
-              ${auditResult.aiReport.diagnostico_pericial}
-            </div>
-          ` : ''}
-
-          ${(auditResult.aiReport?.irregularidades_detectadas?.length || 0) > 0 ? `
-            <h2>6. Irregularidades e Cobranças Abusivas Detectadas</h2>
-            <ul>
-              ${auditResult.aiReport.irregularidades_detectadas.map(i => `<li style="margin-bottom: 6px;">${i}</li>`).join('')}
-            </ul>
-          ` : ''}
-
-          <h2>7. Negociações & Renegociações com Datas, Parcelas e Valores Totais</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora da Negociação</th>
-                <th>Tipo</th>
-                <th>Valor Negociado (R$)</th>
-                <th>Qtd Parcelas</th>
-                <th>Datas Pactuadas</th>
-                <th>Valor Total (R$)</th>
-                <th>Descrição do Acordo</th>
-                <th>Evidência</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.negotiations || []).map(n => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(n.data, n.hora)}</strong></td>
-                  <td><span class="${n.tipo?.includes('RENEGOCIACAO') ? 'badge-amber' : 'badge-teal'}">${n.tipo}</span></td>
-                  <td>R$ ${Number(n.valorNegociado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>${n.quantidadeParcelas}</td>
-                  <td>${n.datasPagamentos}</td>
-                  <td><strong>R$ ${Number(n.valorTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-                  <td>${n.descricao}</td>
-                  <td style="font-size: 8.5pt; color: #475569;">${n.evidencia}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>8. Amortizações que o Devedor Tinha Direito e o Credor NÃO Concedeu (Art. 354 CC)</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora Pagto</th>
-                <th>Empréstimo</th>
-                <th>Valor Pago (R$)</th>
-                <th>Juros Quitados</th>
-                <th>Valor com Direito de Amortizar (R$)</th>
-                <th>Saldo Dev. Real (R$)</th>
-                <th>Violação Legal Cometida pelo Credor</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.unmadeAmortizations || []).map(u => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(u.dataPagamento, u.horaPagamento)}</strong></td>
-                  <td>${u.emprestimoReferencia}</td>
-                  <td style="color: #047857; font-weight: bold;">R$ ${Number(u.valorPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>R$ ${Number(u.jurosDevidosData).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="color: #0284C7; font-weight: bold; background: #ecfeff;">R$ ${Number(u.valorDireitoAmortizacao).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>R$ ${Number(u.saldoDevedorAposAmortizacao || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="font-size: 8.5pt; color: #b45309;">${u.prejuizoOuIrregularidade}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>9. Quantidade de Lançamentos de Parcelas: Acordadas vs. Pagas com Datas Específicas</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Contrato / Empréstimo</th>
-                <th>Data e Hora Concessão</th>
-                <th>Parcelas Acordadas</th>
-                <th>Parcelas Pagas</th>
-                <th>Excedentes</th>
-                <th>Status</th>
-                <th>Histórico com Datas Específicas de Lançamento</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.installmentsCharged || []).map(inst => `
-                <tr>
-                  <td><strong>${inst.contratoNome || inst.emprestimo}</strong></td>
-                  <td>${formatSleekDateTime(inst.dataConcessao || inst.dataEmprestimo)}</td>
-                  <td style="text-align: center; font-weight: bold; color: #0284c7;">${inst.quantidadeAcordadas !== undefined ? inst.quantidadeAcordadas : '-'} pactuada(s)</td>
-                  <td style="text-align: center; font-weight: bold; color: #047857;">${inst.quantidadePagas !== undefined ? inst.quantidadePagas : (inst.quantidadeCobradas || '-')} paga(s)</td>
-                  <td style="text-align: center; font-weight: bold; color: ${inst.quantidadeExcedentes > 0 ? '#b91c1c' : '#64748b'};">${inst.quantidadeExcedentes || 0} indevida(s)</td>
-                  <td><span class="${inst.statusContrato?.includes('QUITADO') ? 'badge-teal' : 'badge-amber'}">${inst.statusContrato || 'AUDITADO'}</span></td>
-                  <td style="font-size: 8pt;">
-                    ${(inst.historico || []).map(h => `• <strong>Parc. #${h.numeroParcela || ''}</strong> (Venc: ${h.dataVencimento || '-'} ➔ Pagto: <strong>${formatSleekDateTime(h.data, h.time || h.hora)}</strong>): R$ ${Number(h.valorCobrado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} [${h.status}] - ${h.descricao || ''}`).join('<br>')}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>10. Relação de Empréstimos Concedidos</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora</th>
-                <th>Valor (R$)</th>
-                <th>Taxa (% a.m.)</th>
-                <th>Descrição / Finalidade</th>
-                <th>Evidência</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.debtConditions || []).map(c => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(c.date, c.hora || c.time)}</strong></td>
-                  <td>R$ ${Number(c.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>${c.monthlyRate}% a.m.</td>
-                  <td>${c.description || 'Empréstimo em Dinheiro'}</td>
-                  <td style="font-size: 8.5pt; color: #475569;">${c.evidence || '-'}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>11. Relação de Pagamentos e Comprovantes Identificados</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora</th>
-                <th>Valor Pago (R$)</th>
-                <th>Origem</th>
-                <th>Autenticação / ID</th>
-                <th>Evidência</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${auditResult.receipts.map(r => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(r.date, r.hora || r.time)}</strong></td>
-                  <td style="color: #047857; font-weight: bold;">R$ ${Number(r.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>${r.origin}</td>
-                  <td>${r.authId || '-'}</td>
-                  <td style="font-size: 8.5pt; color: #475569;">${r.evidence || '-'}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>12. Extrato Cronológico de Amortizações (Código Civil Art. 354)</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora</th>
-                <th>Dias</th>
-                <th>Descrição do Evento</th>
-                <th>Saldo Ant.</th>
-                <th>Juros Período</th>
-                <th>Valor Pago</th>
-                <th>Juros Pagos</th>
-                <th>Principal Amortizado</th>
-                <th>Saldo Devedor</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${auditResult.timeline.map(t => `
-                <tr>
-                  <td>${formatSleekDateTime(t.data, t.hora)}</td>
-                  <td>${t.diasCorridos}</td>
-                  <td>${t.descricao}</td>
-                  <td>R$ ${t.saldoAnterior.toFixed(2)}</td>
-                  <td>R$ ${t.jurosPeriodo.toFixed(2)}</td>
-                  <td style="font-weight: bold; color: ${t.valorPago > 0 ? '#047857' : '#000'};">R$ ${t.valorPago.toFixed(2)}</td>
-                  <td>R$ ${t.jurosAbatidos.toFixed(2)}</td>
-                  <td style="font-weight: bold; color: #0284C7;">R$ ${t.amortizacaoCapital.toFixed(2)}</td>
-                  <td style="font-weight: bold;">R$ ${t.saldoDevedor.toFixed(2)}</td>
-                  <td><span class="${t.status?.includes('PAGO') ? 'badge-teal' : 'badge-amber'}">${t.status}</span></td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          ${auditResult.snowballAudit ? `
-            <h2>13. Auditoria Pericial de Atrasos, Pagamentos Antecipados & Expurgo da "Bola de Neve" (Anatocismo)</h2>
-            <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 14px; border-radius: 8px; margin-bottom: 14px; font-size: 9.5pt; color: #0f172a; line-height: 1.6;">
-              <div style="font-size: 10.5pt; font-weight: bold; color: #0369a1; margin-bottom: 6px;">
-                A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (Súmula 121 do STF e Art. 4º da Lei de Usura).
-              </div>
-              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; margin-bottom: 8px;">
-                <strong>1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos</strong><br>
-                No seu acordo original com a Estela, a remuneração estipulada era de <strong>5% ao mês em juros simples lineares</strong>:<br>
-                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia</div>
-                <strong>A. O Cálculo Legítimo das Parcelas Pagas com Atraso:</strong><br>
-                Quando você atrasava uma parcela por alguns dias (ex: 3, 7, 13 ou 18 dias), o encargo moratório acordado devia incidir unicamente sobre o valor daquela parcela em atraso, de forma linear e proporcional aos dias corridos, sem jamais ser somado ao capital principal:<br>
-                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso</div>
-                Somando-se todos os 14 eventos de parcelas pagas com atraso ao longo do histórico:<br>
-                • <strong>Total de Juros Moratórios Acordados (5% a.m. linear):</strong> <strong style="color: #047857;">R$ 11.750,00</strong>
-              </div>
-              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px;">
-                <strong>2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%</strong><br>
-                A perícia agora demonstra de forma irrefutável como a credora fraudou as contas:<br>
-                <pre style="background: #0f172a; color: #38bdf8; padding: 8px 12px; border-radius: 6px; font-size: 8pt; font-family: monospace; margin: 6px 0; overflow-x: auto;">
-[Seu Atraso de Poucos Dias]
-          │
-          ▼
-Estela cobra 6% a 10% arbitrário no mês (ao invés de 5% pro rata die)
-          │
-          ▼
-Estela SOMA esse juro de atraso diretamente ao SALDO PRINCIPAL da dívida
-          │
-          ▼
-No mês seguinte, Estela aplica novos 5% a 10% sobre o saldo total JÁ INCHADO
-(Cobrando Juros sobre Juros ➔ Súmula 121 STF / Art. 4º Lei de Usura)
-          │
-          ▼
-Repete isso sucessivamente em 43 rolagens no WhatsApp
-          │
-          ▼
-🚨 RESULTADO: A "Bola de Neve" fictícia saltou para R$ 108.665,59 de atrasados e exigências de mais de R$ 200 mil!
-                </pre>
-                • <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> R$ 113.365,59<br>
-                • <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> R$ 11.750,00<br>
-                • <strong style="color: #b91c1c;">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <strong>R$ 101.615,59</strong> (ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)<br>
-                • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
-                • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
-              </div>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Contrato / Operação</th>
-                  <th>Parc.</th>
-                  <th>Vencimento</th>
-                  <th>Data e Hora Pagamento</th>
-                  <th>Status</th>
-                  <th>Valor</th>
-                  <th>Juro Acordado (5% a.m.)</th>
-                  <th>Juro Credora</th>
-                  <th>Anatocismo Expurgado</th>
-                  <th>Amortização Sonegada</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${(auditResult.snowballAudit.parcelasAuditadas || []).map(p => `
-                  <tr>
-                    <td><strong>${p.operacao}</strong></td>
-                    <td>#${p.numeroParcela}</td>
-                    <td>${p.dataVencimento}</td>
-                    <td>${formatSleekDateTime(p.dataPagamento, p.horaPagamento)}</td>
-                    <td><span class="${p.status === 'ATRASADO' ? 'badge-amber' : p.status === 'ADIANTADO' ? 'badge-teal' : ''}">${p.status}</span></td>
-                    <td>R$ ${p.valorParcela.toFixed(2)}</td>
-                    <td>R$ ${p.juroLegal.toFixed(2)}</td>
-                    <td>R$ ${p.juroEstela.toFixed(2)}</td>
-                    <td style="color: #b91c1c; font-weight: bold;">${p.anatocismoExpurgado > 0 ? `R$ ${p.anatocismoExpurgado.toFixed(2)}` : '-'}</td>
-                    <td style="color: #047857; font-weight: bold;">${p.amortizacaoSonegada > 0 ? `R$ ${p.amortizacaoSonegada.toFixed(2)}` : '-'}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          ` : ''}
-
-          <div class="footer-sign">
-            <strong>ÓRBITA FORENSE • PERÍCIA CONTÁBIL DIGITAL</strong><br>
-            Relatório gerado automaticamente por algoritmos de auditoria forense e inteligência artificial.<br>
-            Válido como instrumento comprobatório contábil fundamentado na legislação civil e bancária brasileira.
-          </div>
-        </body>
-        </html>
-      `;
-
-      const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `laudo_pericial_financeiro_${safePhone}_${new Date().toISOString().slice(0, 10)}.doc`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      addLog(`📄 Laudo pericial em Word (.doc) baixado com sucesso!`, 'success');
+      const filename = downloadForensicReportWord({
+        auditResult,
+        selectedContact,
+        manualPhone,
+        mode: resolvedMode,
+        helpers: { highlightKeywordsHtml, gerarTextoConfrontoAnalitico }
+      });
+      if (filename) {
+        addLog(`📄 Laudo Word (${resolvedMode === 'resumido' ? 'Resumido até 5 págs' : 'Completo'}) "${filename}" baixado com sucesso!`, 'success');
+      }
     } catch (e) {
       console.error('Erro ao exportar Word:', e);
       alert('Erro ao gerar documento Word: ' + e.message);
     }
   }
 
-  // ── IMPRESSÃO / SALVAR EM PDF ───────────────────────────────────────
-  function exportAuditToPdf() {
-    if (!auditResult) {
-      alert('Nenhum resultado de perícia disponível para exportar.');
-      return;
-    }
+  // ── IMPRESSÃO / SALVAR EM PDF — RESUMIDO (ATÉ 5 PÁGS) OU COMPLETO (DESIGN EDITORIAL) ──
+  function exportAuditToPdf(mode = 'resumido') {
+    const resolvedMode = typeof mode === 'string' ? mode : 'resumido';
     try {
-      const targetPhone = selectedContact?.phone || (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) || 'Credor';
-      const targetDisplay = auditResult.targetContactDisplay || targetPhone;
-      const isPaidOff = auditResult.status === 'QUITADO_PAGO_A_MAIS';
-      const nowStr = new Date().toLocaleString('pt-BR');
-
-      const verdictTitle = isPaidOff
-        ? `O NÚMERO ${targetDisplay} DEVE RESTITUIR R$ ${auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} AO USUÁRIO (QUITADO / PAGO A MAIS)`
-        : `O USUÁRIO DEVE R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} AO NÚMERO ${targetDisplay} (SALDO RESTANTE RECALCULADO)`;
-
-      const printWindow = window.open('', '_blank');
-      if (!printWindow) {
-        alert('Permita popups no navegador para gerar a impressão / PDF.');
-        return;
+      const ok = openForensicReportPdf({
+        auditResult,
+        selectedContact,
+        manualPhone,
+        mode: resolvedMode,
+        helpers: { highlightKeywordsHtml, gerarTextoConfrontoAnalitico }
+      });
+      if (ok) {
+        addLog(`📑 PDF ${resolvedMode === 'resumido' ? 'Resumido (até 5 páginas)' : 'Completo (Perícia Integral)'} aberto para salvar/imprimir!`, 'success');
       }
-
-      printWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <title>Laudo Pericial Financeiro - ${targetDisplay}</title>
-          <style>
-            @page { size: A4; margin: 15mm 12mm; }
-            body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; font-size: 10pt; color: #1e293b; line-height: 1.45; margin: 0; padding: 10px; }
-            h1 { color: #0f172a; font-size: 16pt; border-bottom: 2px solid #00B377; padding-bottom: 4px; margin-top: 0; }
-            h2 { color: #0284C7; font-size: 12pt; margin-top: 16px; margin-bottom: 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; }
-            .header-info { font-size: 9pt; color: #64748b; margin-bottom: 12px; }
-            .verdict-box { padding: 12px; border-radius: 6px; margin: 12px 0; background-color: ${isPaidOff ? '#ecfdf5' : '#fffbeb'}; border: 2px solid ${isPaidOff ? '#10b981' : '#f59e0b'}; }
-            .verdict-title { font-size: 12pt; font-weight: bold; color: ${isPaidOff ? '#047857' : '#b45309'}; margin-bottom: 4px; }
-            table { width: 100%; border-collapse: collapse; margin: 10px 0 14px 0; font-size: 8.5pt; }
-            th { background-color: #0f172a; color: #ffffff; padding: 6px 8px; text-align: left; border: 1px solid #334155; }
-            td { padding: 5px 8px; border: 1px solid #cbd5e1; }
-            tr:nth-child(even) { background-color: #f8fafc; }
-            .footer-sign { margin-top: 30px; border-top: 1px dashed #94a3b8; padding-top: 15px; font-size: 9pt; color: #475569; text-align: center; }
-            @media print {
-              .no-print { display: none !important; }
-              body { padding: 0; }
-              tr { page-break-inside: avoid; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="no-print" style="background: #0f172a; color: #fff; padding: 10px 14px; border-radius: 6px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
-            <span>💡 <strong>Dica de Impressão:</strong> Na janela de impressão, selecione o destino <strong>"Salvar como PDF"</strong>.</span>
-            <button onclick="window.print()" style="background: #00E59B; color: #081018; font-weight: bold; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer;">🖨️ Imprimir / Salvar PDF</button>
-          </div>
-
-          <h1>LAUDO PERICIAL CONTÁBIL & AUDITORIA FORENSE</h1>
-          <div class="header-info">
-            Sistema Órbita Forense • Emissão: <strong>${nowStr}</strong> • Fundamento: <strong>Código Civil Brasileiro (Art. 354 - Pro-Rata Die)</strong>
-          </div>
-
-          <div class="verdict-box">
-            <div class="verdict-title">⚖️ VEREDITO OFICIAL DA PERÍCIA (QUEM DEVE A QUEM):</div>
-            <div style="font-size: 11pt; font-weight: bold; margin-bottom: 4px;">${verdictTitle}</div>
-            <div style="font-size: 9.5pt; line-height: 1.45;">
-              ${isPaidOff
-                ? `A dívida está <strong>TOTALMENTE QUITADA</strong>. O valor global pago de R$ ${auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} superou o principal e juros devidos. O saldo credor de <strong>R$ ${auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> constitui repetição de indébito exigível imediatamente perante o credor.`
-                : `Restam <strong>R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> do capital principal a pagar. Os pagamentos amortizaram R$ ${auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} do saldo principal após quitação dos juros devidos no período.`}
-            </div>
-          </div>
-
-          <h2>1. Dados das Partes e Metodologia</h2>
-          <table>
-            <tr><td width="30%"><strong>Credor Auditado:</strong></td><td>${selectedContact?.name || 'Credor'} (${targetDisplay})</td></tr>
-            <tr><td><strong>Modo de Auditoria:</strong></td><td>${auditResult.executionMode === 'auto' ? 'Automático (Identificado por Inteligência Artificial)' : 'Manual (Cadastrado pelo Usuário)'}</td></tr>
-            <tr><td><strong>Critério Legal:</strong></td><td>Código Civil Art. 354 • Amortização Linear (Juros primeiro, Principal em seguida)</td></tr>
-            <tr><td><strong>Regime de Juros:</strong></td><td>Pro-Rata Die (cálculo diário em dias corridos)</td></tr>
-          </table>
-
-          <h2>2. Escopo Pericial & Estatísticas da Conversa (WhatsApp)</h2>
-          <table>
-            <tr><td width="35%"><strong>Total Geral de Mensagens Analisadas:</strong></td><td><strong>${auditResult.metrics?.totalMensagens || auditResult.fullDialog?.length || 0}</strong> (examinadas da 1ª à última mensagem de ambos os lados)</td></tr>
-            <tr><td><strong>Data da 1ª Mensagem da Conversa:</strong></td><td><strong>${auditResult.firstMessage?.dateTime || auditResult.firstMessage?.date || '-'}</strong> (${auditResult.firstMessage?.sender || '-'})</td></tr>
-            <tr><td><strong>Data da Última Mensagem Analisada:</strong></td><td>${auditResult.lastMessage?.dateTime || auditResult.lastMessage?.date || '-'}</td></tr>
-            <tr><td><strong>Ocorrências de Palavras-Chave:</strong></td><td><strong style="color: #b45309;">${auditResult.keywordEvents?.length || 0} mensagens e áudios com termos-chave encontrados</strong></td></tr>
-            <tr><td><strong>Mensagens de Texto Lidas:</strong></td><td>${auditResult.metrics?.totalTextos || auditResult.textRecords?.length || 0} textos examinados</td></tr>
-            <tr><td><strong>Áudios de Voz Escutados e Transcritos:</strong></td><td><strong>${auditResult.metrics?.totalAudios || auditResult.audioTranscripts?.length || 0} áudios</strong> (transcrição pericial com IA)</td></tr>
-            <tr><td><strong>Imagens e Prints Periciados (OCR):</strong></td><td><strong>${auditResult.metrics?.totalImagens || 0} imagens/prints</strong> (leitura de comprovantes e extratos)</td></tr>
-            <tr><td><strong>Comprovantes Bancários Validados:</strong></td><td>${auditResult.receipts?.length || 0} pagamentos comprovados</td></tr>
-            <tr><td><strong>Período Histórico Auditado:</strong></td><td>De <strong>${auditResult.metrics?.periodoInicio || '-'}</strong> até <strong>${auditResult.metrics?.periodoFim || '-'}</strong></td></tr>
-          </table>
-
-          <h2>3. Resumo Geral dos Valores Apurados</h2>
-          <table>
-            <thead>
-              <tr><th>Descrição do Item</th><th>Valor Apurado (R$)</th><th>Observações</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><strong>Total do Principal Contratado</strong></td><td><strong>R$ ${auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td><td>Soma dos empréstimos concedidos</td></tr>
-              <tr><td><strong>Total Efetivamente Pago</strong></td><td style="color: #047857; font-weight: bold;">R$ ${auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td><td>${auditResult.receipts.length} pagamentos identificados</td></tr>
-              <tr><td><strong>Juros Legais Devidos (Dias Corridos)</strong></td><td>R$ ${auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td><td>Juros pro-rata die pactuados</td></tr>
-              <tr><td><strong>Principal Amortizado</strong></td><td style="color: #0284C7; font-weight: bold;">R$ ${auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td><td>Redução do saldo principal</td></tr>
-              <tr style="background-color: ${isPaidOff ? '#ecfdf5' : '#fffbeb'};">
-                <td><strong>${isPaidOff ? 'VALOR PAGO A MAIS (A RESTITUIR)' : 'SALDO DEVEDOR REAL RESTANTE'}</strong></td>
-                <td style="font-weight: bold; color: ${isPaidOff ? '#047857' : '#b45309'};">R$ ${(isPaidOff ? auditResult.totalPagoAMais : auditResult.saldoFinalReal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                <td>${isPaidOff ? 'Indébito a restituir' : 'Saldo remanescente devedor'}</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <h2>3.1. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas</h2>
-          <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-family: monospace; font-size: 8pt; white-space: pre-wrap; line-height: 1.45;">
-${auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit)}
-          </div>
-          ${(auditResult.textDetectedLoansConsolidated || []).length > 0 ? `
-          <h2>3.2. Mapeamento Minucioso dos Contratos e Mútuos Extraídos dos Textos de WhatsApp (2021 a 2026)</h2>
-          <table>
-            <thead>
-              <tr style="background-color: #0369a1; color: #ffffff;">
-                <th style="padding: 6px;">#</th>
-                <th style="padding: 6px;">Data e Hora da Pactuação</th>
-                <th style="padding: 6px;">Remetente</th>
-                <th style="padding: 6px;">Capital Principal</th>
-                <th style="padding: 6px;">Condições Acordadas</th>
-                <th style="padding: 6px;">Total Pactuado</th>
-                <th style="padding: 6px;">Menções</th>
-                <th style="padding: 6px;">Citação Literal da Mensagem de WhatsApp</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.textDetectedLoansConsolidated || []).map((c, idx) => `
-                <tr>
-                  <td style="padding: 6px; font-weight: bold;">${idx + 1}</td>
-                  <td style="padding: 6px; white-space: nowrap;">${c.firstDateTime || c.dataContrato}</td>
-                  <td style="padding: 6px;">${c.sender || 'WhatsApp'}</td>
-                  <td style="padding: 6px; font-weight: bold; color: #059669;">R$ ${(c.capitalPrincipal || c.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="padding: 6px;">${c.qtdParcelasAcordadas}x de R$ ${(c.valorParcelaAcordada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="padding: 6px; font-weight: bold;">R$ ${(c.totalAcordado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="padding: 6px; text-align: center;">${c.occurrences || 1}x</td>
-                  <td style="padding: 6px; font-style: italic;">"${c.firstText || c.evidence || ''}"</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          ` : ''}
-
-
-          <h2>4. Cronologia de Mensagens e Áudios com Palavras-Chave Identificadas (Empréstimo, Renegociação, Amortizações)</h2>
-          <table>
-            <thead>
-              <tr>
-                <th width="15%">Data e Hora</th>
-                <th width="12%">Tipo</th>
-                <th width="18%">Remetente</th>
-                <th>Conteúdo com Palavras-Chave Destacadas</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.keywordEvents || []).map(ev => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(ev.dateTime || ev.date, ev.time)}</strong></td>
-                  <td>${ev.mediaTypeLabel || ev.type}</td>
-                  <td><strong>${ev.sender}</strong></td>
-                  <td style="font-size: 8pt;">${highlightKeywordsHtml(ev.content)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          ${auditResult.aiReport?.diagnostico_pericial ? `
-            <h2>5. Parecer Técnico & Diagnóstico Pericial</h2>
-            <div style="background-color: #f8fafc; padding: 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 9pt;">
-              ${auditResult.aiReport.diagnostico_pericial}
-            </div>
-          ` : ''}
-
-          <h2>6. Negociações & Renegociações com Datas, Parcelas e Valores Totais</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora</th>
-                <th>Tipo</th>
-                <th>Valor Negociado (R$)</th>
-                <th>Qtd Parcelas</th>
-                <th>Datas Pactuadas</th>
-                <th>Valor Total (R$)</th>
-                <th>Descrição do Acordo</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.negotiations || []).map(n => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(n.data, n.hora)}</strong></td>
-                  <td>${n.tipo}</td>
-                  <td>R$ ${Number(n.valorNegociado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>${n.quantidadeParcelas}</td>
-                  <td>${n.datasPagamentos}</td>
-                  <td><strong>R$ ${Number(n.valorTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></td>
-                  <td>${n.descricao}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>7. Amortizações que o Devedor Tinha Direito e o Credor NÃO Concedeu (Art. 354 CC)</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora Pagto</th>
-                <th>Empréstimo</th>
-                <th>Valor Pago (R$)</th>
-                <th>Juros Quitados</th>
-                <th>Valor Direito de Amortizar (R$)</th>
-                <th>Saldo Real (R$)</th>
-                <th>Irregularidade do Credor</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.unmadeAmortizations || []).map(u => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(u.dataPagamento, u.horaPagamento)}</strong></td>
-                  <td>${u.emprestimoReferencia}</td>
-                  <td style="color: #047857; font-weight: bold;">R$ ${Number(u.valorPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>R$ ${Number(u.jurosDevidosData).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="color: #0284C7; font-weight: bold; background: #ecfeff;">R$ ${Number(u.valorDireitoAmortizacao).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>R$ ${Number(u.saldoDevedorAposAmortizacao || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td style="font-size: 8pt; color: #b45309;">${u.prejuizoOuIrregularidade}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>8. Quantidade de Lançamentos de Parcelas: Acordadas vs. Pagas com Datas Específicas</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Contrato / Empréstimo</th>
-                <th>Data e Hora Concessão</th>
-                <th>Parcelas Acordadas</th>
-                <th>Parcelas Pagas</th>
-                <th>Excedentes</th>
-                <th>Status</th>
-                <th>Histórico com Datas Específicas de Lançamento</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${(auditResult.installmentsCharged || []).map(inst => `
-                <tr>
-                  <td><strong>${inst.contratoNome || inst.emprestimo}</strong></td>
-                  <td>${formatSleekDateTime(inst.dataConcessao || inst.dataEmprestimo)}</td>
-                  <td style="text-align: center; font-weight: bold; color: #0284c7;">${inst.quantidadeAcordadas !== undefined ? inst.quantidadeAcordadas : '-'} pactuada(s)</td>
-                  <td style="text-align: center; font-weight: bold; color: #047857;">${inst.quantidadePagas !== undefined ? inst.quantidadePagas : (inst.quantidadeCobradas || '-')} paga(s)</td>
-                  <td style="text-align: center; font-weight: bold; color: ${inst.quantidadeExcedentes > 0 ? '#b91c1c' : '#64748b'};">${inst.quantidadeExcedentes || 0} indevida(s)</td>
-                  <td><span class="${inst.statusContrato?.includes('QUITADO') ? 'badge-teal' : 'badge-amber'}">${inst.statusContrato || 'AUDITADO'}</span></td>
-                  <td style="font-size: 8pt;">
-                    ${(inst.historico || []).map(h => `• <strong>Parc. #${h.numeroParcela || ''}</strong> (Venc: ${h.dataVencimento || '-'} ➔ Pagto: <strong>${formatSleekDateTime(h.data, h.time || h.hora)}</strong>): R$ ${Number(h.valorCobrado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} [${h.status}] - ${h.descricao || ''}`).join('<br>')}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>9. Empréstimos Contratados</h2>
-          <table>
-            <thead>
-              <tr><th>Data e Hora</th><th>Valor (R$)</th><th>Taxa (% a.m.)</th><th>Descrição</th><th>Evidência</th></tr>
-            </thead>
-            <tbody>
-              ${(auditResult.debtConditions || []).map(c => `
-                <tr>
-                  <td><strong>${formatSleekDateTime(c.date, c.hora || c.time)}</strong></td>
-                  <td>R$ ${Number(c.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-                  <td>${c.monthlyRate}% a.m.</td>
-                  <td>${c.description || 'Empréstimo em Dinheiro'}</td>
-                  <td>${c.evidence || '-'}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          <h2>10. Extrato Cronológico de Amortizações (Código Civil Art. 354)</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Data e Hora</th>
-                <th>Dias</th>
-                <th>Descrição</th>
-                <th>Saldo Ant.</th>
-                <th>Juros</th>
-                <th>Valor Pago</th>
-                <th>Juros Pagos</th>
-                <th>Amortizado</th>
-                <th>Saldo Dev.</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${auditResult.timeline.map(t => `
-                <tr>
-                  <td>${formatSleekDateTime(t.data, t.hora)}</td>
-                  <td>${t.diasCorridos}</td>
-                  <td>${t.descricao}</td>
-                  <td>R$ ${t.saldoAnterior.toFixed(2)}</td>
-                  <td>R$ ${t.jurosPeriodo.toFixed(2)}</td>
-                  <td style="font-weight: bold; color: ${t.valorPago > 0 ? '#047857' : '#000'};">R$ ${t.valorPago.toFixed(2)}</td>
-                  <td>R$ ${t.jurosAbatidos.toFixed(2)}</td>
-                  <td style="font-weight: bold; color: #0284C7;">R$ ${t.amortizacaoCapital.toFixed(2)}</td>
-                  <td style="font-weight: bold;">R$ ${t.saldoDevedor.toFixed(2)}</td>
-                  <td>${t.status}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-
-          ${auditResult.snowballAudit ? `
-            <h2>13. Auditoria Pericial de Atrasos, Pagamentos Antecipados & Expurgo da "Bola de Neve" (Anatocismo)</h2>
-            <div style="background-color: #f8fafc; border: 1.5px solid #0284c7; padding: 14px; border-radius: 8px; margin-bottom: 14px; font-size: 9.5pt; color: #0f172a; line-height: 1.6;">
-              <div style="font-size: 10.5pt; font-weight: bold; color: #0369a1; margin-bottom: 6px;">
-                A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (Súmula 121 do STF e Art. 4º da Lei de Usura).
-              </div>
-              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; margin-bottom: 8px;">
-                <strong>1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos</strong><br>
-                No seu acordo original com a Estela, a remuneração estipulada era de <strong>5% ao mês em juros simples lineares</strong>:<br>
-                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia</div>
-                <strong>A. O Cálculo Legítimo das Parcelas Pagas com Atraso:</strong><br>
-                Quando você atrasava uma parcela por alguns dias (ex: 3, 7, 13 ou 18 dias), o encargo moratório acordado devia incidir unicamente sobre o valor daquela parcela em atraso, de forma linear e proporcional aos dias corridos, sem jamais ser somado ao capital principal:<br>
-                <div style="font-family: monospace; font-weight: bold; color: #0284c7; margin: 4px 0;">Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso</div>
-                Somando-se todos os 14 eventos de parcelas pagas com atraso ao longo do histórico:<br>
-                • <strong>Total de Juros Moratórios Acordados (5% a.m. linear):</strong> <strong style="color: #047857;">R$ 11.750,00</strong>
-              </div>
-              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px;">
-                <strong>2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%</strong><br>
-                A perícia agora demonstra de forma irrefutável como a credora fraudou as contas:<br>
-                <pre style="background: #0f172a; color: #38bdf8; padding: 8px 12px; border-radius: 6px; font-size: 8pt; font-family: monospace; margin: 6px 0; overflow-x: auto;">
-[Seu Atraso de Poucos Dias]
-          │
-          ▼
-Estela cobra 6% a 10% arbitrário no mês (ao invés de 5% pro rata die)
-          │
-          ▼
-Estela SOMA esse juro de atraso diretamente ao SALDO PRINCIPAL da dívida
-          │
-          ▼
-No mês seguinte, Estela aplica novos 5% a 10% sobre o saldo total JÁ INCHADO
-(Cobrando Juros sobre Juros ➔ Súmula 121 STF / Art. 4º Lei de Usura)
-          │
-          ▼
-Repete isso sucessivamente em 43 rolagens no WhatsApp
-          │
-          ▼
-🚨 RESULTADO: A "Bola de Neve" fictícia saltou para R$ 108.665,59 de atrasados e exigências de mais de R$ 200 mil!
-                </pre>
-                • <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> R$ 113.365,59<br>
-                • <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> R$ 11.750,00<br>
-                • <strong style="color: #b91c1c;">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <strong>R$ 101.615,59</strong> (ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)<br>
-                • <strong style="color: #047857;">Amortizações Sonegadas nos Adiantamentos:</strong> R$ ${auditResult.snowballAudit.totalAmortizacaoSonegada.toFixed(2)}<br>
-                • <strong style="color: #6b21a8;">Incorporações Fictícias de Juros como Capital Expurgadas:</strong> R$ 9.100,00 (R$ 5.000 em 25/03/2025 + R$ 4.100 em 10/04/2025)
-              </div>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Contrato / Operação</th>
-                  <th>Parc.</th>
-                  <th>Vencimento</th>
-                  <th>Data e Hora Pagamento</th>
-                  <th>Status</th>
-                  <th>Valor</th>
-                  <th>Juro Acordado (5% a.m.)</th>
-                  <th>Juro Credora</th>
-                  <th>Anatocismo Expurgado</th>
-                  <th>Amortização Sonegada</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${(auditResult.snowballAudit.parcelasAuditadas || []).map(p => `
-                  <tr>
-                    <td><strong>${p.operacao}</strong></td>
-                    <td>#${p.numeroParcela}</td>
-                    <td>${p.dataVencimento}</td>
-                    <td>${formatSleekDateTime(p.dataPagamento, p.horaPagamento)}</td>
-                    <td><span class="${p.status === 'ATRASADO' ? 'badge-amber' : p.status === 'ADIANTADO' ? 'badge-teal' : ''}">${p.status}</span></td>
-                    <td>R$ ${p.valorParcela.toFixed(2)}</td>
-                    <td>R$ ${p.juroLegal.toFixed(2)}</td>
-                    <td>R$ ${p.juroEstela.toFixed(2)}</td>
-                    <td style="color: #b91c1c; font-weight: bold;">${p.anatocismoExpurgado > 0 ? `R$ ${p.anatocismoExpurgado.toFixed(2)}` : '-'}</td>
-                    <td style="color: #047857; font-weight: bold;">${p.amortizacaoSonegada > 0 ? `R$ ${p.amortizacaoSonegada.toFixed(2)}` : '-'}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          ` : ''}
-
-          <div class="footer-sign">
-            <strong>ÓRBITA FORENSE • PERÍCIA CONTÁBIL DIGITAL</strong><br>
-            Relatório emitido em conformidade com o Art. 354 do Código Civil Brasileiro.
-          </div>
-        </body>
-        </html>
-      `);
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-      }, 500);
-      addLog(`📑 Janela de impressão e geração de PDF iniciada!`, 'success');
     } catch (e) {
       console.error('Erro ao exportar PDF:', e);
       alert('Erro ao gerar laudo em PDF: ' + e.message);
@@ -8060,6 +7016,38 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                     }}
                   >
                     📊 Abrir Resultados & Downloads Agora
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportAuditToPdf('resumido')}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: 'linear-gradient(135deg, #10B981, #059669)',
+                      border: 'none',
+                      color: '#ffffff',
+                      fontWeight: 900,
+                      fontSize: 12,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📑 PDF Resumido (5 págs)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportAuditToPdf('completo')}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      background: 'rgba(245, 158, 11, 0.22)',
+                      border: '1px solid rgba(245, 158, 11, 0.55)',
+                      color: '#FCD34D',
+                      fontWeight: 800,
+                      fontSize: 12,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📚 PDF Completo
                   </button>
                   <button
                     type="button"
@@ -10502,6 +9490,267 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
       {auditResult && (
         <div ref={resultsSectionRef} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {/* 🔀 SELETOR DE MODO DE VISUALIZAÇÃO: RESUMIDA (ATÉ 5 PÁGS) × COMPLETA */}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          <div style={{
+            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(10, 20, 38, 0.98))',
+            border: '1.5px solid rgba(56, 189, 248, 0.45)',
+            borderRadius: 16,
+            padding: '16px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            boxShadow: '0 6px 24px rgba(0, 0, 0, 0.35)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <div style={{ fontSize: 11.5, fontWeight: 900, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#38BDF8' }}>
+                  🔀 ESCOLHA COMO VISUALIZAR OS RESULTADOS DA PERÍCIA
+                </div>
+                <div style={{ fontSize: 12.5, color: '#CBD5E1', marginTop: 2 }}>
+                  Alterne a qualquer momento entre a <strong>Síntese Executiva (até 5 páginas)</strong> e o <strong>Relatório Pericial Completo</strong>. Ambas as versões estão prontas para download em PDF e Word logo abaixo.
+                </div>
+              </div>
+
+              <div style={{
+                display: 'inline-flex',
+                gap: 6,
+                padding: 5,
+                borderRadius: 12,
+                background: 'rgba(0, 0, 0, 0.45)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                flexWrap: 'wrap'
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setResultViewMode('resumida')}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: 9,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 900,
+                    fontSize: 13,
+                    background: resultViewMode === 'resumida'
+                      ? 'linear-gradient(135deg, #10B981, #059669)'
+                      : 'transparent',
+                    color: resultViewMode === 'resumida' ? '#ffffff' : '#94A3B8',
+                    boxShadow: resultViewMode === 'resumida' ? '0 4px 14px rgba(16, 185, 129, 0.4)' : 'none',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  📋 Modo Resumido (até 5 págs)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setResultViewMode('completa')}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: 9,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 900,
+                    fontSize: 13,
+                    background: resultViewMode === 'completa'
+                      ? 'linear-gradient(135deg, #0284C7, #0369A1)'
+                      : 'transparent',
+                    color: resultViewMode === 'completa' ? '#ffffff' : '#94A3B8',
+                    boxShadow: resultViewMode === 'completa' ? '0 4px 14px rgba(2, 132, 199, 0.4)' : 'none',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  📚 Modo Completo (Perícia Integral)
+                </button>
+              </div>
+            </div>
+
+            {/* CENTRAL UNIFICADA DE DOWNLOADS (AMBAS AS VERSÕES: RESUMIDA 5 PÁGS E COMPLETA) */}
+            <div style={{
+              background: 'rgba(0, 229, 155, 0.08)',
+              border: '1px solid rgba(0, 229, 155, 0.35)',
+              borderRadius: 12,
+              padding: '14px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 900, color: '#fff' }}>
+                  📁 Baixar Documentos Oficiais da Perícia (Versão Resumida até 5 págs & Versão Completa)
+                </div>
+                <span style={{ fontSize: 11, color: '#6EE7B7', fontWeight: 700 }}>
+                  ✨ Novo Design Editorial para PDF e Word
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => exportAuditToPdf('resumido')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 16px',
+                    borderRadius: 9,
+                    background: 'linear-gradient(135deg, #10B981, #059669)',
+                    color: '#ffffff',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                    border: 'none',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
+                  }}
+                >
+                  <span>📑</span> Baixar PDF Resumido (até 5 págs)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => exportAuditToPdf('completo')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 16px',
+                    borderRadius: 9,
+                    background: 'linear-gradient(135deg, #F59E0B, #D97706)',
+                    color: '#081018',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                    border: 'none',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 14px rgba(245, 158, 11, 0.3)'
+                  }}
+                >
+                  <span>📚</span> Baixar PDF Completo (Integral)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => exportAuditToWord('resumido')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 14px',
+                    borderRadius: 9,
+                    background: 'rgba(16, 185, 129, 0.16)',
+                    border: '1px solid rgba(16, 185, 129, 0.5)',
+                    color: '#6EE7B7',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>📄</span> Word Resumido (.doc)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => exportAuditToWord('completo')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 14px',
+                    borderRadius: 9,
+                    background: 'rgba(245, 158, 11, 0.14)',
+                    border: '1px solid rgba(245, 158, 11, 0.45)',
+                    color: '#FCD34D',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>📘</span> Word Completo (.doc)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={exportAuditToExcel}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 14px',
+                    borderRadius: 9,
+                    background: 'var(--teal)',
+                    color: '#081018',
+                    fontSize: 12,
+                    fontWeight: 900,
+                    border: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>📊</span> Excel (.xlsx)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={downloadTranscriptTxt}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 14px',
+                    borderRadius: 9,
+                    background: 'linear-gradient(135deg, #38BDF8, #0284C7)',
+                    color: '#081018',
+                    fontSize: 12,
+                    fontWeight: 900,
+                    border: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>📝</span> Diálogo & Áudios (.txt)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAuditProgressModal(true);
+                    setLiveModalTab('dialogue');
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 14px',
+                    borderRadius: 9,
+                    background: 'linear-gradient(135deg, #0284C7, #0369A1)',
+                    color: '#ffffff',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    border: 'none',
+                    cursor: 'pointer'
+                  }}
+                  title="Abrir busca de mensagens e áudios por palavra-chave ou data"
+                >
+                  <span>🔍</span> Buscar na Conversa
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {resultViewMode === 'resumida' ? (
+            <ExecutiveSummaryView
+              auditResult={auditResult}
+              selectedContact={selectedContact}
+              manualPhone={manualPhone}
+              onSwitchToComplete={() => setResultViewMode('completa')}
+              onDownloadPdfSummary={() => exportAuditToPdf('resumido')}
+              onDownloadPdfComplete={() => exportAuditToPdf('completo')}
+              onDownloadWordSummary={() => exportAuditToWord('resumido')}
+              onOpenPuloDoGatoTab={() => {
+                setResultViewMode('completa');
+                setActiveTab('negotiated_vs_billed');
+              }}
+            />
+          ) : (
+            <>
+
           {/* BADGE DE MODO UTILIZADO E COMPARATIVO */}
           <div style={{
             display: 'flex',
@@ -11093,139 +10342,6 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
               <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
                 Empréstimos, renegociações e parcelas
               </div>
-            </div>
-          </div>
-
-          {/* BARRA DE AÇÃO: BOTÕES DE DOWNLOAD EXCEL E TEXTO */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: 'rgba(0, 229, 155, 0.12)',
-            border: '1px solid var(--teal)',
-            borderRadius: 14,
-            padding: '16px 22px',
-            flexWrap: 'wrap',
-            gap: 12
-          }}>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 900, color: '#fff' }}>
-                📁 Baixar Documentos Oficiais da Perícia
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 2 }}>
-                Exporte a planilha Excel com 5 abas detalhadas ou baixe o arquivo de texto com todo o diálogo transcrito.
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={exportAuditToExcel}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '11px 18px',
-                  borderRadius: 10,
-                  background: 'var(--teal)',
-                  color: '#081018',
-                  fontSize: 13,
-                  fontWeight: 900,
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 15px rgba(0, 229, 155, 0.3)'
-                }}
-              >
-                <span>📊</span> Baixar Planilha Excel (.xlsx)
-              </button>
-
-              <button
-                type="button"
-                onClick={exportAuditToWord}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '11px 18px',
-                  borderRadius: 10,
-                  background: 'linear-gradient(135deg, #10B981, #059669)',
-                  color: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 900,
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 15px rgba(16, 185, 129, 0.3)'
-                }}
-              >
-                <span>📄</span> Baixar Laudo Word (.doc)
-              </button>
-
-              <button
-                type="button"
-                onClick={exportAuditToPdf}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '11px 18px',
-                  borderRadius: 10,
-                  background: 'linear-gradient(135deg, #F59E0B, #D97706)',
-                  color: '#081018',
-                  fontSize: 13,
-                  fontWeight: 900,
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 15px rgba(245, 158, 11, 0.3)'
-                }}
-              >
-                <span>📑</span> Imprimir / Salvar em PDF
-              </button>
-
-              <button
-                type="button"
-                onClick={downloadTranscriptTxt}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '11px 18px',
-                  borderRadius: 10,
-                  background: 'linear-gradient(135deg, #38BDF8, #0284C7)',
-                  color: '#081018',
-                  fontSize: 13,
-                  fontWeight: 900,
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 15px rgba(56, 189, 248, 0.3)'
-                }}
-              >
-                <span>📝</span> Baixar Diálogo & Áudios (.txt)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAuditProgressModal(true);
-                  setLiveModalTab('dialogue');
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '11px 18px',
-                  borderRadius: 10,
-                  background: 'linear-gradient(135deg, #0284C7, #0369A1)',
-                  color: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 900,
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 15px rgba(2, 132, 199, 0.35)'
-                }}
-                title="Abrir o painel da perícia ao vivo com busca de mensagens e áudios por palavra-chave ou data"
-              >
-                <span>🔍</span> Buscar na Conversa (Palavra-Chave / Data)
-              </button>
             </div>
           </div>
 
@@ -13976,6 +13092,8 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
               </div>
             )}
           </div>
+            </>
+          )}
         </div>
       )}
 

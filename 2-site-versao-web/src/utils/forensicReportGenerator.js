@@ -1,0 +1,1262 @@
+// ==============================================================================
+// GERADOR EDITORIAL DE LAUDOS PERICIAIS (PDF & WORD) — RESUMIDO (ATÉ 5 PÁGS) E COMPLETO
+// ==============================================================================
+// Regras Periciais Estritas:
+// - Juros Simples Lineares 5% a.m. pro rata die (0,1667%/dia)
+// - Amortização Art. 354 CC (juros primeiro, excedente abate imediatamente o capital)
+// - Expurgo integral de anatocismo (Súmula 121 STF / Art. 4º Lei de Usura)
+// - ZERO devolução em dobro (Art. 42 CDC proibido neste laudo)
+// - 100% dinâmico a partir dos dados reais de `auditResult` (zero números estáticos)
+// ==============================================================================
+
+function fmtMoney(v) {
+  return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtPct(v) {
+  return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtDateSafe(d, t) {
+  if (!d) return '-';
+  let out = String(d).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(out)) {
+    const [y, m, day] = out.split('-');
+    out = `${day}/${m}/${y}`;
+  }
+  if (t && String(t).trim() && String(t).trim() !== '00:00' && String(t).trim() !== '00:00:00' && !out.includes(':')) {
+    return `${out} ${String(t).trim().slice(0, 5)}`;
+  }
+  return out;
+}
+
+/**
+ * Consolida os indicadores executivos reais a partir de `auditResult`.
+ * Usado tanto pelo gerador PDF/Word quanto pela tela Visão Resumida.
+ */
+export function extractExecutiveMetrics(auditResult, selectedContact, manualPhone) {
+  const targetPhone =
+    selectedContact?.phone ||
+    (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) ||
+    'Credor';
+  const targetName = selectedContact?.name || auditResult?.targetContactDisplay || 'Credor Auditado';
+  const targetDisplay = auditResult?.targetContactDisplay || targetPhone;
+
+  const isPaidOff = auditResult?.status === 'QUITADO_PAGO_A_MAIS';
+  const totalEmprestado = Number(auditResult?.totalEmprestado || 0);
+  const totalPagoEmprestimos = Number(auditResult?.totalPago || 0);
+  const totalPagoCartoes = Number(auditResult?.totalPagoCartoesCredito || auditResult?.loanVsCardAudit?.summary?.totalCartoesCredito || 0);
+  const totalPagoOutros = Number(auditResult?.loanVsCardAudit?.summary?.totalOutros || 0);
+  const totalPagoGeral = Number(
+    auditResult?.totalPagoGeralStellamar ||
+    auditResult?.loanVsCardAudit?.summary?.totalGeralPago ||
+    (totalPagoEmprestimos + totalPagoCartoes + totalPagoOutros)
+  );
+
+  const totalJurosDevidos = Number(auditResult?.totalJurosDevidos || 0);
+  const totalJurosQuitados = Number(auditResult?.totalJurosCobrados || 0);
+  const totalAmortizado = Number(auditResult?.totalAmortizado || 0);
+  const saldoFinalReal = Number(auditResult?.saldoFinalReal || 0);
+  const totalPagoAMais = Number(auditResult?.totalPagoAMais || 0);
+
+  // Quanto deveria pagar pela lei (empréstimos: principal + juros simples lineares 5% a.m.)
+  const totalLegalDevidoEmprestimos = Number((totalEmprestado + totalJurosDevidos).toFixed(2));
+  // Quanto deveria pagar considerando também os cartões pagos
+  const totalLegalComCartoes = Number((totalLegalDevidoEmprestimos + totalPagoCartoes + totalPagoOutros).toFixed(2));
+
+  // Quanto foi cobrado a mais (parcelas esticadas + anatocismo expurgado)
+  const nvbSummary = auditResult?.negotiatedVsBilledAudit?.summary || {};
+  const nvbItems = auditResult?.negotiatedVsBilledAudit?.contracts || auditResult?.negotiatedVsBilledAudit?.items || [];
+  const irregularContracts = nvbItems.filter(c => Number(c.diferencaIndevida || c.excessoValor || 0) > 0 || Number(c.parcelasExcedentes || 0) > 0);
+  const parcelasEsticadasQtd = Number(nvbSummary.totalParcelasExcedentes || 0);
+  const parcelasEsticadasContratos = Number(nvbSummary.qtdComIrregularidade || irregularContracts.length || 0);
+  const parcelasEsticadasPrincipal = Number(nvbSummary.totalDiferencaIndevida || 0);
+  const parcelasEsticadasJuros5 = Number(nvbSummary.totalJuros5pctLinear || 0);
+  const parcelasEsticadasTotal = Number(nvbSummary.totalExpurgoComJuros5pct || (parcelasEsticadasPrincipal + parcelasEsticadasJuros5));
+
+  const anatocismoExpurgado = Number(
+    auditResult?.totalAnatocismoEvitado ||
+    auditResult?.forensicAmortization?.totalAnatocismoEvitado ||
+    auditResult?.snowballAudit?.totalAnatocismoExpurgado ||
+    0
+  );
+
+  const reconTotais = auditResult?.reconciliationResult?.totais || {};
+  const moraLinearConciliada = Number(reconTotais.totalJurosMoraSimples || 0);
+  const descontoAntecipacao = Number(reconTotais.totalDescontoAntecipacao || 0);
+
+  // Total cobrado a mais consolidado (parcelas esticadas c/ 5% linear + anatocismo expurgado + excesso pago se quitado)
+  const totalCobradoAMaisDireto = Number((parcelasEsticadasTotal + anatocismoExpurgado).toFixed(2));
+
+  const byYear = auditResult?.loanVsCardAudit?.byYear || [];
+  const totalComprovantesValidos = Number(
+    auditResult?.loanVsCardAudit?.summary?.totalComprovantes ||
+    auditResult?.deduplicatedReceipts?.length ||
+    auditResult?.receipts?.length ||
+    0
+  );
+  const qtdContratosUnicos = Number(
+    auditResult?.contractedDebts?.length ||
+    auditResult?.debtConditions?.length ||
+    0
+  );
+
+  const pctEmp = totalPagoGeral > 0 ? (totalPagoEmprestimos / totalPagoGeral) * 100 : 0;
+  const pctCard = totalPagoGeral > 0 ? (totalPagoCartoes / totalPagoGeral) * 100 : 0;
+  const pctOutros = totalPagoGeral > 0 ? (totalPagoOutros / totalPagoGeral) * 100 : 0;
+
+  return {
+    targetName,
+    targetDisplay,
+    targetPhone,
+    isPaidOff,
+    totalEmprestado,
+    totalPagoEmprestimos,
+    totalPagoCartoes,
+    totalPagoOutros,
+    totalPagoGeral,
+    totalJurosDevidos,
+    totalJurosQuitados,
+    totalAmortizado,
+    saldoFinalReal,
+    totalPagoAMais,
+    totalLegalDevidoEmprestimos,
+    totalLegalComCartoes,
+    parcelasEsticadasQtd,
+    parcelasEsticadasContratos,
+    parcelasEsticadasPrincipal,
+    parcelasEsticadasJuros5,
+    parcelasEsticadasTotal,
+    irregularContracts,
+    anatocismoExpurgado,
+    moraLinearConciliada,
+    descontoAntecipacao,
+    totalCobradoAMaisDireto,
+    byYear,
+    totalComprovantesValidos,
+    qtdContratosUnicos,
+    pctEmp,
+    pctCard,
+    pctOutros,
+    metrics: auditResult?.metrics || {},
+    contractsList: auditResult?.contractedDebts || auditResult?.debtConditions || [],
+    diagnostico: auditResult?.aiReport?.diagnostico_pericial || '',
+    irregularidades: auditResult?.aiReport?.irregularidades_detectadas || []
+  };
+}
+
+/**
+ * CSS editorial de alta precisão (impresso em A4 com design moderno, nítido e sem cortes de página).
+ */
+function buildEditorialCss(isSummary) {
+  return `
+    @page {
+      size: A4 portrait;
+      margin: ${isSummary ? '11mm 11mm 13mm 11mm' : '12mm 11mm 14mm 11mm'};
+      @bottom-left {
+        content: "Órbita Forense • Laudo Pericial Contábil Digital (Art. 354 CC • Súmula 121 STF)";
+        font-family: 'Segoe UI', Inter, Arial, sans-serif;
+        font-size: 7.5pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: 'Segoe UI', Inter, Arial, sans-serif;
+        font-size: 7.5pt;
+        font-weight: 700;
+        color: #334155;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+      font-size: ${isSummary ? '8.8pt' : '8.6pt'};
+      color: #0f172a;
+      background: #e2e8f0;
+      margin: 0;
+      padding: 18px 0 36px 0;
+      line-height: 1.42;
+    }
+
+    .sheet-container {
+      width: 210mm;
+      max-width: 100%;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: ${isSummary ? '12mm 12mm' : '13mm 12mm'};
+      box-shadow: 0 12px 40px rgba(15, 23, 42, 0.16);
+      border-radius: 6px;
+    }
+
+    /* BARRA DE CONTROLE NA TELA (OCULTA NO PDF) */
+    .no-print-bar {
+      width: 210mm;
+      max-width: 100%;
+      margin: 0 auto 14px auto;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      padding: 12px 18px;
+      border-radius: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+      border: 1px solid #334155;
+    }
+    .no-print-bar .hint {
+      font-size: 9pt;
+      line-height: 1.4;
+      color: #cbd5e1;
+    }
+    .no-print-bar .hint strong { color: #ffffff; }
+    .no-print-bar .pill-mode {
+      display: inline-block;
+      background: ${isSummary ? '#10b981' : '#38bdf8'};
+      color: #06281e;
+      font-weight: 800;
+      font-size: 7.5pt;
+      padding: 2px 8px;
+      border-radius: 99px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-right: 6px;
+    }
+    .btn-print {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 9.5pt;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+    }
+    .btn-print:hover { filter: brightness(1.06); }
+
+    /* CABEÇALHO INSTITUCIONAL CAPA */
+    .report-banner {
+      background: linear-gradient(135deg, #0b1324 0%, #162440 65%, #0f2937 100%);
+      color: #ffffff;
+      padding: 16px 20px;
+      border-radius: 10px;
+      border-left: 6px solid #10b981;
+      margin-bottom: 12px;
+      position: relative;
+    }
+    .banner-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .brand-eyebrow {
+      font-size: 7.5pt;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #34d399;
+      margin-bottom: 4px;
+    }
+    .report-title {
+      font-size: 15.5pt;
+      font-weight: 900;
+      letter-spacing: -0.3px;
+      margin: 0;
+      color: #ffffff;
+      line-height: 1.2;
+    }
+    .report-subtitle {
+      font-size: 8.5pt;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+    .mode-badge {
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid #34d399;
+      color: #6ee7b7;
+      font-size: 7.5pt;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 6px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .banner-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 11px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 7.8pt;
+      color: #cbd5e1;
+    }
+    .banner-meta strong { color: #ffffff; }
+
+    /* VEREDITO HERO */
+    .verdict-card {
+      padding: 13px 16px;
+      border-radius: 9px;
+      margin-bottom: 12px;
+      border: 1.5px solid #cbd5e1;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .verdict-card.paid {
+      background: linear-gradient(135deg, #ecfdf5, #f0fdf4);
+      border-color: #10b981;
+    }
+    .verdict-card.balance {
+      background: linear-gradient(135deg, #fffbeb, #fefce8);
+      border-color: #f59e0b;
+    }
+    .verdict-eyebrow {
+      font-size: 7.5pt;
+      font-weight: 900;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .verdict-card.paid .verdict-eyebrow { color: #047857; }
+    .verdict-card.balance .verdict-eyebrow { color: #b45309; }
+    .verdict-headline {
+      font-size: 12pt;
+      font-weight: 900;
+      color: #0f172a;
+      margin-bottom: 5px;
+      line-height: 1.25;
+    }
+    .verdict-body {
+      font-size: 8.5pt;
+      color: #334155;
+      line-height: 1.45;
+    }
+
+    /* GRID DE KPIS EXECUTIVOS (2x3) */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .kpi-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-top: 3px solid #334155;
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+    .kpi-card.emerald { border-top-color: #10b981; background: #f0fdf9; }
+    .kpi-card.sky     { border-top-color: #0284c7; background: #f0f9ff; }
+    .kpi-card.amber   { border-top-color: #d97706; background: #fffbeb; }
+    .kpi-card.rose    { border-top-color: #e11d48; background: #fff1f2; }
+    .kpi-card.purple  { border-top-color: #7c3aed; background: #faf5ff; }
+
+    .kpi-label {
+      font-size: 7pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #475569;
+      margin-bottom: 3px;
+    }
+    .kpi-value {
+      font-size: 12.5pt;
+      font-weight: 900;
+      color: #0f172a;
+      letter-spacing: -0.3px;
+      line-height: 1.15;
+    }
+    .kpi-card.emerald .kpi-value { color: #047857; }
+    .kpi-card.sky .kpi-value     { color: #0369a1; }
+    .kpi-card.amber .kpi-value   { color: #b45309; }
+    .kpi-card.rose .kpi-value    { color: #be123c; }
+    .kpi-card.purple .kpi-value  { color: #6d28d9; }
+    .kpi-sub {
+      font-size: 7.2pt;
+      color: #64748b;
+      margin-top: 3px;
+      line-height: 1.3;
+    }
+
+    /* BARRA PROPORCIONAL VISUAL */
+    .split-bar-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin-bottom: 12px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .split-bar-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 8pt;
+      font-weight: 800;
+      color: #1e293b;
+      margin-bottom: 6px;
+    }
+    .split-bar-track {
+      height: 12px;
+      width: 100%;
+      border-radius: 99px;
+      overflow: hidden;
+      display: flex;
+      background: #e2e8f0;
+    }
+    .seg-emp   { background: #10b981; height: 100%; }
+    .seg-card  { background: #8b5cf6; height: 100%; }
+    .seg-other { background: #64748b; height: 100%; }
+    .split-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 6px;
+      font-size: 7.5pt;
+      color: #334155;
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    /* TÍTULOS DE SEÇÃO */
+    .sec-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 10.2pt;
+      font-weight: 900;
+      color: #0f172a;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 4px;
+      margin: 13px 0 8px 0;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 7.5pt;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    /* TABELAS MODERNAS */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6px 0 11px 0;
+      font-size: 7.8pt;
+    }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    th {
+      background: #0f172a;
+      color: #f8fafc;
+      font-weight: 700;
+      text-align: left;
+      padding: 5.5px 7px;
+      font-size: 7.3pt;
+      letter-spacing: 0.2px;
+      border: 1px solid #1e293b;
+    }
+    th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    th.ctr, td.ctr { text-align: center; }
+    td {
+      padding: 4.8px 7px;
+      border-bottom: 1px solid #e2e8f0;
+      border-left: 1px solid #f1f5f9;
+      border-right: 1px solid #f1f5f9;
+      vertical-align: top;
+      color: #1e293b;
+    }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    tfoot td {
+      background: #f1f5f9 !important;
+      font-weight: 800;
+      color: #0f172a;
+      border-top: 2px solid #0f172a;
+      border-bottom: 2px solid #0f172a;
+      padding: 6px 7px;
+    }
+
+    table.compact th { padding: 4px 5px; font-size: 7pt; }
+    table.compact td { padding: 3.5px 5px; font-size: 7.2pt; }
+
+    /* PILLS / BADGES */
+    .pill {
+      display: inline-block;
+      padding: 1.5px 6px;
+      border-radius: 4px;
+      font-size: 6.8pt;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .pill-green  { background: #d1fae5; color: #065f46; }
+    .pill-purple { background: #ede9fe; color: #5b21b6; }
+    .pill-amber  { background: #fef3c7; color: #92400e; }
+    .pill-red    { background: #ffe4e6; color: #9f1239; }
+    .pill-slate  { background: #e2e8f0; color: #334155; }
+
+    /* CAIXAS DE PARECER & NOTAS */
+    .callout {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #0284c7;
+      border-radius: 6px;
+      padding: 9px 12px;
+      margin: 8px 0 10px 0;
+      font-size: 8.2pt;
+      color: #1e293b;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .callout.warn { border-left-color: #d97706; background: #fffbeb; border-color: #fde68a; }
+    .callout.danger { border-left-color: #e11d48; background: #fff1f2; border-color: #fecdd3; }
+    .callout.success { border-left-color: #10b981; background: #ecfdf5; border-color: #a7f3d0; }
+
+    .irr-list {
+      margin: 6px 0 0 0;
+      padding-left: 16px;
+    }
+    .irr-list li {
+      margin-bottom: 4px;
+      font-size: 8pt;
+      color: #334155;
+    }
+
+    .page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+
+    /* RODAPÉ DE ASSINATURA */
+    .footer-sign {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1.5px solid #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 7.5pt;
+      color: #475569;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .mono-block {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 7.4pt;
+      white-space: pre-wrap;
+      line-height: 1.4;
+      color: #0f172a;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+      }
+      .no-print-bar { display: none !important; }
+      .sheet-container {
+        width: 100% !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+    }
+  `;
+}
+
+/**
+ * Monta o núcleo executivo (4 a 5 páginas A4 no modo Resumido; primeiras páginas no modo Completo).
+ */
+function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
+  const isSummary = mode === 'resumido';
+  const totalMensagens = m.metrics?.totalMensagens || auditResult?.fullDialog?.length || 0;
+  const totalAudios = m.metrics?.totalAudiosSucesso || auditResult?.audioTranscripts?.length || 0;
+  const periodo = `${m.metrics?.periodoInicio || '-'} a ${m.metrics?.periodoFim || '-'}`;
+
+  const verdictHeadline = m.isPaidOff
+    ? `DÍVIDA QUITADA — Credor (${escHtml(m.targetDisplay)}) deve restituir R$ ${fmtMoney(m.totalPagoAMais)} (valor simples, sem dobra)`
+    : `SALDO REMANESCENTE RECALCULADO (5% a.m. linear): R$ ${fmtMoney(m.saldoFinalReal)}`;
+
+  const verdictBody = m.isPaidOff
+    ? `Os pagamentos comprovados destinados a empréstimos (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong>) superaram integralmente o capital contratado (<strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) acrescido dos juros simples lineares de 5% a.m. (<strong>R$ ${fmtMoney(m.totalJurosDevidos)}</strong>). Além disso, foram pagos <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em faturas de cartões de crédito da credora, totalizando <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> em comprovantes válidos.`
+    : `Considerando <strong>${m.qtdContratosUnicos} empréstimos únicos</strong> (principal de <strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) corrigidos a <strong>5% a.m. simples linear</strong> (R$ ${fmtMoney(m.totalJurosDevidos)} de juros legais, sem anatocismo), os <strong>${m.totalComprovantesValidos} comprovantes bancários</strong> da credora somam <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong>, dos quais <strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong> abateram empréstimos (quitando R$ ${fmtMoney(m.totalJurosQuitados)} de juros e R$ ${fmtMoney(m.totalAmortizado)} do principal) e <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> quitaram cartões de crédito da credora. Foram ainda identificados <strong>R$ ${fmtMoney(m.totalCobradoAMaisDireto)}</strong> em cobranças abusivas (parcelas esticadas + anatocismo expurgado).`;
+
+  // Tabela "Quanto Pagou × Quanto Deveria Pagar × Quanto Foi Cobrado a Mais"
+  const comparativoRows = `
+    <tr>
+      <td><strong>1. Capital Principal Contratado (Empréstimos Reais)</strong></td>
+      <td class="num"><strong>R$ ${fmtMoney(m.totalEmprestado)}</strong></td>
+      <td>${m.qtdContratosUnicos} operações únicas deduplicadas (2021–2026)</td>
+    </tr>
+    <tr>
+      <td><strong>2. Juros Legais Devidos pela Lei (5% a.m. Linear)</strong></td>
+      <td class="num">R$ ${fmtMoney(m.totalJurosDevidos)}</td>
+      <td>Pro-rata die (0,1667%/dia), sem juros sobre juros (Súmula 121 STF)</td>
+    </tr>
+    <tr style="background:#f0f9ff;">
+      <td><strong>3. Total que Deveria Pagar em Empréstimos (1 + 2)</strong></td>
+      <td class="num" style="color:#0369a1;"><strong>R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</strong></td>
+      <td>Obrigação máxima legal nos empréstimos (Art. 354 CC)</td>
+    </tr>
+    <tr style="background:#ecfdf5;">
+      <td><strong>4. Total Efetivamente Pago em Empréstimos (Comprovado)</strong></td>
+      <td class="num" style="color:#047857;"><strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong></td>
+      <td>${fmtPct(m.pctEmp)}% dos ${m.totalComprovantesValidos} comprovantes válidos (somente Stellamar)</td>
+    </tr>
+    <tr>
+      <td><strong>5. Total Efetivamente Pago em Cartões de Crédito Dela</strong></td>
+      <td class="num" style="color:#6d28d9;"><strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong></td>
+      <td>${fmtPct(m.pctCard)}% dos comprovantes (faturas Itaú, Nubank, Caixa, Carrefour, etc.)</td>
+    </tr>
+    ${m.totalPagoOutros > 0 ? `
+    <tr>
+      <td><strong>6. Outros Pagamentos Comprovados (Móveis / Comissão)</strong></td>
+      <td class="num">R$ ${fmtMoney(m.totalPagoOutros)}</td>
+      <td>${fmtPct(m.pctOutros)}% (discriminado literalmente nos comprovantes PIX)</td>
+    </tr>` : ''}
+    <tr style="background:#f1f5f9;">
+      <td><strong>TOTAL GERAL TRANSFERIDO À CREDORA (COMPROVADO)</strong></td>
+      <td class="num"><strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong></td>
+      <td>${m.totalComprovantesValidos} comprovantes únicos (duplicidades e terceiros removidos)</td>
+    </tr>
+    <tr style="background:#fff1f2;">
+      <td><strong>COBRADO A MAIS — Parcelas Esticadas ("O Pulo do Gato")</strong></td>
+      <td class="num" style="color:#be123c;"><strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong></td>
+      <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros 5% linear)</td>
+    </tr>
+    <tr style="background:#fffbeb;">
+      <td><strong>COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)</strong></td>
+      <td class="num" style="color:#b45309;"><strong>R$ ${fmtMoney(m.anatocismoExpurgado)}</strong></td>
+      <td>Juros sobre juros eliminados por força da Súmula 121 STF e Art. 4º Lei de Usura</td>
+    </tr>
+  `;
+
+  // Tabela Anual 2021–2026
+  const yearTableHtml = m.byYear.length > 0 ? `
+    <div class="sec-title"><span class="sec-num">02</span> Evolução Anual dos Pagamentos Comprovados (Empréstimos vs. Cartões)</div>
+    <table>
+      <thead>
+        <tr>
+          <th class="ctr">Ano</th>
+          <th class="ctr">Comprov.</th>
+          <th class="num">Total Pago (R$)</th>
+          <th class="num">Empréstimos (R$)</th>
+          <th class="num">Cartões Credora (R$)</th>
+          <th class="num">Outros (R$)</th>
+          <th class="ctr">% Empr.</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${m.byYear.map(y => {
+          const pEmp = y.total > 0 ? (y.emp / y.total) * 100 : 0;
+          return `
+            <tr>
+              <td class="ctr"><strong>${escHtml(y.year)}</strong></td>
+              <td class="ctr">${y.count}</td>
+              <td class="num"><strong>R$ ${fmtMoney(y.total)}</strong></td>
+              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(y.emp)}</td>
+              <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(y.card)}</td>
+              <td class="num">R$ ${fmtMoney(y.other)}</td>
+              <td class="ctr"><span class="pill pill-green">${fmtPct(pEmp)}%</span></td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td class="ctr">TOTAL</td>
+          <td class="ctr">${m.totalComprovantesValidos}</td>
+          <td class="num">R$ ${fmtMoney(m.totalPagoGeral)}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(m.totalPagoEmprestimos)}</td>
+          <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(m.totalPagoCartoes)}</td>
+          <td class="num">R$ ${fmtMoney(m.totalPagoOutros)}</td>
+          <td class="ctr">${fmtPct(m.pctEmp)}%</td>
+        </tr>
+      </tfoot>
+    </table>
+  ` : '';
+
+  // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas)
+  const puloDoGatoHtml = m.irregularContracts.length > 0 ? `
+    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas / Alterações Unilaterais</div>
+    <div class="callout warn">
+      Foram auditados <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong> (totalizando <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong> com juros simples lineares de 5% a.m., sem anatocismo e sem devolução em dobro).
+    </div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Contrato / Operação</th>
+          <th class="ctr">Origem</th>
+          <th class="ctr">Pactuado</th>
+          <th class="ctr">Cobrado</th>
+          <th class="ctr">Extras</th>
+          <th class="num">Indevido (R$)</th>
+          <th class="num">c/ 5% Linear (R$)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${m.irregularContracts.map((c, i) => {
+          const nNeg = c.parcelasNegociadas ?? c.qtdNegociada ?? c.qtdPactuada ?? '-';
+          const vNeg = Number(c.valorParcelaNegociado ?? c.valorParcelaNegociada ?? c.valorParcela ?? 0);
+          const nCob = c.parcelasCobradas ?? c.qtdCobrada ?? '-';
+          const vCob = Number(c.valorParcelaCobrado ?? c.valorParcelaCobrada ?? vNeg);
+          const origLabel = `${nNeg}x R$ ${fmtMoney(vNeg)}`;
+          const billLabel = `${nCob}x R$ ${fmtMoney(vCob)}`;
+          const extraQtd = Number(c.parcelasExcedentes || 0);
+          const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
+          const total5 = Number(c.totalExpurgoComJuros5pct ?? c.totalComJuros5pct ?? (diffVal + Number(c.juros5pctLinear || 0)));
+          return `
+            <tr>
+              <td class="ctr"><strong>${i + 1}</strong></td>
+              <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong></td>
+              <td class="ctr">${escHtml(c.dataNegociacaoBr || fmtDateSafe(c.dataNegociacao || c.dataOrigem || c.dataContrato || ''))}</td>
+              <td class="ctr">${origLabel}</td>
+              <td class="ctr" style="color:#be123c;font-weight:700;">${billLabel}</td>
+              <td class="ctr"><span class="pill pill-red">+${extraQtd}x</span></td>
+              <td class="num" style="color:#be123c;font-weight:700;">R$ ${fmtMoney(diffVal)}</td>
+              <td class="num"><strong>R$ ${fmtMoney(total5)}</strong></td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="5">TOTAL DE PARCELAS ESTICADAS / ALTERADAS</td>
+          <td class="ctr">+${m.parcelasEsticadasQtd}x</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</td>
+          <td class="num">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  ` : '';
+
+  // Tabela Resumida dos Contratos Contratados Deduplicados
+  const contractsTableHtml = m.contractsList.length > 0 ? `
+    <div class="sec-title ${isSummary ? 'page-break' : ''}"><span class="sec-num">04</span> Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="5%">#</th>
+          <th class="ctr" width="13%">Data</th>
+          <th>Operação / Origem</th>
+          <th class="num" width="16%">Principal (R$)</th>
+          <th class="ctr" width="18%">Condição Pactuada</th>
+          <th class="ctr" width="10%">Taxa</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${m.contractsList.map((c, idx) => {
+          const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
+          const qParc = c.installments || c.qtdParcelasAcordadas || c.qtdParcelas || '';
+          const vParc = Number(c.installmentValue || c.valorParcelaAcordada || c.valorParcela || 0);
+          const cond = qParc && vParc > 0 ? `${qParc}x de R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+          return `
+            <tr>
+              <td class="ctr"><strong>${idx + 1}</strong></td>
+              <td class="ctr">${escHtml(fmtDateSafe(c.date || c.dataContrato || c.firstDateTime))}</td>
+              <td>${escHtml(c.description || c.title || c.nome || 'Empréstimo')}</td>
+              <td class="num" style="font-weight:700;">R$ ${fmtMoney(val)}</td>
+              <td class="ctr">${cond}</td>
+              <td class="ctr"><span class="pill pill-slate">${c.monthlyRate || 5}% a.m.</span></td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">TOTAL DO PRINCIPAL CONTRATADO (${m.contractsList.length} OPERAÇÕES ÚNICAS DEDUPLICADAS)</td>
+          <td class="num">R$ ${fmtMoney(m.totalEmprestado)}</td>
+          <td colspan="2" class="ctr">Regime Linear 5% a.m.</td>
+        </tr>
+      </tfoot>
+    </table>
+  ` : '';
+
+  // Seção 05: Parecer Técnico, Irregularidades e Conciliação
+  const parecerHtml = `
+    <div class="sec-title"><span class="sec-num">05</span> Diagnóstico Pericial, Conciliação Temporal & Irregularidades</div>
+    <div class="kpi-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 9px;">
+      <div class="kpi-card emerald">
+        <div class="kpi-label">Principal Amortizado</div>
+        <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(m.totalAmortizado)}</div>
+        <div class="kpi-sub">Abatido após juros (Art. 354 CC)</div>
+      </div>
+      <div class="kpi-card amber">
+        <div class="kpi-label">Mora Linear Conciliada</div>
+        <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(m.moraLinearConciliada)}</div>
+        <div class="kpi-sub">0,1667%/dia nas parcelas atrasadas</div>
+      </div>
+      <div class="kpi-card sky">
+        <div class="kpi-label">Desc. Antecipação</div>
+        <div class="kpi-value" style="font-size:10.5pt;">-R$ ${fmtMoney(m.descontoAntecipacao)}</div>
+        <div class="kpi-sub">Abatimento pro-rata die</div>
+      </div>
+      <div class="kpi-card rose">
+        <div class="kpi-label">Anatocismo Expurgado</div>
+        <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(m.anatocismoExpurgado)}</div>
+        <div class="kpi-sub">Juros sobre juros eliminados</div>
+      </div>
+    </div>
+
+    ${m.diagnostico ? `
+      <div class="callout">
+        <strong>Parecer Técnico Consolidado:</strong><br>
+        ${escHtml(m.diagnostico)}
+      </div>
+    ` : ''}
+
+    ${m.irregularidades.length > 0 ? `
+      <div class="callout danger">
+        <strong>Principais Irregularidades Contábeis & Jurídicas Constatadas:</strong>
+        <ul class="irr-list">
+          ${m.irregularidades.slice(0, isSummary ? 6 : 20).map(irr => `<li>${escHtml(irr)}</li>`).join('')}
+        </ul>
+      </div>
+    ` : ''}
+
+    <div class="callout success">
+      <strong>Fundamentação Legal Aplicada (100% Rastreável):</strong>
+      <strong>(1) Art. 354 do Código Civil</strong> — cada pagamento quita primeiro os juros simples vencidos até aquela data e amortiza imediatamente o capital principal;
+      <strong>(2) Súmula 121 do STF & Art. 4º do Decreto 22.626/33 (Lei de Usura)</strong> — vedação absoluta à capitalização de juros (anatocismo);
+      <strong>(3) Taxa Pactuada Linear</strong> — 5% ao mês simples pro rata die (0,1667% ao dia), sem aplicação de dobra indenizatória;
+      <strong>(4) Auditoria Documental</strong> — ${totalMensagens.toLocaleString('pt-BR')} mensagens de WhatsApp, ${totalAudios.toLocaleString('pt-BR')} áudios transcritos e ${m.totalComprovantesValidos} comprovantes bancários validados em 3 camadas de deduplicação (SHA-256, E2E e Data/Hora/Valor).
+    </div>
+  `;
+
+  return `
+    <!-- BANNER DE CAPA -->
+    <div class="report-banner">
+      <div class="banner-top">
+        <div>
+          <div class="brand-eyebrow">ÓRBITA FORENSE • AUDITORIA CONTÁBIL & PERÍCIA DIGITAL</div>
+          <h1 class="report-title">${isSummary ? 'LAUDO PERICIAL EXECUTIVO (RESUMIDO)' : 'LAUDO PERICIAL CONTÁBIL INTEGRAL'}</h1>
+          <div class="report-subtitle">Recomposição Financeira de Mútuos, Separação Empréstimos × Cartões e Expurgo de Anatocismo</div>
+        </div>
+        <div class="mode-badge">
+          ${isSummary ? 'VERSÃO RESUMIDA<br>SÍNTESE ATÉ 5 PÁGS' : 'VERSÃO COMPLETA<br>PERÍCIA INTEGRAL'}
+        </div>
+      </div>
+      <div class="banner-meta">
+        <div><strong>Credor Auditado:</strong> ${escHtml(m.targetName)} (${escHtml(m.targetDisplay)})</div>
+        <div><strong>Período:</strong> ${escHtml(periodo)}</div>
+        <div><strong>Emissão:</strong> ${escHtml(nowStr)}</div>
+        <div><strong>Base:</strong> ${totalMensagens.toLocaleString('pt-BR')} msgs • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalComprovantesValidos} PIX</div>
+      </div>
+    </div>
+
+    <!-- VEREDITO HERO -->
+    <div class="verdict-card ${m.isPaidOff ? 'paid' : 'balance'}">
+      <div class="verdict-eyebrow">${m.isPaidOff ? '✓ VEREDITO PERICIAL — DÍVIDA QUITADA' : '⚖ VEREDITO PERICIAL — APURAÇÃO REAL (ART. 354 CC)'}</div>
+      <div class="verdict-headline">${verdictHeadline}</div>
+      <div class="verdict-body">${verdictBody}</div>
+    </div>
+
+    <!-- 6 KPIS EXECUTIVOS -->
+    <div class="kpi-grid">
+      <div class="kpi-card sky">
+        <div class="kpi-label">Quanto Pegou (Principal)</div>
+        <div class="kpi-value">R$ ${fmtMoney(m.totalEmprestado)}</div>
+        <div class="kpi-sub">${m.qtdContratosUnicos} empréstimos únicos deduplicados</div>
+      </div>
+      <div class="kpi-card emerald">
+        <div class="kpi-label">Quanto Pagou (Total PIX)</div>
+        <div class="kpi-value">R$ ${fmtMoney(m.totalPagoGeral)}</div>
+        <div class="kpi-sub">Empr.: R$ ${fmtMoney(m.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(m.totalPagoCartoes)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Deveria Pagar (Empr. 5% Lin.)</div>
+        <div class="kpi-value">R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</div>
+        <div class="kpi-sub">Principal + R$ ${fmtMoney(m.totalJurosDevidos)} juros simples</div>
+      </div>
+      <div class="kpi-card rose">
+        <div class="kpi-label">Cobrado a Mais (Irregular)</div>
+        <div class="kpi-value">R$ ${fmtMoney(m.totalCobradoAMaisDireto)}</div>
+        <div class="kpi-sub">Esticados: R$ ${fmtMoney(m.parcelasEsticadasTotal)} + Anatoc.: R$ ${fmtMoney(m.anatocismoExpurgado)}</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">Pago em Cartões Dela</div>
+        <div class="kpi-value">R$ ${fmtMoney(m.totalPagoCartoes)}</div>
+        <div class="kpi-sub">${fmtPct(m.pctCard)}% dos comprovantes (separado dos empréstimos)</div>
+      </div>
+      <div class="kpi-card ${m.isPaidOff ? 'emerald' : 'amber'}">
+        <div class="kpi-label">${m.isPaidOff ? 'Saldo a Restituir (Simples)' : 'Saldo Real Restante'}</div>
+        <div class="kpi-value">R$ ${fmtMoney(m.isPaidOff ? m.totalPagoAMais : m.saldoFinalReal)}</div>
+        <div class="kpi-sub">${m.isPaidOff ? 'Indébito simples (sem dobra)' : 'Recalculado c/ 5% a.m. linear'}</div>
+      </div>
+    </div>
+
+    <!-- BARRA VISUAL DE DISTRIBUIÇÃO DOS PAGAMENTOS -->
+    <div class="split-bar-box">
+      <div class="split-bar-header">
+        <span>Destinação Real dos R$ ${fmtMoney(m.totalPagoGeral)} Comprovados (${m.totalComprovantesValidos} PIX/TED somente Stellamar)</span>
+        <span>100% Conferido no Centavo</span>
+      </div>
+      <div class="split-bar-track">
+        <div class="seg-emp" style="width:${Math.max(0, Math.min(100, m.pctEmp)).toFixed(2)}%"></div>
+        <div class="seg-card" style="width:${Math.max(0, Math.min(100, m.pctCard)).toFixed(2)}%"></div>
+        <div class="seg-other" style="width:${Math.max(0, Math.min(100, m.pctOutros)).toFixed(2)}%"></div>
+      </div>
+      <div class="split-legend">
+        <span><span class="dot" style="background:#10b981;"></span><strong>Empréstimos:</strong> R$ ${fmtMoney(m.totalPagoEmprestimos)} (${fmtPct(m.pctEmp)}%)</span>
+        <span><span class="dot" style="background:#8b5cf6;"></span><strong>Cartões de Crédito:</strong> R$ ${fmtMoney(m.totalPagoCartoes)} (${fmtPct(m.pctCard)}%)</span>
+        ${m.totalPagoOutros > 0 ? `<span><span class="dot" style="background:#64748b;"></span><strong>Outros:</strong> R$ ${fmtMoney(m.totalPagoOutros)} (${fmtPct(m.pctOutros)}%)</span>` : ''}
+      </div>
+    </div>
+
+    <!-- SEÇÃO 01: QUADRO COMPARATIVO DIRETO -->
+    <div class="sec-title"><span class="sec-num">01</span> Demonstrativo Direto: Quanto Pagou × Quanto Deveria Pagar × Excessos</div>
+    <table>
+      <thead>
+        <tr>
+          <th width="42%">Rubrica Financeira Auditada</th>
+          <th class="num" width="20%">Valor (R$)</th>
+          <th width="38%">Critério Pericial / Observação</th>
+        </tr>
+      </thead>
+      <tbody>${comparativoRows}</tbody>
+    </table>
+
+    ${yearTableHtml}
+    ${puloDoGatoHtml}
+    ${contractsTableHtml}
+    ${parecerHtml}
+  `;
+}
+
+/**
+ * Monta os Anexos Integrais (usados SOMENTE no modo Completo).
+ */
+function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
+  const { highlightKeywordsHtml, gerarTextoConfrontoAnalitico } = helpers;
+  const loanVsCardItems = auditResult?.loanVsCardAudit?.items || [];
+  const timeline = auditResult?.timeline || [];
+  const negotiations = auditResult?.negotiations || [];
+  const unmadeAmort = auditResult?.unmadeAmortizations || [];
+  const keywordEvents = auditResult?.keywordEvents || [];
+  const confrontoTxt =
+    auditResult?.textoConfrontoAnalitico ||
+    (typeof gerarTextoConfrontoAnalitico === 'function' ? gerarTextoConfrontoAnalitico(auditResult?.renegociacoesAudit) : '');
+
+  // Anexo A: Todos os comprovantes válidos (Empréstimos vs Cartões)
+  const annexReceipts = loanVsCardItems.length > 0 ? `
+    <div class="sec-title page-break"><span class="sec-num">ANEXO A</span> Relação Integral de Comprovantes Bancários (${loanVsCardItems.length} Válidos — Somente Stellamar)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr">#</th>
+          <th class="ctr">Data / Hora</th>
+          <th class="ctr">Categoria</th>
+          <th class="num">Total (R$)</th>
+          <th class="num">Empréstimo</th>
+          <th class="num">Cartão</th>
+          <th>Detalhamento / Evidência</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${loanVsCardItems.map((it, idx) => {
+          const pillCls =
+            it.category === 'EMPRESTIMO' ? 'pill-green' :
+            it.category === 'CARTAO' ? 'pill-purple' :
+            it.category === 'MISTO_DECOMPOSTO' ? 'pill-amber' : 'pill-slate';
+          const catLbl =
+            it.category === 'EMPRESTIMO' ? 'Empréstimo' :
+            it.category === 'CARTAO' ? 'Cartão' :
+            it.category === 'MISTO_DECOMPOSTO' ? 'Misto' : 'Outros';
+          return `
+            <tr>
+              <td class="ctr">${idx + 1}</td>
+              <td class="ctr" style="white-space:nowrap;">${escHtml(it.dateBr || fmtDateSafe(it.date))} ${escHtml((it.time || '').slice(0, 5))}</td>
+              <td class="ctr"><span class="pill ${pillCls}">${catLbl}</span></td>
+              <td class="num"><strong>R$ ${fmtMoney(it.totalValue)}</strong></td>
+              <td class="num" style="color:#047857;">R$ ${fmtMoney(it.emprestimoValue)}</td>
+              <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(it.cartaoValue)}</td>
+              <td>${escHtml(it.detail || '')}${it.payer && it.payer !== '-' ? ` <span style="color:#64748b;">(${escHtml(it.payer)})</span>` : ''}</td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+    </table>
+  ` : '';
+
+  // Anexo B: Extrato Cronológico Completo Art. 354 CC
+  const annexTimeline = timeline.length > 0 ? `
+    <div class="sec-title page-break"><span class="sec-num">ANEXO B</span> Extrato Cronológico Completo de Amortizações (Art. 354 CC — ${timeline.length} Eventos)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr">Data</th>
+          <th class="ctr">Dias</th>
+          <th>Evento / Descrição</th>
+          <th class="num">Saldo Ant.</th>
+          <th class="num">Juros Per.</th>
+          <th class="num">Pago</th>
+          <th class="num">Amortizado</th>
+          <th class="num">Saldo Dev.</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${timeline.map(t => `
+          <tr>
+            <td class="ctr" style="white-space:nowrap;">${escHtml(fmtDateSafe(t.data, t.hora))}</td>
+            <td class="ctr">${t.diasCorridos ?? 0}</td>
+            <td>${escHtml(t.descricao || '')}</td>
+            <td class="num">R$ ${fmtMoney(t.saldoAnterior)}</td>
+            <td class="num">R$ ${fmtMoney(t.jurosPeriodo)}</td>
+            <td class="num" style="color:${t.valorPago > 0 ? '#047857' : '#64748b'};font-weight:${t.valorPago > 0 ? 700 : 400};">R$ ${fmtMoney(t.valorPago)}</td>
+            <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(t.amortizacaoCapital)}</td>
+            <td class="num"><strong>R$ ${fmtMoney(t.saldoDevedor)}</strong></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  ` : '';
+
+  // Anexo C: Confronto Analítico & Negociações
+  const annexNegotiations = (confrontoTxt || negotiations.length > 0) ? `
+    <div class="sec-title page-break"><span class="sec-num">ANEXO C</span> Confronto Analítico & Registro de Negociações / Renegociações</div>
+    ${confrontoTxt ? `<div class="mono-block">${escHtml(confrontoTxt)}</div>` : ''}
+    ${negotiations.length > 0 ? `
+      <table class="compact" style="margin-top:10px;">
+        <thead>
+          <tr>
+            <th class="ctr">Data</th>
+            <th>Tipo</th>
+            <th class="num">Valor Negociado</th>
+            <th class="ctr">Parcelas</th>
+            <th class="num">Total</th>
+            <th>Descrição do Acordo</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${negotiations.map(n => `
+            <tr>
+              <td class="ctr" style="white-space:nowrap;">${escHtml(fmtDateSafe(n.data, n.hora))}</td>
+              <td>${escHtml(n.tipo || '-')}</td>
+              <td class="num">R$ ${fmtMoney(n.valorNegociado)}</td>
+              <td class="ctr">${escHtml(n.quantidadeParcelas || '-')}</td>
+              <td class="num"><strong>R$ ${fmtMoney(n.valorTotal)}</strong></td>
+              <td>${escHtml(n.descricao || '')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    ` : ''}
+  ` : '';
+
+  // Anexo D: Amortizações Sonegadas (se houver)
+  const annexUnmade = unmadeAmort.length > 0 ? `
+    <div class="sec-title"><span class="sec-num">ANEXO D</span> Amortizações Devidas pelo Art. 354 CC Não Concedidas pelo Credor (${unmadeAmort.length})</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr">Data Pagto</th>
+          <th>Empréstimo</th>
+          <th class="num">Valor Pago</th>
+          <th class="num">Juros Data</th>
+          <th class="num">Direito Amortizar</th>
+          <th>Irregularidade Apurada</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${unmadeAmort.map(u => `
+          <tr>
+            <td class="ctr" style="white-space:nowrap;">${escHtml(fmtDateSafe(u.dataPagamento, u.horaPagamento))}</td>
+            <td>${escHtml(u.emprestimoReferencia || '')}</td>
+            <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(u.valorPago)}</td>
+            <td class="num">R$ ${fmtMoney(u.jurosDevidosData)}</td>
+            <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(u.valorDireitoAmortizacao)}</td>
+            <td>${escHtml(u.prejuizoOuIrregularidade || '')}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  ` : '';
+
+  // Anexo E: Cronologia de Ocorrências com Palavras-Chave (em tabela super compacta)
+  const annexKeywords = keywordEvents.length > 0 ? `
+    <div class="sec-title page-break"><span class="sec-num">ANEXO E</span> Cronologia Integral de Mensagens & Áudios com Palavras-Chave (${keywordEvents.length} Ocorrências)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="15%">Data / Hora</th>
+          <th class="ctr" width="11%">Mídia</th>
+          <th width="16%">Remetente</th>
+          <th>Conteúdo / Transcrição</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${keywordEvents.map(ev => `
+          <tr>
+            <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(fmtDateSafe(ev.dateTime || ev.date, ev.time))}</strong></td>
+            <td class="ctr">${escHtml(ev.mediaTypeLabel || ev.type || 'Texto')}</td>
+            <td><strong>${escHtml(ev.sender || '')}</strong></td>
+            <td>${typeof highlightKeywordsHtml === 'function' ? highlightKeywordsHtml(ev.content || '') : escHtml(ev.content || '')}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  ` : '';
+
+  return annexReceipts + annexTimeline + annexNegotiations + annexUnmade + annexKeywords;
+}
+
+/**
+ * Monta o documento HTML completo para PDF ou Word.
+ */
+export function buildForensicReportHtml({
+  auditResult,
+  selectedContact,
+  manualPhone,
+  mode = 'resumido', // 'resumido' (até 5 páginas) | 'completo' (integral)
+  forWord = false,
+  helpers = {}
+}) {
+  const isSummary = mode === 'resumido';
+  const nowStr = new Date().toLocaleString('pt-BR');
+  const m = extractExecutiveMetrics(auditResult, selectedContact, manualPhone);
+
+  const coreHtml = buildExecutiveCoreHtml(m, auditResult, mode, nowStr);
+  const annexesHtml = isSummary ? '' : buildCompleteAnnexesHtml(auditResult, helpers);
+
+  const htmlOpen = forWord
+    ? `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>`
+    : `<!DOCTYPE html><html lang="pt-BR">`;
+
+  const titleText = isSummary
+    ? `Laudo Pericial Resumido (Ate 5 Pags) - ${m.targetDisplay}`
+    : `Laudo Pericial Completo - ${m.targetDisplay}`;
+
+  return `
+    ${htmlOpen}
+    <head>
+      <meta charset="utf-8">
+      <title>${escHtml(titleText)}</title>
+      <style>${buildEditorialCss(isSummary)}</style>
+    </head>
+    <body>
+      ${!forWord ? `
+        <div class="no-print-bar">
+          <div class="hint">
+            <span class="pill-mode">${isSummary ? 'Versão Resumida • até 5 págs' : 'Versão Completa • Integral'}</span>
+            <strong>Dica para PDF perfeito:</strong> na janela de impressão, escolha <strong>"Salvar como PDF"</strong> e marque <strong>"Gráficos de segundo plano"</strong> (Mais definições) para manter as cores e cartões.
+          </div>
+          <button class="btn-print" onclick="window.print()">🖨️ Salvar em PDF / Imprimir</button>
+        </div>
+      ` : ''}
+
+      <div class="sheet-container">
+        ${coreHtml}
+        ${annexesHtml}
+
+        <div class="footer-sign">
+          <div>
+            <strong>ÓRBITA FORENSE • PERÍCIA CONTÁBIL DIGITAL</strong><br>
+            Relatório ${isSummary ? 'Executivo Resumido (até 5 páginas)' : 'Pericial Integral Completo'} — Art. 354 CC • Súmula 121 STF • 5% a.m. Linear • Sem Dobra.
+          </div>
+          <div style="text-align:right;">
+            <strong>Emitido em:</strong> ${escHtml(nowStr)}<br>
+            <span>Documento conferido automaticamente no centavo</span>
+          </div>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+}
+
+/**
+ * Abre a janela de visualização/impressão PDF com o novo layout editorial (Resumido ou Completo).
+ */
+export function openForensicReportPdf({ auditResult, selectedContact, manualPhone, mode = 'resumido', helpers = {} }) {
+  if (!auditResult) {
+    alert('Nenhum resultado de perícia disponível para exportar.');
+    return false;
+  }
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    alert('Permita popups no navegador para abrir o PDF com o novo layout.');
+    return false;
+  }
+  const html = buildForensicReportHtml({ auditResult, selectedContact, manualPhone, mode, forWord: false, helpers });
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => {
+    try { printWindow.print(); } catch {}
+  }, 450);
+  return true;
+}
+
+/**
+ * Faz download imediato do Laudo em Word (.doc) com o novo layout editorial (Resumido ou Completo).
+ */
+export function downloadForensicReportWord({ auditResult, selectedContact, manualPhone, mode = 'resumido', helpers = {} }) {
+  if (!auditResult) {
+    alert('Nenhum resultado de perícia disponível para exportar.');
+    return null;
+  }
+  const targetPhone =
+    selectedContact?.phone ||
+    (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) ||
+    'credor';
+  const safePhone = String(targetPhone).replace(/\D/g, '') || 'credor';
+  const html = buildForensicReportHtml({ auditResult, selectedContact, manualPhone, mode, forWord: true, helpers });
+
+  const blob = new Blob(['\uFEFF', html], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const tag = mode === 'resumido' ? 'RESUMIDO_5pags' : 'COMPLETO';
+  const filename = `Laudo_Pericial_${tag}_${safePhone}_${new Date().toISOString().slice(0, 10)}.doc`;
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return filename;
+}

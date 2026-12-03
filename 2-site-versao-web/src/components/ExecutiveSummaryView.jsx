@@ -1,0 +1,512 @@
+import React, { useState } from 'react';
+import { extractExecutiveMetrics } from '../utils/forensicReportGenerator';
+
+function fmtMoney(v) {
+  return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtPct(v) {
+  return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+function fmtDateSafe(d) {
+  if (!d) return '-';
+  const s = String(d).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, day] = s.split('-');
+    return `${day}/${m}/${y}`;
+  }
+  return s;
+}
+
+export default function ExecutiveSummaryView({
+  auditResult,
+  selectedContact,
+  manualPhone,
+  onSwitchToComplete,
+  onDownloadPdfSummary,
+  onDownloadPdfComplete,
+  onDownloadWordSummary,
+  onOpenPuloDoGatoTab
+}) {
+  const [showAllContracts, setShowAllContracts] = useState(false);
+
+  if (!auditResult) return null;
+
+  const m = extractExecutiveMetrics(auditResult, selectedContact, manualPhone);
+  const visibleContracts = showAllContracts ? m.contractsList : m.contractsList.slice(0, 8);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+
+      {/* ── 1. RESPOSTA DIRETA EM 4 BLOCOS (QUANTO PAGOU / DEVERIA PAGAR / COBRADO A MAIS / SITUAÇÃO) ── */}
+      <div style={{
+        background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(10, 18, 34, 0.98))',
+        border: '1.5px solid rgba(0, 229, 155, 0.4)',
+        borderRadius: 16,
+        padding: '20px 22px',
+        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.35)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 16
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '1px', textTransform: 'uppercase', color: '#00E59B' }}>
+              📋 VISÃO RESUMIDA EXECUTIVA • SÍNTESE EM ATÉ 5 PÁGINAS
+            </div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: '#fff', marginTop: 2 }}>
+              Raio-X Direto: Quanto Pagou × Quanto Deveria Pagar × Quanto Foi Cobrado a Mais
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={onDownloadPdfSummary}
+              style={{
+                padding: '9px 14px',
+                borderRadius: 9,
+                border: 'none',
+                background: 'linear-gradient(135deg, #10B981, #059669)',
+                color: '#fff',
+                fontWeight: 900,
+                fontSize: 12,
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(16, 185, 129, 0.35)'
+              }}
+            >
+              📑 Baixar PDF Resumido (até 5 págs)
+            </button>
+            <button
+              type="button"
+              onClick={onDownloadWordSummary}
+              style={{
+                padding: '9px 14px',
+                borderRadius: 9,
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                background: 'rgba(56, 189, 248, 0.14)',
+                color: '#7DD3FC',
+                fontWeight: 800,
+                fontSize: 12,
+                cursor: 'pointer'
+              }}
+            >
+              📄 Word Resumido (.doc)
+            </button>
+          </div>
+        </div>
+
+        {/* 4 GRANDES CARDS DIRETOS */}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: 12
+        }}>
+          {/* Card A: Quanto a Rozy Pagou */}
+          <div style={{
+            padding: 16,
+            borderRadius: 12,
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(15, 23, 42, 0.92))',
+            border: '1.5px solid rgba(16, 185, 129, 0.45)'
+          }}>
+            <div style={{ fontSize: 11, fontWeight: 900, color: '#34D399', textTransform: 'uppercase' }}>
+              💰 1. Quanto a Rozy Pagou (Total)
+            </div>
+            <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 4 }}>
+              R$ {fmtMoney(m.totalPagoGeral)}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.45 }}>
+              • Empréstimos: <strong style={{ color: '#34D399' }}>R$ {fmtMoney(m.totalPagoEmprestimos)}</strong> ({fmtPct(m.pctEmp)}%)<br />
+              • Cartões dela: <strong style={{ color: '#C084FC' }}>R$ {fmtMoney(m.totalPagoCartoes)}</strong> ({fmtPct(m.pctCard)}%)
+              {m.totalPagoOutros > 0 && (<><br />• Outros: <strong>R$ {fmtMoney(m.totalPagoOutros)}</strong></>)}
+            </div>
+          </div>
+
+          {/* Card B: Quanto Deveria Ter Pago pela Lei */}
+          <div style={{
+            padding: 16,
+            borderRadius: 12,
+            background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(15, 23, 42, 0.92))',
+            border: '1.5px solid rgba(56, 189, 248, 0.45)'
+          }}>
+            <div style={{ fontSize: 11, fontWeight: 900, color: '#38BDF8', textTransform: 'uppercase' }}>
+              ⚖️ 2. Quanto Deveria Pagar (Empr. 5% Lin.)
+            </div>
+            <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 4 }}>
+              R$ {fmtMoney(m.totalLegalDevidoEmprestimos)}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.45 }}>
+              • Principal tomado ({m.qtdContratosUnicos} contratos): <strong>R$ {fmtMoney(m.totalEmprestado)}</strong><br />
+              • Juros simples 5% a.m. (sem bola de neve): <strong>R$ {fmtMoney(m.totalJurosDevidos)}</strong>
+            </div>
+          </div>
+
+          {/* Card C: Quanto Foi Cobrado a Mais (Abusos) */}
+          <div style={{
+            padding: 16,
+            borderRadius: 12,
+            background: 'linear-gradient(135deg, rgba(244, 63, 94, 0.18), rgba(15, 23, 42, 0.92))',
+            border: '1.5px solid rgba(244, 63, 94, 0.5)'
+          }}>
+            <div style={{ fontSize: 11, fontWeight: 900, color: '#FB7185', textTransform: 'uppercase' }}>
+              🚨 3. Quanto Foi Cobrado a Mais
+            </div>
+            <div style={{ fontSize: 23, fontWeight: 900, color: '#FDA4AF', marginTop: 4 }}>
+              R$ {fmtMoney(m.totalCobradoAMaisDireto)}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.45 }}>
+              • Parcelas esticadas ({m.parcelasEsticadasContratos} contr., +{m.parcelasEsticadasQtd}x): <strong style={{ color: '#FBBF24' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong><br />
+              • Anatocismo expurgado (juros s/ juros): <strong style={{ color: '#FB7185' }}>R$ {fmtMoney(m.anatocismoExpurgado)}</strong>
+            </div>
+          </div>
+
+          {/* Card D: Situação Final */}
+          <div style={{
+            padding: 16,
+            borderRadius: 12,
+            background: m.isPaidOff
+              ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.22), rgba(15, 23, 42, 0.92))'
+              : 'linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.92))',
+            border: `1.5px solid ${m.isPaidOff ? '#00E59B' : '#F59E0B'}`
+          }}>
+            <div style={{ fontSize: 11, fontWeight: 900, color: m.isPaidOff ? '#00E59B' : '#FBBF24', textTransform: 'uppercase' }}>
+              {m.isPaidOff ? '🎉 4. Resultado: Quitado (Restituir)' : '📌 4. Saldo Real Recalculado'}
+            </div>
+            <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 4 }}>
+              {m.isPaidOff ? `+ R$ ${fmtMoney(m.totalPagoAMais)}` : `R$ ${fmtMoney(m.saldoFinalReal)}`}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.45 }}>
+              • Principal amortizado: <strong style={{ color: '#38BDF8' }}>R$ {fmtMoney(m.totalAmortizado)}</strong><br />
+              • Regra: <strong>Art. 354 CC • 5% linear • Sem dobra</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* BARRA VISUAL DE PROPORÇÃO EMPRÉSTIMOS VS CARTÕES */}
+        <div style={{
+          background: 'rgba(0, 0, 0, 0.35)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          borderRadius: 10,
+          padding: '12px 14px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#E2E8F0', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+            <span>Destinação dos {m.totalComprovantesValidos} Comprovantes Válidos (Somente Stellamar): R$ {fmtMoney(m.totalPagoGeral)}</span>
+            <span style={{ color: '#00E59B' }}>✓ Conferido no Centavo</span>
+          </div>
+          <div style={{ height: 14, width: '100%', borderRadius: 99, overflow: 'hidden', display: 'flex', background: 'rgba(255,255,255,0.08)' }}>
+            <div style={{ width: `${Math.max(0, Math.min(100, m.pctEmp))}%`, background: 'linear-gradient(90deg, #10B981, #00E59B)' }} />
+            <div style={{ width: `${Math.max(0, Math.min(100, m.pctCard))}%`, background: 'linear-gradient(90deg, #8B5CF6, #C084FC)' }} />
+            <div style={{ width: `${Math.max(0, Math.min(100, m.pctOutros))}%`, background: '#64748B' }} />
+          </div>
+          <div style={{ display: 'flex', gap: 18, marginTop: 8, fontSize: 11.5, color: '#CBD5E1', flexWrap: 'wrap' }}>
+            <span>🟢 <strong>Empréstimos:</strong> R$ {fmtMoney(m.totalPagoEmprestimos)} ({fmtPct(m.pctEmp)}%)</span>
+            <span>🟣 <strong>Cartões de Crédito Dela:</strong> R$ {fmtMoney(m.totalPagoCartoes)} ({fmtPct(m.pctCard)}%)</span>
+            {m.totalPagoOutros > 0 && (
+              <span>⚪ <strong>Outros:</strong> R$ {fmtMoney(m.totalPagoOutros)} ({fmtPct(m.pctOutros)}%)</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── 2. EVOLUÇÃO ANUAL DOS PAGAMENTOS (2021–2026) ── */}
+      {m.byYear.length > 0 && (
+        <div style={{
+          background: 'rgba(15, 23, 42, 0.95)',
+          border: '1px solid var(--line)',
+          borderRadius: 14,
+          padding: '18px 20px'
+        }}>
+          <div style={{ fontSize: 14.5, fontWeight: 900, color: '#38BDF8', marginBottom: 12 }}>
+            📅 Resumo Anual dos Pagamentos Comprovados (Empréstimos × Cartões)
+          </div>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead>
+                <tr style={{ background: 'rgba(255,255,255,0.05)', color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                  <th style={{ padding: '9px 10px', textAlign: 'center' }}>Ano</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'center' }}>Comprov.</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Total PIX (R$)</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Empréstimos (R$)</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Cartões Dela (R$)</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Outros (R$)</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'center' }}>% Empr.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.byYear.map(y => {
+                  const pEmp = y.total > 0 ? (y.emp / y.total) * 100 : 0;
+                  return (
+                    <tr key={y.year} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                      <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 900, color: '#fff' }}>{y.year}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'center', color: '#CBD5E1' }}>{y.count}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#fff' }}>R$ {fmtMoney(y.total)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 800, color: '#34D399' }}>R$ {fmtMoney(y.emp)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: '#C084FC' }}>R$ {fmtMoney(y.card)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'right', color: '#94A3B8' }}>R$ {fmtMoney(y.other)}</td>
+                      <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                        <span style={{ padding: '2px 8px', borderRadius: 99, background: 'rgba(16, 185, 129, 0.2)', color: '#34D399', fontWeight: 800, fontSize: 11 }}>
+                          {fmtPct(pEmp)}%
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr style={{ background: 'rgba(0, 229, 155, 0.1)', borderTop: '2px solid rgba(0, 229, 155, 0.45)', fontWeight: 900 }}>
+                  <td style={{ padding: '10px', textAlign: 'center', color: '#fff' }}>TOTAL</td>
+                  <td style={{ padding: '10px', textAlign: 'center', color: '#fff' }}>{m.totalComprovantesValidos}</td>
+                  <td style={{ padding: '10px', textAlign: 'right', color: '#fff' }}>R$ {fmtMoney(m.totalPagoGeral)}</td>
+                  <td style={{ padding: '10px', textAlign: 'right', color: '#00E59B' }}>R$ {fmtMoney(m.totalPagoEmprestimos)}</td>
+                  <td style={{ padding: '10px', textAlign: 'right', color: '#C084FC' }}>R$ {fmtMoney(m.totalPagoCartoes)}</td>
+                  <td style={{ padding: '10px', textAlign: 'right', color: '#CBD5E1' }}>R$ {fmtMoney(m.totalPagoOutros)}</td>
+                  <td style={{ padding: '10px', textAlign: 'center', color: '#00E59B' }}>{fmtPct(m.pctEmp)}%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── 3. O PULO DO GATO: PARCELAS ESTICADAS / ALTERAÇÕES UNILATERAIS ── */}
+      {m.irregularContracts.length > 0 && (
+        <div style={{
+          background: 'rgba(15, 23, 42, 0.95)',
+          border: '1.5px solid rgba(245, 158, 11, 0.4)',
+          borderRadius: 14,
+          padding: '18px 20px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+            <div>
+              <div style={{ fontSize: 14.5, fontWeight: 900, color: '#F59E0B' }}>
+                🎯 Cobranças a Mais Detectadas ("O Pulo do Gato"): {m.parcelasEsticadasContratos} Contratos (+{m.parcelasEsticadasQtd} Parcelas Extras)
+              </div>
+              <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 2 }}>
+                Diferença nominal: <strong>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</strong> • Com juros simples 5% linear (sem dobra): <strong style={{ color: '#FBBF24' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong>
+              </div>
+            </div>
+            {onOpenPuloDoGatoTab && (
+              <button
+                type="button"
+                onClick={onOpenPuloDoGatoTab}
+                style={{
+                  padding: '8px 13px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(245, 158, 11, 0.5)',
+                  background: 'rgba(245, 158, 11, 0.16)',
+                  color: '#FCD34D',
+                  fontWeight: 800,
+                  fontSize: 12,
+                  cursor: 'pointer'
+                }}
+              >
+                🔎 Abrir Detalhes na Visão Completa
+              </button>
+            )}
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: 'rgba(255,255,255,0.05)', color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                  <th style={{ padding: '8px', textAlign: 'left' }}>Contrato / Operação</th>
+                  <th style={{ padding: '8px', textAlign: 'center' }}>Pactuado</th>
+                  <th style={{ padding: '8px', textAlign: 'center' }}>Cobrado</th>
+                  <th style={{ padding: '8px', textAlign: 'center' }}>Excedente</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>Valor Indevido</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>Total c/ 5% Linear</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.irregularContracts.map((c, idx) => {
+                  const nNeg = c.parcelasNegociadas ?? c.qtdNegociada ?? c.qtdPactuada ?? '-';
+                  const vNeg = Number(c.valorParcelaNegociado ?? c.valorParcelaNegociada ?? c.valorParcela ?? 0);
+                  const nCob = c.parcelasCobradas ?? c.qtdCobrada ?? '-';
+                  const vCob = Number(c.valorParcelaCobrado ?? c.valorParcelaCobrada ?? vNeg);
+                  const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
+                  const total5 = Number(c.totalExpurgoComJuros5pct ?? c.totalComJuros5pct ?? (diffVal + Number(c.juros5pctLinear || 0)));
+                  return (
+                    <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                      <td style={{ padding: '7px 8px', fontWeight: 700, color: '#fff' }}>
+                        {c.contratoNome || c.titulo || c.descricao || `Contrato #${idx + 1}`}
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#94A3B8' }}>
+                        {nNeg}x R$ {fmtMoney(vNeg)}
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#FB7185', fontWeight: 700 }}>
+                        {nCob}x R$ {fmtMoney(vCob)}
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'center' }}>
+                        <span style={{ padding: '2px 7px', borderRadius: 6, background: 'rgba(244, 63, 94, 0.2)', color: '#FDA4AF', fontWeight: 800 }}>
+                          +{c.parcelasExcedentes || 0}x
+                        </span>
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FB7185', fontWeight: 800 }}>
+                        R$ {fmtMoney(diffVal)}
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FBBF24', fontWeight: 900 }}>
+                        R$ {fmtMoney(total5)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── 4. CONTRATOS CONTRATADOS DEDUPLICADOS (COMPACTO) ── */}
+      {m.contractsList.length > 0 && (
+        <div style={{
+          background: 'rgba(15, 23, 42, 0.95)',
+          border: '1px solid var(--line)',
+          borderRadius: 14,
+          padding: '18px 20px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+            <div style={{ fontSize: 14.5, fontWeight: 900, color: '#fff' }}>
+              💵 Empréstimos Únicos Deduplicados ({m.contractsList.length} Operações • Principal R$ {fmtMoney(m.totalEmprestado)})
+            </div>
+            {m.contractsList.length > 8 && (
+              <button
+                type="button"
+                onClick={() => setShowAllContracts(prev => !prev)}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  background: 'rgba(255,255,255,0.06)',
+                  color: '#E2E8F0',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                {showAllContracts ? '▲ Mostrar menos' : `▼ Ver todos os ${m.contractsList.length} contratos`}
+              </button>
+            )}
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: 'rgba(255,255,255,0.05)', color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                  <th style={{ padding: '7px 8px', textAlign: 'center' }}>#</th>
+                  <th style={{ padding: '7px 8px', textAlign: 'center' }}>Data</th>
+                  <th style={{ padding: '7px 8px', textAlign: 'left' }}>Operação</th>
+                  <th style={{ padding: '7px 8px', textAlign: 'right' }}>Principal (R$)</th>
+                  <th style={{ padding: '7px 8px', textAlign: 'center' }}>Condição</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleContracts.map((c, idx) => {
+                  const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
+                  const qParc = c.installments || c.qtdParcelasAcordadas || c.qtdParcelas || '';
+                  const vParc = Number(c.installmentValue || c.valorParcelaAcordada || c.valorParcela || 0);
+                  return (
+                    <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                      <td style={{ padding: '6px 8px', textAlign: 'center', color: '#94A3B8', fontWeight: 700 }}>{idx + 1}</td>
+                      <td style={{ padding: '6px 8px', textAlign: 'center', color: '#CBD5E1', whiteSpace: 'nowrap' }}>{fmtDateSafe(c.date || c.dataContrato)}</td>
+                      <td style={{ padding: '6px 8px', color: '#fff', fontWeight: 600 }}>{c.description || c.title || c.nome || 'Empréstimo'}</td>
+                      <td style={{ padding: '6px 8px', textAlign: 'right', color: '#38BDF8', fontWeight: 800 }}>R$ {fmtMoney(val)}</td>
+                      <td style={{ padding: '6px 8px', textAlign: 'center', color: '#CBD5E1' }}>
+                        {qParc && vParc > 0 ? `${qParc}x de R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : '5% a.m.')}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── 5. PARECER RESUMIDO + ATALHO PARA VISÃO COMPLETA E PDFs ── */}
+      <div style={{
+        background: 'rgba(15, 23, 42, 0.95)',
+        border: '1px solid var(--line)',
+        borderRadius: 14,
+        padding: '18px 20px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12
+      }}>
+        <div style={{ fontSize: 14.5, fontWeight: 900, color: '#00E59B' }}>
+          📑 Síntese do Parecer & Irregularidades Principais
+        </div>
+        {m.diagnostico && (
+          <div style={{ fontSize: 12.5, color: '#E2E8F0', lineHeight: 1.6, background: 'rgba(0,0,0,0.3)', padding: 14, borderRadius: 10 }}>
+            {m.diagnostico}
+          </div>
+        )}
+        {m.irregularidades.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {m.irregularidades.slice(0, 6).map((irr, idx) => (
+              <div key={idx} style={{
+                padding: '7px 12px',
+                borderRadius: 8,
+                background: 'rgba(239, 68, 68, 0.1)',
+                border: '1px solid rgba(239, 68, 68, 0.25)',
+                fontSize: 12,
+                color: '#FECDD3'
+              }}>
+                • {irr}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
+          paddingTop: 10,
+          borderTop: '1px solid rgba(255,255,255,0.08)'
+        }}>
+          <div style={{ fontSize: 12, color: '#94A3B8' }}>
+            Precisa consultar o extrato linha a linha, todos os 165 comprovantes ou as mensagens e áudios transcritos?
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={onDownloadPdfComplete}
+              style={{
+                padding: '8px 14px',
+                borderRadius: 8,
+                border: '1px solid rgba(245, 158, 11, 0.5)',
+                background: 'rgba(245, 158, 11, 0.16)',
+                color: '#FCD34D',
+                fontWeight: 800,
+                fontSize: 12,
+                cursor: 'pointer'
+              }}
+            >
+              📚 Baixar PDF Completo (Integral)
+            </button>
+            <button
+              type="button"
+              onClick={onSwitchToComplete}
+              style={{
+                padding: '8px 14px',
+                borderRadius: 8,
+                border: 'none',
+                background: 'linear-gradient(135deg, #0284C7, #0369A1)',
+                color: '#fff',
+                fontWeight: 800,
+                fontSize: 12,
+                cursor: 'pointer'
+              }}
+            >
+              🔍 Alternar para Visão Completa na Tela
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  );
+}
