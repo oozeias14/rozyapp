@@ -191,7 +191,23 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     auditResult?.receipts?.length ||
     0
   );
+  const qtdExtrasConfirmados = Number(allPaymentMethodsAudit?.summary?.qtdTotalExtrasForaPasta || extraPaymentItems.length || 0);
+  const totalLancamentosValidados = totalComprovantesValidos + qtdExtrasConfirmados;
   const qtdContratosUnicos = Number(contractsList.length || 0);
+
+  // ── VEREDITO LÍQUIDO OFICIAL (QUEM DEVE A QUEM — ART. 354 CC + COMPENSAÇÃO ART. 368 CC) ──
+  // Nota: o anatocismo (juros sobre juros) já foi automaticamente expurgado no cálculo linear de 5% a.m.
+  // Já as parcelas esticadas ("O Pulo do Gato") são um crédito de compensação direta sobre o saldo apurado.
+  const saldoBrutoArt354 = isPaidOff ? -Math.abs(totalPagoAMais) : Math.abs(saldoFinalReal);
+  const saldoLiquidoCompensado = Number((saldoBrutoArt354 - parcelasEsticadasTotal).toFixed(2));
+  const quemDeveAQuem =
+    saldoLiquidoCompensado < -0.01
+      ? 'CREDOR_DEVE_DEVEDOR'
+      : saldoLiquidoCompensado > 0.01
+        ? 'DEVEDOR_DEVE_CREDOR'
+        : 'QUITADO_ZERADO';
+  const credoraDeveDevolver = quemDeveAQuem === 'CREDOR_DEVE_DEVEDOR';
+  const valorLiquidoFinal = Number(Math.abs(saldoLiquidoCompensado).toFixed(2));
 
   const pctEmp = totalPagoGeral > 0 ? (totalPagoEmprestimos / totalPagoGeral) * 100 : 0;
   const pctCard = totalPagoGeral > 0 ? (totalPagoCartoes / totalPagoGeral) * 100 : 0;
@@ -202,6 +218,11 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     targetDisplay,
     targetPhone,
     isPaidOff,
+    saldoBrutoArt354,
+    saldoLiquidoCompensado,
+    quemDeveAQuem,
+    credoraDeveDevolver,
+    valorLiquidoFinal,
     totalEmprestado,
     totalPagoEmprestimos,
     totalPagoCartoes,
@@ -228,6 +249,8 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     annualSummaryRows,
     allPaymentMethodsAudit,
     totalComprovantesValidos,
+    qtdExtrasConfirmados,
+    totalLancamentosValidados,
     qtdContratosUnicos,
     pctEmp,
     pctCard,
@@ -702,13 +725,21 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
   const totalAudios = m.metrics?.totalAudiosSucesso || auditResult?.audioTranscripts?.length || 0;
   const periodo = `${m.metrics?.periodoInicio || '-'} a ${m.metrics?.periodoFim || '-'}`;
 
-  const verdictHeadline = m.isPaidOff
-    ? `DÍVIDA QUITADA — Credor (${escHtml(m.targetDisplay)}) deve restituir R$ ${fmtMoney(m.totalPagoAMais)} (valor simples, sem dobra)`
-    : `SALDO REMANESCENTE RECALCULADO (5% a.m. linear): R$ ${fmtMoney(m.saldoFinalReal)}`;
+  const lancamentosDesc = m.qtdExtrasConfirmados > 0
+    ? `${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} pagamentos confirmados por escrito pela credora (${m.totalLancamentosValidados} lançamentos)`
+    : `${m.totalComprovantesValidos} comprovantes bancários`;
 
-  const verdictBody = m.isPaidOff
-    ? `Os pagamentos comprovados destinados a empréstimos (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong>) superaram integralmente o capital contratado (<strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) acrescido dos juros simples lineares de 5% a.m. (<strong>R$ ${fmtMoney(m.totalJurosDevidos)}</strong>). Além disso, foram pagos <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em faturas de cartões de crédito da credora, totalizando <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> em comprovantes válidos.`
-    : `Considerando <strong>${m.qtdContratosUnicos} empréstimos únicos</strong> (principal de <strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) corrigidos a <strong>5% a.m. simples linear</strong> (R$ ${fmtMoney(m.totalJurosDevidos)} de juros legais, sem anatocismo), os <strong>${m.totalComprovantesValidos} comprovantes bancários</strong> da credora somam <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong>, dos quais <strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong> abateram empréstimos (quitando R$ ${fmtMoney(m.totalJurosQuitados)} de juros e R$ ${fmtMoney(m.totalAmortizado)} do principal) e <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> quitaram cartões de crédito da credora. Foram ainda identificados <strong>R$ ${fmtMoney(m.totalCobradoAMaisDireto)}</strong> em cobranças abusivas (parcelas esticadas + anatocismo expurgado).`;
+  const verdictHeadline = m.quemDeveAQuem === 'CREDOR_DEVE_DEVEDOR'
+    ? `QUEM DEVE A QUEM: A CREDORA (${escHtml(m.targetName)}) DEVE DEVOLVER R$ ${fmtMoney(m.valorLiquidoFinal)} À DEVEDORA (Restituição Simples — Art. 876 CC)`
+    : m.quemDeveAQuem === 'QUITADO_ZERADO'
+      ? `QUEM DEVE A QUEM: CONTA 100% QUITADA / ZERADA — Nenhuma das partes deve valor remanescente`
+      : `QUEM DEVE A QUEM: A DEVEDORA (ROZY) AINDA DEVE PAGAR R$ ${fmtMoney(m.valorLiquidoFinal)} À CREDORA (${escHtml(m.targetName)}) — Saldo Líquido após Abater Parcelas Esticadas`;
+
+  const verdictBody = m.quemDeveAQuem === 'CREDOR_DEVE_DEVEDOR'
+    ? `<strong>CONCLUSÃO DIRETA: A dívida está 100% QUITADA e a credora (${escHtml(m.targetName)}) deve devolver R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra).</strong> Os pagamentos validados para empréstimos (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong>, dentro do total de <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> em ${lancamentosDesc}) somados à compensação das parcelas esticadas (<strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>) superaram integralmente o capital contratado (<strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) + juros simples lineares de 5% a.m. (<strong>R$ ${fmtMoney(m.totalJurosDevidos)}</strong>). Além disso, foram pagos <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em faturas de cartões de crédito da credora.`
+    : m.quemDeveAQuem === 'QUITADO_ZERADO'
+      ? `<strong>CONCLUSÃO DIRETA: Conta rigorosamente zerada após compensação legal (Art. 354 e Art. 368 CC).</strong> Nem a devedora deve pagar valor adicional nem a credora tem valor líquido a restituir.`
+      : `<strong>CONCLUSÃO DIRETA: A credora (${escHtml(m.targetName)}) NÃO tem saldo líquido a devolver — quem ainda deve pagar é a devedora (Rozy), porém em valor MUITO menor do que o cobrado.</strong> Pela regra do Art. 354 CC (5% a.m. linear, com os R$ ${fmtMoney(m.anatocismoExpurgado)} de anatocismo já expurgados), os ${lancamentosDesc} somam <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong> em empréstimos + <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em cartões dela), restando <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong> nos empréstimos. <strong>Compensando as parcelas esticadas indevidamente (R$ ${fmtMoney(m.parcelasEsticadasTotal)} em ${m.parcelasEsticadasContratos} contratos / +${m.parcelasEsticadasQtd}x), o saldo líquido real que a Rozy ainda deve pagar à credora cai para R$ ${fmtMoney(m.valorLiquidoFinal)}.</strong>`;
 
   // Tabela "Quanto Pagou × Quanto Deveria Pagar × Quanto Foi Cobrado a Mais"
   const comparativoRows = `
@@ -744,9 +775,9 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <td>${fmtPct(m.pctOutros)}% (discriminado literalmente nos comprovantes PIX)</td>
     </tr>` : ''}
     <tr style="background:#f1f5f9;">
-      <td><strong>TOTAL GERAL TRANSFERIDO À CREDORA (COMPROVADO)</strong></td>
+      <td><strong>TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)</strong></td>
       <td class="num"><strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong></td>
-      <td>${m.totalComprovantesValidos} comprovantes únicos (duplicidades e terceiros removidos)</td>
+      <td>${lancamentosDesc} (duplicidades e terceiros removidos)</td>
     </tr>
     <tr style="background:#fff1f2;">
       <td><strong>COBRADO A MAIS — Parcelas Esticadas ("O Pulo do Gato")</strong></td>
@@ -756,7 +787,12 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <tr style="background:#fffbeb;">
       <td><strong>COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)</strong></td>
       <td class="num" style="color:#b45309;"><strong>R$ ${fmtMoney(m.anatocismoExpurgado)}</strong></td>
-      <td>Juros sobre juros eliminados por força da Súmula 121 STF e Art. 4º Lei de Usura</td>
+      <td>Juros sobre juros já eliminados no recálculo linear (Súmula 121 STF e Art. 4º Lei de Usura)</td>
+    </tr>
+    <tr style="background:${m.credoraDeveDevolver ? '#ecfdf5' : '#fef3c7'};border-top:2px solid ${m.credoraDeveDevolver ? '#10b981' : '#d97706'};">
+      <td><strong>VEREDITO FINAL — QUEM DEVE A QUEM (ART. 354 + ART. 368 CC)</strong></td>
+      <td class="num" style="color:${m.credoraDeveDevolver ? '#047857' : '#b45309'};font-size:9.5pt;"><strong>R$ ${fmtMoney(m.valorLiquidoFinal)}</strong></td>
+      <td><strong>${m.credoraDeveDevolver ? `ESTELA DEVE DEVOLVER À ROZY (Dívida Quitada — Restituição Simples)` : m.quemDeveAQuem === 'QUITADO_ZERADO' ? 'CONTA ZERADA — Ninguém deve nada a ninguém' : `ROZY AINDA DEVE PAGAR À ESTELA (R$ ${fmtMoney(m.saldoFinalReal)} − R$ ${fmtMoney(m.parcelasEsticadasTotal)} parcelas esticadas)`}</strong></td>
     </tr>
   `;
 
@@ -994,12 +1030,26 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </div>
     ` : ''}
 
+    <div class="verdict-card ${m.credoraDeveDevolver ? 'paid' : 'balance'}" style="margin-top:10px;">
+      <div class="verdict-eyebrow">${m.credoraDeveDevolver ? '✓ CONCLUSÃO FINAL — ESTELA DEVE DEVOLVER À ROZY' : m.quemDeveAQuem === 'QUITADO_ZERADO' ? '✓ CONCLUSÃO FINAL — CONTA ZERADA' : '⚖ CONCLUSÃO FINAL — QUEM DEVE A QUEM'}</div>
+      <div class="verdict-headline">${verdictHeadline}</div>
+      <div class="verdict-body">
+        ${m.credoraDeveDevolver
+          ? `<strong>Resumo de Fechamento:</strong> A dívida de empréstimos está <strong>100% QUITADA</strong>. Após aplicar o Art. 354 CC (5% linear, sem anatocismo) e compensar as cobranças indevidas de parcelas esticadas (R$ ${fmtMoney(m.parcelasEsticadasTotal)}), <strong>a credora (${escHtml(m.targetName)}) deve restituir R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra — Art. 876 CC)</strong>. Rozy não deve mais nenhum valor.`
+          : `<strong>Resumo de Fechamento:</strong> <strong>A credora (${escHtml(m.targetName)}) NÃO deve devolver dinheiro líquido à Rozy</strong> — quem ainda possui saldo a pagar é a <strong>devedora (Rozy)</strong>:<br>
+             • Saldo remanescente nos empréstimos (Art. 354 CC, 5% a.m. linear, com R$ ${fmtMoney(m.anatocismoExpurgado)} de anatocismo já expurgado): <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong><br>
+             • (−) Abatimento / Compensação das Parcelas Esticadas (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): <strong>− R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong><br>
+             • <strong>(=) SALDO LÍQUIDO FINAL QUE A ROZY AINDA DEVE PAGAR À CREDORA: R$ ${fmtMoney(m.valorLiquidoFinal)}</strong>`}
+      </div>
+    </div>
+
     <div class="callout success">
       <strong>Fundamentação Legal Aplicada (100% Rastreável):</strong>
       <strong>(1) Art. 354 do Código Civil</strong> — cada pagamento quita primeiro os juros simples vencidos até aquela data e amortiza imediatamente o capital principal;
-      <strong>(2) Súmula 121 do STF & Art. 4º do Decreto 22.626/33 (Lei de Usura)</strong> — vedação absoluta à capitalização de juros (anatocismo);
-      <strong>(3) Taxa Pactuada Linear</strong> — 5% ao mês simples pro rata die (0,1667% ao dia), sem aplicação de dobra indenizatória;
-      <strong>(4) Auditoria Documental</strong> — ${totalMensagens.toLocaleString('pt-BR')} mensagens de WhatsApp, ${totalAudios.toLocaleString('pt-BR')} áudios transcritos e ${m.totalComprovantesValidos} comprovantes bancários validados em 3 camadas de deduplicação (SHA-256, E2E e Data/Hora/Valor).
+      <strong>(2) Art. 368 do Código Civil</strong> — compensação direta das parcelas esticadas cobradas indevidamente sobre o saldo remanescente;
+      <strong>(3) Súmula 121 do STF & Art. 4º do Decreto 22.626/33 (Lei de Usura)</strong> — vedação absoluta à capitalização de juros (anatocismo);
+      <strong>(4) Taxa Pactuada Linear</strong> — 5% ao mês simples pro rata die (0,1667% ao dia), sem aplicação de dobra indenizatória;
+      <strong>(5) Auditoria Documental</strong> — ${totalMensagens.toLocaleString('pt-BR')} mensagens de WhatsApp, ${totalAudios.toLocaleString('pt-BR')} áudios transcritos e ${lancamentosDesc} validados em 3 camadas de deduplicação (SHA-256, E2E e Data/Hora/Valor).
     </div>
   `;
 
@@ -1020,13 +1070,13 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <div><strong>Credor Auditado:</strong> ${escHtml(m.targetName)} (${escHtml(m.targetDisplay)})</div>
         <div><strong>Período:</strong> ${escHtml(periodo)}</div>
         <div><strong>Emissão:</strong> ${escHtml(nowStr)}</div>
-        <div><strong>Base:</strong> ${totalMensagens.toLocaleString('pt-BR')} msgs • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalComprovantesValidos} PIX</div>
+        <div><strong>Base:</strong> ${totalMensagens.toLocaleString('pt-BR')} msgs • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagtos</div>
       </div>
     </div>
 
     <!-- VEREDITO HERO -->
-    <div class="verdict-card ${m.isPaidOff ? 'paid' : 'balance'}">
-      <div class="verdict-eyebrow">${m.isPaidOff ? '✓ VEREDITO PERICIAL — DÍVIDA QUITADA' : '⚖ VEREDITO PERICIAL — APURAÇÃO REAL (ART. 354 CC)'}</div>
+    <div class="verdict-card ${m.credoraDeveDevolver ? 'paid' : 'balance'}">
+      <div class="verdict-eyebrow">${m.credoraDeveDevolver ? '✓ VEREDITO PERICIAL — ESTELA DEVE DEVOLVER À ROZY' : m.quemDeveAQuem === 'QUITADO_ZERADO' ? '✓ VEREDITO PERICIAL — CONTA ZERADA' : '⚖ VEREDITO PERICIAL — QUEM DEVE A QUEM (ART. 354 + ART. 368 CC)'}</div>
       <div class="verdict-headline">${verdictHeadline}</div>
       <div class="verdict-body">${verdictBody}</div>
     </div>
@@ -1039,7 +1089,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <div class="kpi-sub">${m.qtdContratosUnicos} empréstimos únicos deduplicados</div>
       </div>
       <div class="kpi-card emerald">
-        <div class="kpi-label">Quanto Pagou (Total PIX)</div>
+        <div class="kpi-label">Quanto Pagou (Total Validado)</div>
         <div class="kpi-value">R$ ${fmtMoney(m.totalPagoGeral)}</div>
         <div class="kpi-sub">Empr.: R$ ${fmtMoney(m.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(m.totalPagoCartoes)}</div>
       </div>
@@ -1056,19 +1106,19 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <div class="kpi-card purple">
         <div class="kpi-label">Pago em Cartões Dela</div>
         <div class="kpi-value">R$ ${fmtMoney(m.totalPagoCartoes)}</div>
-        <div class="kpi-sub">${fmtPct(m.pctCard)}% dos comprovantes (separado dos empréstimos)</div>
+        <div class="kpi-sub">${fmtPct(m.pctCard)}% dos pagamentos (separado dos empréstimos)</div>
       </div>
-      <div class="kpi-card ${m.isPaidOff ? 'emerald' : 'amber'}">
-        <div class="kpi-label">${m.isPaidOff ? 'Saldo a Restituir (Simples)' : 'Saldo Real Restante'}</div>
-        <div class="kpi-value">R$ ${fmtMoney(m.isPaidOff ? m.totalPagoAMais : m.saldoFinalReal)}</div>
-        <div class="kpi-sub">${m.isPaidOff ? 'Indébito simples (sem dobra)' : 'Recalculado c/ 5% a.m. linear'}</div>
+      <div class="kpi-card ${m.credoraDeveDevolver ? 'emerald' : 'amber'}">
+        <div class="kpi-label">${m.credoraDeveDevolver ? 'Estela Deve Devolver (Líq.)' : 'Rozy Deve Pagar (Líq.)'}</div>
+        <div class="kpi-value">R$ ${fmtMoney(m.valorLiquidoFinal)}</div>
+        <div class="kpi-sub">${m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Art. 354: R$ ${fmtMoney(m.saldoFinalReal)} − Estic.: R$ ${fmtMoney(m.parcelasEsticadasTotal)}`}</div>
       </div>
     </div>
 
     <!-- BARRA VISUAL DE DISTRIBUIÇÃO DOS PAGAMENTOS -->
     <div class="split-bar-box">
       <div class="split-bar-header">
-        <span>Destinação Real dos R$ ${fmtMoney(m.totalPagoGeral)} Comprovados (${m.totalComprovantesValidos} PIX/TED somente Stellamar)</span>
+        <span>Destinação Real dos R$ ${fmtMoney(m.totalPagoGeral)} Validados (${lancamentosDesc})</span>
         <span>100% Conferido no Centavo</span>
       </div>
       <div class="split-bar-track">

@@ -161,26 +161,125 @@ export default function ExecutiveSummaryView({
             </div>
           </div>
 
-          {/* Card D: Situação Final */}
+          {/* Card D: Situação Final (Quem Deve a Quem) */}
           <div style={{
             padding: 16,
             borderRadius: 12,
-            background: m.isPaidOff
+            background: m.credoraDeveDevolver
               ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.22), rgba(15, 23, 42, 0.92))'
               : 'linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.92))',
-            border: `1.5px solid ${m.isPaidOff ? '#00E59B' : '#F59E0B'}`
+            border: `1.5px solid ${m.credoraDeveDevolver ? '#00E59B' : '#F59E0B'}`
           }}>
-            <div style={{ fontSize: 11, fontWeight: 900, color: m.isPaidOff ? '#00E59B' : '#FBBF24', textTransform: 'uppercase' }}>
-              {m.isPaidOff ? '🎉 4. Resultado: Quitado (Restituir)' : '📌 4. Saldo Real Recalculado'}
+            <div style={{ fontSize: 11, fontWeight: 900, color: m.credoraDeveDevolver ? '#00E59B' : '#FBBF24', textTransform: 'uppercase' }}>
+              {m.credoraDeveDevolver
+                ? '🎉 4. Estela Deve Devolver à Rozy'
+                : m.quemDeveAQuem === 'QUITADO_ZERADO'
+                  ? '✅ 4. Conta 100% Quitada / Zerada'
+                  : '📌 4. Saldo Líquido (Rozy Deve Pagar)'}
             </div>
             <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 4 }}>
-              {m.isPaidOff ? `+ R$ ${fmtMoney(m.totalPagoAMais)}` : `R$ ${fmtMoney(m.saldoFinalReal)}`}
+              {m.credoraDeveDevolver ? `+ R$ ${fmtMoney(m.valorLiquidoFinal)}` : `R$ ${fmtMoney(m.valorLiquidoFinal)}`}
             </div>
             <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.45 }}>
-              • Principal amortizado: <strong style={{ color: '#38BDF8' }}>R$ {fmtMoney(m.totalAmortizado)}</strong><br />
-              • Regra: <strong>Art. 354 CC • 5% linear • Sem dobra</strong>
+              {m.credoraDeveDevolver ? (
+                <>
+                  • <strong style={{ color: '#00E59B' }}>Dívida QUITADA</strong> — Estela devolve à Rozy<br />
+                  • Restituição simples (Art. 876 CC • Sem dobra)
+                </>
+              ) : (
+                <>
+                  • Art. 354 CC (antes esticados): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
+                  • (−) Parcelas esticadas: <strong style={{ color: '#34D399' }}>− R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong><br />
+                  • Principal amortizado: <strong style={{ color: '#38BDF8' }}>R$ {fmtMoney(m.totalAmortizado)}</strong>
+                </>
+              )}
             </div>
           </div>
+        </div>
+
+        {/* ── QUADRO DESTACADO: QUEM DEVE A QUEM? (RESPOSTA DIRETA) ── */}
+        <div style={{
+          padding: '15px 18px',
+          borderRadius: 12,
+          background: m.credoraDeveDevolver
+            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 78, 59, 0.32))'
+            : m.quemDeveAQuem === 'QUITADO_ZERADO'
+              ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(15, 23, 42, 0.9))'
+              : 'linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(120, 53, 15, 0.28))',
+          border: `2px solid ${m.credoraDeveDevolver ? '#10B981' : m.quemDeveAQuem === 'QUITADO_ZERADO' ? '#38BDF8' : '#F59E0B'}`,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{
+              fontSize: 12,
+              fontWeight: 900,
+              letterSpacing: '0.8px',
+              textTransform: 'uppercase',
+              color: m.credoraDeveDevolver ? '#34D399' : m.quemDeveAQuem === 'QUITADO_ZERADO' ? '#7DD3FC' : '#FCD34D'
+            }}>
+              ⚖️ VEREDITO DIRETO — QUEM DEVE A QUEM?
+            </div>
+            <span style={{
+              padding: '3px 10px',
+              borderRadius: 99,
+              fontSize: 11,
+              fontWeight: 900,
+              background: m.credoraDeveDevolver ? '#10B981' : m.quemDeveAQuem === 'QUITADO_ZERADO' ? '#0284C7' : '#F59E0B',
+              color: '#0f172a'
+            }}>
+              {m.credoraDeveDevolver
+                ? 'ESTELA DEVE DEVOLVER À ROZY'
+                : m.quemDeveAQuem === 'QUITADO_ZERADO'
+                  ? 'CONTA QUITADA / ZERADA'
+                  : 'ROZY AINDA DEVE PAGAR À ESTELA'}
+            </span>
+          </div>
+
+          {m.credoraDeveDevolver ? (
+            <div style={{ fontSize: 14, color: '#fff', lineHeight: 1.5 }}>
+              <strong>ESTELA ({m.targetName}) DEVE DEVOLVER R$ {fmtMoney(m.valorLiquidoFinal)} À ROZY</strong> (restituição simples — Art. 876 CC, sem dobra).
+              <div style={{ fontSize: 12, color: '#D1FAE5', marginTop: 4 }}>
+                A dívida de empréstimos está <strong>100% QUITADA</strong> — a Rozy não deve mais nada.
+              </div>
+            </div>
+          ) : m.quemDeveAQuem === 'QUITADO_ZERADO' ? (
+            <div style={{ fontSize: 14, color: '#fff', lineHeight: 1.5 }}>
+              <strong>CONTA ZERADA (R$ 0,00)</strong> — Nenhuma das partes deve valor remanescente após o recálculo legal e a compensação das parcelas esticadas.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 14.5, color: '#fff', fontWeight: 900, lineHeight: 1.4 }}>
+                A Estela NÃO tem saldo líquido a devolver — quem ainda deve pagar é a <span style={{ color: '#FCD34D' }}>ROZY</span>, no valor líquido de{' '}
+                <span style={{ color: '#FCD34D', textDecoration: 'underline' }}>R$ {fmtMoney(m.valorLiquidoFinal)}</span> (Art. 354 + Art. 368 CC).
+              </div>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                gap: 8,
+                marginTop: 2,
+                fontSize: 11.5,
+                color: '#E2E8F0'
+              }}>
+                <div style={{ background: 'rgba(0,0,0,0.28)', padding: '8px 10px', borderRadius: 8 }}>
+                  <div style={{ color: '#94A3B8', fontSize: 10.5, fontWeight: 700 }}>1) SALDO EMPRÉSTIMOS (ART. 354 CC)</div>
+                  <strong style={{ fontSize: 13.5, color: '#fff' }}>R$ {fmtMoney(m.saldoFinalReal)}</strong>
+                  <div style={{ fontSize: 10.5, color: '#CBD5E1' }}>5% linear (anatocismo de R$ {fmtMoney(m.anatocismoExpurgado)} já expurgado)</div>
+                </div>
+                <div style={{ background: 'rgba(0,0,0,0.28)', padding: '8px 10px', borderRadius: 8 }}>
+                  <div style={{ color: '#34D399', fontSize: 10.5, fontWeight: 700 }}>2) (−) CRÉDITO PARCELAS ESTICADAS</div>
+                  <strong style={{ fontSize: 13.5, color: '#34D399' }}>− R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong>
+                  <div style={{ fontSize: 10.5, color: '#CBD5E1' }}>{m.parcelasEsticadasContratos} contratos (+{m.parcelasEsticadasQtd}x cobradas indevidamente)</div>
+                </div>
+                <div style={{ background: 'rgba(245,158,11,0.18)', border: '1px solid rgba(245,158,11,0.45)', padding: '8px 10px', borderRadius: 8 }}>
+                  <div style={{ color: '#FCD34D', fontSize: 10.5, fontWeight: 800 }}>3) (=) SALDO LÍQUIDO FINAL (ROZY PAGA)</div>
+                  <strong style={{ fontSize: 14.5, color: '#FCD34D' }}>R$ {fmtMoney(m.valorLiquidoFinal)}</strong>
+                  <div style={{ fontSize: 10.5, color: '#FEF3C7' }}>Valor justo para quitação definitiva</div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* BARRA VISUAL DE PROPORÇÃO EMPRÉSTIMOS VS CARTÕES */}
@@ -191,7 +290,11 @@ export default function ExecutiveSummaryView({
           padding: '12px 14px'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, color: '#E2E8F0', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
-            <span>Destinação dos {m.totalComprovantesValidos} Comprovantes Válidos (Somente Stellamar): R$ {fmtMoney(m.totalPagoGeral)}</span>
+            <span>
+              {m.qtdExtrasConfirmados > 0
+                ? `Destinação dos ${m.totalLancamentosValidados} Pagamentos Validados (${m.totalComprovantesValidos} Comprovantes + ${m.qtdExtrasConfirmados} Confirmados por Estela): R$ ${fmtMoney(m.totalPagoGeral)}`
+                : `Destinação dos ${m.totalComprovantesValidos} Comprovantes Válidos (Somente Stellamar): R$ ${fmtMoney(m.totalPagoGeral)}`}
+            </span>
             <span style={{ color: '#00E59B' }}>✓ Conferido no Centavo</span>
           </div>
           <div style={{ height: 14, width: '100%', borderRadius: 99, overflow: 'hidden', display: 'flex', background: 'rgba(255,255,255,0.08)' }}>
@@ -314,7 +417,7 @@ export default function ExecutiveSummaryView({
                   <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1' }}>{m.allPaymentMethodsAudit.summary.qtdEspecieSemPrint}</td>
                   <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FBBF24', fontWeight: 800 }}>R$ {fmtMoney(m.allPaymentMethodsAudit.summary.valorEspecieSemPrint)}</td>
                   <td style={{ padding: '7px 8px', color: '#CBD5E1' }}>
-                    10/07/26 (R$ 5k), 17/07/26 (R$ 5k), 13/09/26 (R$ 2,2k), 09/10/26 (R$ 2,9k) — integrados no Art. 354 CC
+                    {(m.allPaymentMethodsAudit.cashInHandItems || []).map(x => `${x.dateBr} (R$ ${fmtMoney(x.amount)})`).join(' • ') || 'Nenhum'} — 100% confirmados por Estela
                   </td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
@@ -322,7 +425,7 @@ export default function ExecutiveSummaryView({
                   <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1' }}>{m.allPaymentMethodsAudit.summary.qtdConfirmadosSemPrint}</td>
                   <td style={{ padding: '7px 8px', textAlign: 'right', color: '#38BDF8', fontWeight: 800 }}>R$ {fmtMoney(m.allPaymentMethodsAudit.summary.valorConfirmadosSemPrint)}</td>
                   <td style={{ padding: '7px 8px', color: '#CBD5E1' }}>
-                    16/06/22 Cheque→Dinheiro (R$ 10k), Mai/26 EUA (R$ 3k), 13/07/26 (R$ 15k), 09/10/26 PIX (R$ 1,8k) — 100% confirmados por Estela
+                    {(m.allPaymentMethodsAudit.confirmedNoPrintItems || []).map(x => `${x.dateBr} (R$ ${fmtMoney(x.amount)})`).join(' • ') || 'Nenhum'} — 100% confirmados por Estela
                   </td>
                 </tr>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
@@ -542,6 +645,38 @@ export default function ExecutiveSummaryView({
           </div>
         )}
 
+        {/* CONCLUSÃO FINAL — QUEM DEVE A QUEM */}
+        <div style={{
+          padding: '14px 16px',
+          borderRadius: 10,
+          background: m.credoraDeveDevolver
+            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 78, 59, 0.25))'
+            : 'linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(120, 53, 15, 0.22))',
+          border: `1.5px solid ${m.credoraDeveDevolver ? '#10B981' : '#F59E0B'}`
+        }}>
+          <div style={{ fontSize: 12, fontWeight: 900, textTransform: 'uppercase', color: m.credoraDeveDevolver ? '#34D399' : '#FCD34D', marginBottom: 4 }}>
+            🏁 CONCLUSÃO FINAL DA PERÍCIA — QUEM DEVE A QUEM?
+          </div>
+          <div style={{ fontSize: 13.5, color: '#fff', lineHeight: 1.55 }}>
+            {m.credoraDeveDevolver ? (
+              <>
+                <strong>ESTELA ({m.targetName}) DEVE DEVOLVER R$ {fmtMoney(m.valorLiquidoFinal)} À ROZY</strong> (restituição simples — Art. 876 CC, sem dobra). A dívida de empréstimos está <strong>100% quitada</strong> e a Rozy não tem mais nada a pagar.
+              </>
+            ) : m.quemDeveAQuem === 'QUITADO_ZERADO' ? (
+              <>
+                <strong>CONTA ZERADA (R$ 0,00):</strong> Nenhuma das partes deve valor adicional após o recálculo legal (Art. 354 CC) e a compensação das parcelas esticadas (Art. 368 CC).
+              </>
+            ) : (
+              <>
+                <strong>ROZY AINDA DEVE PAGAR À ESTELA ({m.targetName}) — a Estela NÃO tem saldo líquido a devolver.</strong><br />
+                • Saldo recalculado nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
+                • (−) Abatimento das Parcelas Esticadas ({m.parcelasEsticadasContratos} contratos, +{m.parcelasEsticadasQtd}x): <strong style={{ color: '#34D399' }}>− R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong><br />
+                • <strong>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): <span style={{ color: '#FCD34D', fontSize: 15 }}>R$ {fmtMoney(m.valorLiquidoFinal)}</span></strong>
+              </>
+            )}
+          </div>
+        </div>
+
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -552,7 +687,7 @@ export default function ExecutiveSummaryView({
           borderTop: '1px solid rgba(255,255,255,0.08)'
         }}>
           <div style={{ fontSize: 12, color: '#94A3B8' }}>
-            Precisa consultar o extrato linha a linha, todos os 165 comprovantes ou as mensagens e áudios transcritos?
+            Precisa consultar o extrato linha a linha, todos os {m.totalComprovantesValidos} comprovantes ou as mensagens e áudios transcritos?
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button

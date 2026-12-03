@@ -3631,29 +3631,34 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       });
       txt += '--------------------------------------------------------------------------------\r\n\r\n';
     }
+    const _txtEsticados = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
+    const _txtBruto = auditResult.status === 'QUITADO_PAGO_A_MAIS' ? -Math.abs(auditResult.totalPagoAMais || 0) : Math.abs(auditResult.saldoFinalReal || 0);
+    const _txtLiq = Number((_txtBruto - _txtEsticados).toFixed(2));
     txt += '--------------------------------------------------------------------------------\r\n';
     txt += 'VEREDITO OFICIAL DA PERÍCIA (QUEM DEVE A QUEM):\r\n';
-    if (auditResult.status === 'QUITADO_PAGO_A_MAIS') {
-      txt += `>> O NÚMERO ${targetInfo} DEVE RESTITUIR R$ ${auditResult.totalPagoAMais.toFixed(2)} AO USUÁRIO!\r\n`;
-      txt += `   A dívida está TOTALMENTE QUITADA. O usuário pagou R$ ${auditResult.totalPago.toFixed(2)},\r\n`;
-      txt += `   enquanto o montante justo contratado somado aos juros legais calculados em dias corridos\r\n`;
-      txt += `   era de R$ ${(auditResult.totalEmprestado + auditResult.totalJurosDevidos).toFixed(2)}.\r\n`;
-      txt += `   Houve pagamento a mais de R$ ${auditResult.totalPagoAMais.toFixed(2)} a ser devolvido!\r\n`;
+    if (_txtLiq < -0.01) {
+      txt += `>> ESTELA (${targetInfo}) DEVE DEVOLVER R$ ${Math.abs(_txtLiq).toFixed(2)} À ROZY (RESTITUIÇÃO SIMPLES — SEM DOBRA)!\r\n`;
+      txt += `   A dívida está TOTALMENTE QUITADA. Rozy não deve mais nenhum valor.\r\n`;
+      txt += `   Saldo Art. 354 CC: R$ ${auditResult.saldoFinalReal.toFixed(2)} | Abatimento parcelas esticadas: -R$ ${_txtEsticados.toFixed(2)}\r\n`;
+    } else if (Math.abs(_txtLiq) <= 0.01) {
+      txt += `>> CONTA 100% QUITADA / ZERADA (R$ 0,00) — Nenhuma das partes deve valor remanescente.\r\n`;
     } else {
-      txt += `>> O USUÁRIO DEVE R$ ${auditResult.saldoFinalReal.toFixed(2)} AO NÚMERO ${targetInfo}.\r\n`;
-      txt += `   Do total contratado de R$ ${auditResult.totalEmprestado.toFixed(2)}, o usuário já amortizou\r\n`;
-      txt += `   R$ ${auditResult.totalAmortizado.toFixed(2)} do principal e pagou R$ ${auditResult.totalJurosCobrados.toFixed(2)} em juros.\r\n`;
-      txt += `   Resta pagar o saldo real recalculado de R$ ${auditResult.saldoFinalReal.toFixed(2)}.\r\n`;
+      txt += `>> ROZY AINDA DEVE PAGAR R$ ${_txtLiq.toFixed(2)} À ESTELA (${targetInfo}) — SALDO LÍQUIDO FINAL DE ACERTO.\r\n`;
+      txt += `   A Estela NÃO tem valor líquido a devolver — porém a cobrança dela está muito inflada:\r\n`;
+      txt += `   • Saldo nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
+      txt += `   • (-) Abatimento / Compensação das Parcelas Esticadas (Art. 368 CC): -R$ ${_txtEsticados.toFixed(2)}\r\n`;
+      txt += `   • (=) SALDO LÍQUIDO FINAL QUE A ROZY DEVE PAGAR À ESTELA: R$ ${_txtLiq.toFixed(2)}\r\n`;
     }
     txt += '--------------------------------------------------------------------------------\r\n\r\n';
     txt += 'RESUMO DOS VALORES APURADOS (R$):\r\n';
     txt += `• Total de Empréstimos em Dinheiro/PIX: R$ ${auditResult.totalEmprestado.toFixed(2)}\r\n`;
     txt += `• Total Geral do Principal Contratado: R$ ${auditResult.totalEmprestado.toFixed(2)}\r\n`;
-    txt += `• Total Efetivamente Pago pelo Usuário: R$ ${auditResult.totalPago.toFixed(2)}\r\n`;
+    txt += `• Total Efetivamente Pago pelo Usuário (Empréstimos): R$ ${auditResult.totalPago.toFixed(2)}\r\n`;
     txt += `• Total de Juros Legais Devidos no Período: R$ ${auditResult.totalJurosDevidos.toFixed(2)}\r\n`;
     txt += `• Total de Capital Principal Amortizado: R$ ${auditResult.totalAmortizado.toFixed(2)}\r\n`;
-    txt += `• Saldo Devedor Restante Real: R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
-    txt += `• Valor Pago a Mais a Restituir: R$ ${auditResult.totalPagoAMais.toFixed(2)}\r\n\r\n`;
+    txt += `• Saldo Devedor Art. 354 CC (antes de abater parcelas esticadas): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
+    txt += `• Abatimento de Parcelas Esticadas (c/ 5% linear): -R$ ${_txtEsticados.toFixed(2)}\r\n`;
+    txt += `• SALDO LÍQUIDO FINAL (${_txtLiq < -0.01 ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA'}): R$ ${Math.abs(_txtLiq).toFixed(2)}\r\n\r\n`;
 
     // SEÇÃO DE NEGOCIAÇÕES E RENEGOCIAÇÕES COM DATAS
     txt += '--------------------------------------------------------------------------------\r\n';
@@ -5378,9 +5383,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const targetDisplay = auditResult.targetContactDisplay || targetPhone;
 
       // ABA 1: RESUMO DO LAUDO & VEREDITO OFICIAL (QUEM DEVE A QUEM)
-      const verdictHeader = auditResult.status === 'QUITADO_PAGO_A_MAIS'
-        ? `O NÚMERO ${targetDisplay} DEVE RESTITUIR R$ ${auditResult.totalPagoAMais.toFixed(2)} AO USUÁRIO (QUITADO / PAGO A MAIS)`
-        : `O USUÁRIO DEVE R$ ${auditResult.saldoFinalReal.toFixed(2)} AO NÚMERO ${targetDisplay} (SALDO RESTANTE JUSTO)`;
+      const _xlsEsticados = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
+      const _xlsBruto = auditResult.status === 'QUITADO_PAGO_A_MAIS' ? -Math.abs(auditResult.totalPagoAMais || 0) : Math.abs(auditResult.saldoFinalReal || 0);
+      const _xlsLiq = Number((_xlsBruto - _xlsEsticados).toFixed(2));
+      const verdictHeader = _xlsLiq < -0.01
+        ? `ESTELA (${targetDisplay}) DEVE DEVOLVER R$ ${Math.abs(_xlsLiq).toFixed(2)} À ROZY (DÍVIDA QUITADA — RESTITUIÇÃO SIMPLES SEM DOBRA)`
+        : Math.abs(_xlsLiq) <= 0.01
+          ? `CONTA 100% QUITADA / ZERADA (R$ 0,00) — NENHUMA DAS PARTES DEVE VALOR REMANESCENTE`
+          : `ROZY AINDA DEVE PAGAR R$ ${_xlsLiq.toFixed(2)} À ESTELA (${targetDisplay}) — LÍQUIDO APÓS ABATER PARCELAS ESTICADAS (ESTELA NÃO DEVE DEVOLVER)`;
 
       const summaryRows = [
         ['LAUDO PERICIAL DE AUDITORIA FINANCEIRA FORENSE & AMORTIZAÇÕES'],
@@ -5402,12 +5412,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         ['RESUMO DOS VALORES APURADOS (R$):'],
         ['Total de Empréstimos em Dinheiro/PIX:', auditResult.totalEmprestado],
         ['Total Geral do Principal Contratado:', auditResult.totalEmprestado],
-        ['Total Efetivamente Pago pelo Usuário:', auditResult.totalPago],
+        ['Total Efetivamente Pago pelo Usuário (Empréstimos):', auditResult.totalPago],
         ['Total de Juros Legais Devidos (dias corridos):', auditResult.totalJurosDevidos],
         ['Total de Capital Principal Amortizado:', auditResult.totalAmortizado],
-        ['Saldo Devedor Real Restante:', auditResult.saldoFinalReal],
-        ['Valor Pago a Mais a Restituir (Indébito):', auditResult.totalPagoAMais],
-        ['Situação Final da Dívida:', auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'TOTALMENTE QUITADA - PAGOU A MAIS' : 'SALDO RESTANTE RECALCULADO'],
+        ['Saldo Devedor Art. 354 CC (antes de abater parcelas esticadas):', auditResult.saldoFinalReal],
+        ['(-) Abatimento de Parcelas Esticadas (c/ 5% linear - Art. 368 CC):', _xlsEsticados],
+        ['(=) SALDO LÍQUIDO FINAL DE ACERTO:', Math.abs(_xlsLiq)],
+        ['QUEM DEVE A QUEM:', _xlsLiq < -0.01 ? 'ESTELA DEVE DEVOLVER À ROZY (Dívida Quitada)' : Math.abs(_xlsLiq) <= 0.01 ? 'CONTA ZERADA' : 'ROZY AINDA DEVE PAGAR À ESTELA (Estela não deve devolver)'],
         [''],
         ['ESTATÍSTICAS DA CONVERSA ANALISADA (WHATSAPP - AMBOS OS LADOS):'],
         ['Total Geral de Mensagens Analisadas (1ª à última):', auditResult.metrics?.totalMensagens || auditResult.fullDialog?.length || 0],
@@ -10037,25 +10048,58 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </div>
             </div>
 
-            {auditResult.status === 'QUITADO_PAGO_A_MAIS' ? (
-              <div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
-                  O número <span style={{ color: 'var(--teal)' }}>{auditResult.targetContactDisplay}</span> DEVE RESTITUIR <span style={{ color: 'var(--teal)', textDecoration: 'underline' }}>R$ {auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> A VOCÊ!
+            {(() => {
+              const esticadosTotal = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
+              const esticadosContr = Number(auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0);
+              const esticadosQtd = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0);
+              const saldoBruto = auditResult.status === 'QUITADO_PAGO_A_MAIS'
+                ? -Math.abs(auditResult.totalPagoAMais || 0)
+                : Math.abs(auditResult.saldoFinalReal || 0);
+              const saldoLiq = Number((saldoBruto - esticadosTotal).toFixed(2));
+              const credoraDevolve = saldoLiq < -0.01;
+              const zerado = Math.abs(saldoLiq) <= 0.01;
+              const valLiq = Math.abs(saldoLiq);
+
+              if (credoraDevolve) {
+                return (
+                  <div>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
+                      QUEM DEVE A QUEM: <span style={{ color: 'var(--teal)' }}>ESTELA ({auditResult.targetContactDisplay}) DEVE DEVOLVER</span>{' '}
+                      <span style={{ color: 'var(--teal)', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> À ROZY!
+                    </div>
+                    <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
+                      Sua dívida está <strong>100% QUITADA</strong> (a Rozy não deve mais nada). Os pagamentos validados para empréstimos (<strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões dela) somados à compensação das parcelas esticadas (<strong>R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) superaram o capital + juros lineares de 5% a.m. Restituição simples (Art. 876 CC, sem dobra): <strong>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
+                    </div>
+                  </div>
+                );
+              }
+              if (zerado) {
+                return (
+                  <div>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
+                      QUEM DEVE A QUEM: <span style={{ color: '#38BDF8' }}>CONTA 100% QUITADA / ZERADA (R$ 0,00)</span>
+                    </div>
+                    <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
+                      Após aplicar o Art. 354 CC (5% linear) e compensar as parcelas esticadas (Art. 368 CC), nenhuma das partes deve valor remanescente.
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div>
+                  <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
+                    QUEM DEVE A QUEM: <span style={{ color: '#FCD34D' }}>ROZY AINDA DEVE PAGAR À ESTELA ({auditResult.targetContactDisplay})</span> — Saldo Líquido:{' '}
+                    <span style={{ color: '#FCD34D', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.65 }}>
+                    <strong>Resposta direta:</strong> A Estela <strong>NÃO</strong> tem saldo líquido a devolver à Rozy — quem ainda deve pagar é a <strong>Rozy</strong>, porém em valor muito menor do que o cobrado:<br />
+                    • <strong>Saldo nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo):</strong> R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>(Principal R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros 5% R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Pago Empr. R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</em><br />
+                    • <strong style={{ color: '#34D399' }}>(−) Abatimento / Compensação das Parcelas Esticadas (Art. 368 CC):</strong> − R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>({esticadosContr} contratos / +{esticadosQtd} parcelas cobradas indevidamente)</em><br />
+                    • <strong style={{ color: '#FCD34D' }}>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> <em>(além disso, já foram pagos R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nos cartões dela).</em>
+                  </div>
                 </div>
-                <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                  Sua dívida está <strong>TOTALMENTE QUITADA</strong>. Você pagou em empréstimos um total comprovado de <strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões de crédito da credora), enquanto o capital + juros simples lineares de 5% a.m. somavam <strong>R$ {(auditResult.totalEmprestado + auditResult.totalJurosDevidos).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>. Saldo credor simples (sem dobra): <strong>R$ {auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
-                </div>
-              </div>
-            ) : (
-              <div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
-                  Saldo remanescente recalculado (5% a.m. linear): <span style={{ color: '#F59E0B' }}>R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> ({auditResult.targetContactDisplay})
-                </div>
-                <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                  Do principal real contratado em empréstimos de <strong>R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> + <strong>R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> de juros simples lineares (5% a.m., zero anatocismo), os comprovantes já enviados na pasta de pagamentos somam <strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> aplicados em empréstimos (quitando <strong>R$ {auditResult.totalJurosCobrados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> de juros e amortizando <strong>R$ {auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> do principal), além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> pagos em faturas dos cartões de crédito dela. <em>Obs.: comprovantes de 2026 ainda não anexados na pasta e parcelas esticadas (+R$ {(auditResult.negotiatedVsBilledAudit?.summary?.totalDiferencaIndevida || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) abatem este saldo.</em>
-                </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* CARD DE PROTEÇÃO ANTI-ANATOCISMO (SÚMULA 121 DO STF) */}
@@ -10327,31 +10371,43 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </div>
             </div>
 
-            {/* Card 4: Saldo Final / Veredito */}
-            <div style={{
-              padding: 18,
-              borderRadius: 14,
-              background: auditResult.status === 'QUITADO_PAGO_A_MAIS'
-                ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.2), rgba(15, 23, 42, 0.9))'
-                : 'linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.9))',
-              border: `1px solid ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B'}`
-            }}>
-              <div style={{
-                fontSize: 11.5,
-                fontWeight: 900,
-                color: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B'
-              }}>
-                {auditResult.status === 'QUITADO_PAGO_A_MAIS' ? '🎉 SITUAÇÃO: QUITADO (PAGOU A MAIS!)' : '⚖️ SALDO RESTANTE REAL:'}
-              </div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginTop: 4 }}>
-                {auditResult.status === 'QUITADO_PAGO_A_MAIS'
-                  ? `+ R$ ${auditResult.totalPagoAMais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
-                  : `R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-              </div>
-              <div style={{ fontSize: 11, color: '#fff', marginTop: 4 }}>
-                {auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'A restituir pelo credor' : (auditResult.totalPago === 0 ? 'Capital tomado líquido de abusos (aguardando inserção de pagamentos)' : 'Valor justo recalculado')}
-              </div>
-            </div>
+            {/* Card 4: Saldo Final / Veredito (Quem Deve a Quem) */}
+            {(() => {
+              const esticadosC4 = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
+              const brutoC4 = auditResult.status === 'QUITADO_PAGO_A_MAIS'
+                ? -Math.abs(auditResult.totalPagoAMais || 0)
+                : Math.abs(auditResult.saldoFinalReal || 0);
+              const liqC4 = Number((brutoC4 - esticadosC4).toFixed(2));
+              const credoraDevolveC4 = liqC4 < -0.01;
+              return (
+                <div style={{
+                  padding: 18,
+                  borderRadius: 14,
+                  background: credoraDevolveC4
+                    ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.2), rgba(15, 23, 42, 0.9))'
+                    : 'linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.9))',
+                  border: `1px solid ${credoraDevolveC4 ? 'var(--teal)' : '#F59E0B'}`
+                }}>
+                  <div style={{
+                    fontSize: 11.5,
+                    fontWeight: 900,
+                    color: credoraDevolveC4 ? 'var(--teal)' : '#F59E0B'
+                  }}>
+                    {credoraDevolveC4 ? '🎉 ESTELA DEVE DEVOLVER À ROZY:' : '⚖️ ROZY AINDA DEVE (LÍQUIDO):'}
+                  </div>
+                  <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginTop: 4 }}>
+                    {credoraDevolveC4
+                      ? `+ R$ ${Math.abs(liqC4).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                      : `R$ ${Math.abs(liqC4).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#E2E8F0', marginTop: 4 }}>
+                    {credoraDevolveC4
+                      ? 'Dívida quitada — restituição simples (sem dobra)'
+                      : `Art. 354: R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Estic.: R$ ${esticadosC4.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Card 5: Data da 1ª Mensagem */}
             <div style={{
