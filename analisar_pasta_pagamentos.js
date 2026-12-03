@@ -540,8 +540,32 @@ function writeExcelCsv(outPath, records, mode = 'stellamar') {
   fs.writeFileSync(outPath, '\uFEFF' + lines.join('\r\n'), 'utf8');
 }
 
+function extractIsoDateFromFileName(fileName) {
+  const s = String(fileName || '');
+  // Ex.: IMG-20260328-WA0320.jpg ou E3788020620260921...
+  const mWa = s.match(/(?:IMG|VID|PTT|AUD|DOC)[-_](202\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/i);
+  if (mWa) return `${mWa[1]}-${mWa[2]}-${mWa[3]}`;
+  // Ex.: comprovante2026-08-08_085655.pdf
+  const mIso = s.match(/(202\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/);
+  if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+  return '';
+}
+
+function hydrateMissingDateFromFileName(rec) {
+  if (!rec || (rec.data_pagamento && String(rec.data_pagamento).trim())) return rec;
+  const fallbackIso = extractIsoDateFromFileName(rec.fileName || rec.relPath || '');
+  if (!fallbackIso) return rec;
+  const [y, m, d] = fallbackIso.split('-');
+  return {
+    ...rec,
+    data_pagamento: fallbackIso,
+    data_pagamento_br: rec.data_pagamento_br || `${d}/${m}/${y}`
+  };
+}
+
 // ── 7. CONSOLIDAÇÃO COM FILTRO ESTRITO DE FAVORECIDO (SOMENTE STELLAMAR NO JSON!) ──
 function buildAndSaveOutputs(allRawRecords, outJsonPaths, outCsvPath, outExcludedCsvPath, cacheFilePath) {
+  allRawRecords = allRawRecords.map(hydrateMissingDateFromFileName);
   // 1. Salva cache interno de OCR completo (apenas para não perder OCR já pago ao reexecutar o .bat)
   const cacheObj = {};
   for (const r of allRawRecords) {

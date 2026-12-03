@@ -137,6 +137,16 @@ export function isBeneficiaryStellamar(favorecidoNome) {
   return false;
 }
 
+export function extractIsoDateFromFileName(fileName) {
+  const s = String(fileName || '');
+  // Ex.: IMG-20260328-WA0320.jpg (quando o print diz "Hoje às 14:03")
+  const mWa = s.match(/(?:IMG|VID|PTT|AUD|DOC)[-_](202\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/i);
+  if (mWa) return `${mWa[1]}-${mWa[2]}-${mWa[3]}`;
+  const mIso = s.match(/(202\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/);
+  if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+  return '';
+}
+
 export function deduplicatePaymentReceipts(rawReceipts = [], options = {}) {
   const { onlyTargetBeneficiary = true } = options;
   const seenHashes = new Map();
@@ -148,11 +158,11 @@ export function deduplicatePaymentReceipts(rawReceipts = [], options = {}) {
 
   for (let idx = 0; idx < rawReceipts.length; idx++) {
     const r = rawReceipts[idx];
-    const isoDate = normalizeIsoDate(r.data_pagamento || r.date || '');
+    const fileName = r.relPath || r.fileName || r.filename || `comprovante_${idx + 1}`;
+    const isoDate = normalizeIsoDate(r.data_pagamento || r.date || '') || extractIsoDateFromFileName(fileName);
     const brDate = r.data_pagamento_br || (isoDate ? formatIsoToBr(isoDate) : '');
     const timeHms = normalizeTimeWithSeconds(r.hora_pagamento || r.time || '');
     const val = round2(Number(r.valor_pago ?? r.amount ?? 0));
-    const fileName = r.relPath || r.fileName || r.filename || `comprovante_${idx + 1}`;
     const e2eRaw = String(r.id_transacao_ou_autenticacao || r.e2e || r.authCode || '').trim();
     const e2eNorm = normalizeToken(e2eRaw);
 
@@ -702,10 +712,11 @@ function extractCleanPixMemo(observacoes) {
   const mDescColon = raw.match(/(?:descri[çc][ãa]o|mensagem|identificador|referente\s+a|obs(?:erva[çc][ãa]o)?)\s*[:\-]\s*([^|\n\r]+)/i);
   let memo = mDescQuoted ? mDescQuoted[1].trim() : (mDescColon ? mDescColon[1].trim() : raw);
 
-  // Remove frases padrão de OCR que citam banco de origem/destino
+  // Remove frases padrão de OCR que citam banco de origem/destino (evita falso-positivo de cartão por "Nu Pagamentos" / "Itaú" / "Bradesco")
   memo = memo
-    .replace(/pix\s+(?:enviado|realizado|transferido|emitido|feito)\s+(?:via|pelo|pela|no|na|do|da)\s+[a-z0-9\s\.\-\/]+?(?=[,;.\-|]|$)/gi, ' ')
-    .replace(/(?:comprovante|transfer[êe]ncia|pagamento)\s+(?:de\s+pix\s+)?(?:via|pelo|pela|no|na|do|da)\s+(?:nubank|nu\s+pagamentos|ita[úu]|will\s*bank|banco\s+do\s+brasil|bb|bradesco|caixa|santander|inter|sicoob|sicredi|mercado\s+pago|picpay|c6|pagbank|pagseguro|banco\s+pan|sofisa|neon|btg)/gi, ' ')
+    .replace(/(?:pix|ted|doc|dep[óo]sito)\s+(?:enviado|realizado|realizada|transferido|emitido|feito|em\s+dinheiro)[^,;.\-|]*/gi, ' ')
+    .replace(/(?:comprovante|transfer[êe]ncia|pagamento)\s+(?:de\s+(?:pix|ted|dep[óo]sito)\s+)?(?:via|pelo|pela|no|na|do|da|em)\s+(?:dinheiro|conta\s+corrente|nubank|nu\s+pagamentos|ita[úu]|will\s*bank|banco\s+do\s+brasil|bb|bradesco|caixa|santander|inter|sicoob|sicredi|mercado\s+pago|picpay|c6|pagbank|pagseguro|banco\s+pan|sofisa|neon|btg(?:\s+pactual)?)/gi, ' ')
+    .replace(/(?:emitido\s+(?:pelo|pela|em)|para\s+nu\s+pagamentos)[^,;.\-|]*/gi, ' ')
     .replace(/pago\s+por\s+[^,;.\-|]+/gi, ' ')
     .replace(/para\s+stellamar[^,;.\-|]*/gi, ' ')
     .replace(/\s+/g, ' ')
@@ -969,6 +980,72 @@ const VERIFIED_MIXED_AND_CONTEXT_DECOMPOSITIONS = {
     cat: 'MISTO_DECOMPOSTO', emp: 4570.00, card: 630.00, other: 0,
     detail: 'Empréstimos dez/25 (4.570) + Cartão Carrefour (630)',
     ev: 'Chat 20/12/2025 09:24 Rozy: "5200-4570=630 vai pro carrefour" | Áudio Estela 10:07 confirmou'
+  },
+  // ── 2026: 14 COMPROVANTES STELLAMAR AUDITADOS CONTRA AS PLANILHAS E MENSAGENS REAIS DE ESTELA ──
+  '2026-01-07|10000.00': {
+    cat: 'EMPRESTIMO', emp: 10000.00, card: 0, other: 0,
+    detail: 'Empréstimos / promissórias jan/26 (pago via Ricardo de Araujo Carmo às 16:29)',
+    ev: 'Chat 07/01/2026 16:36–17:40: Rozy envia IMG-20260107-WA0774 e direciona promissórias ao PIX da Stellamar; fatura Itaú só enviada depois às 19:12'
+  },
+  '2026-02-12|5000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 3005.00, card: 1995.00, other: 0,
+    detail: 'Empréstimos fev/26 (3.005,00) + Cartão Itaú pago na hora por Estela (1.995,00)',
+    ev: 'Chat 12/02/2026 18:11 Estela (1 min após IMG-20260212-WA0816): "Ok paguei 1995 do Itaú / Vou pagar o restante e te mando a atualização"'
+  },
+  '2026-02-23|1500.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 1016.32, card: 483.68, other: 0,
+    detail: 'Abatimento fev/26 (67,755% Empréstimos R$ 20.937 / 32,245% Cartões R$ 9.964,05)',
+    ev: 'Chat 26/02/2026 10:59 Estela: "Cartões: 9.964,05 | Empréstimo: 20.937 | Total: 30.901,06 | Pago: 1500+1500=3.000"'
+  },
+  '2026-02-26|1500.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 1016.32, card: 483.68, other: 0,
+    detail: 'Abatimento fev/26 (67,755% Empréstimos R$ 20.937 / 32,245% Cartões R$ 9.964,05)',
+    ev: 'Chat 26/02/2026 10:59 Estela: "Cartões: 9.964,05 | Empréstimo: 20.937 | Total: 30.901,06 | Pago: 1500+1500=3.000"'
+  },
+  '2026-03-06|1500.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 1020.00, card: 480.00, other: 0,
+    detail: 'Abatimento contas atrasadas fev/mar 2026 (68% Empréstimos / 32% Cartões)',
+    ev: 'Chat 07/03/2026 17:30–18:32 Estela: "entrou 1500 aqui vou abater nas contas atrasadas" (Cartões R$ 10.299,29 vs Empréstimos+atrasados R$ 34.755)'
+  },
+  '2026-03-28|3000.00': {
+    cat: 'EMPRESTIMO', emp: 3000.00, card: 0, other: 0,
+    detail: 'Empréstimos mar/26 (IMG-20260328-WA0320 — data 28/03/2026 recuperada do envio no chat)',
+    ev: 'Chat 28/03/2026 15:11 Rozy envia comprovante R$ 3.000 ("Hoje às 14:03") para abater parcelas vencidas em 25/03 (R$ 12.885 + atrasados)'
+  },
+  '2026-06-16|25000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 22322.67, card: 2677.33, other: 0,
+    detail: 'TED jun/26: Quitação integral Cartões Junho (2.677,33) + Empréstimos Junho (22.322,67)',
+    ev: 'Planilha oficial Estela IMG-20260616-WA0607 (16/06/2026 16:24): Cartões = R$ 2.677,33 | Empréstimos = R$ 27.259,00 | Total R$ 29.936,33 - 25.000 = 4.936,33'
+  },
+  '2026-07-22|3950.00': {
+    cat: 'CARTAO', emp: 0, card: 3950.00, other: 0,
+    detail: 'Cartões jul/26 (depósito em dinheiro BB parte 1 de R$ 4.000)',
+    ev: 'Chat 22/07/2026 12:00 Estela: "Me faz o pix hoje por favor / Pra eu pagar os cartões e liberar meus limites"'
+  },
+  '2026-07-22|50.00': {
+    cat: 'CARTAO', emp: 0, card: 50.00, other: 0,
+    detail: 'Cartões jul/26 (depósito em dinheiro BB parte 2 completando R$ 4.000)',
+    ev: 'Chat 22/07/2026 15:14–15:15: complemento de R$ 50,00 no mesmo minuto para liberar limite dos cartões'
+  },
+  '2026-08-08|2000.00': {
+    cat: 'EMPRESTIMO', emp: 2000.00, card: 0, other: 0,
+    detail: 'Empréstimos ago/26 (parcelas em atraso — Empréstimo Jhony R$ 6.600/mês)',
+    ev: 'Chat 07/08/2026 07:54 Estela: "Tem alguma previsão? Eu tô atrasada com o Jhony" -> 2 PIX distintos de R$ 2.000 em 08/08/2026 (Alianyr + Claudia)'
+  },
+  '2026-09-21|4000.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 3555.95, card: 444.05, other: 0,
+    detail: 'Abatimento set/26 (88,90% Empréstimos R$ 24.650 / 11,10% Cartões R$ 3.078,17)',
+    ev: 'Chat 21/09/2026 19:02 Estela: "Cartões set 3.078,17 | Empréstimos 24.650,00 | Total 27.728,17" | PIX Valdecir memo "Dividas rozy"'
+  },
+  '2026-09-23|4200.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 3733.75, card: 466.25, other: 0,
+    detail: 'Abatimento set/26 (88,90% Empréstimos R$ 24.650 / 11,10% Cartões R$ 3.078,17)',
+    ev: 'Chat 23/09/2026 07:08 Estela: "Cartões set 3.078,17 | Empréstimos 24.650,00 | Pagou 6.200+4.200=10.400" | PIX Valdecir memo "Contas mes"'
+  },
+  '2026-10-31|1500.00': {
+    cat: 'MISTO_DECOMPOSTO', emp: 1375.06, card: 124.94, other: 0,
+    detail: 'Abatimento out/26 (91,67% Empréstimos R$ 24.650,66 / 8,33% Cartões R$ 2.239,72)',
+    ev: 'Planilha oficial Estela IMG-20261031-WA0018 (31/10/2026 08:53): Cartões = R$ 2.239,72 | Total mês R$ 26.890,38 | PIX Valdecir "Contas Rozy"'
   }
 };
 
