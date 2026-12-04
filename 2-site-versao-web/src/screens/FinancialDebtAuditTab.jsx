@@ -1864,6 +1864,72 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   // ── CONTROLE DE CADÊNCIA / VELOCIDADE PERICIAL DE INSPEÇÃO ──
   const [auditSpeedMode, setAuditSpeedMode] = useState('normal'); // 'normal' (~2-3min) | 'fast' (~30-45s) | 'detailed' (~5-7min)
+  const [excludeFivePercentInterest, setExcludeFivePercentInterest] = useState(false); // Desmarcado = padrão (5% a.m. linear); Marcado = retira os 5% de juros (0% a.m.)
+
+  // Recalcula instantaneamente a perícia já concluída e atualiza o Terminal quando o usuário marca/desmarca o botão de retirar os 5% de juros
+  function handleToggleExcludeFivePercent(nextExclude) {
+    setExcludeFivePercentInterest(nextExclude);
+    if (!auditResult || isAuditing) return;
+
+    const ratePct = nextExclude ? 0 : 5.0;
+    const activeDebts = auditResult.contractedDebts || [];
+    const allPayments = auditResult.receipts || [];
+    const combinedDialog = auditResult.combinedDialogForRecalc || [];
+
+    const recalcAmort = runRealForensicAmortization(activeDebts, allPayments, ratePct);
+    const recalcNvb = combinedDialog.length > 0
+      ? auditNegotiatedVsBilledInstallments(combinedDialog, '', { monthlyRatePct: ratePct })
+      : auditResult.negotiatedVsBilledAudit;
+
+    const schedForRecon = buildRealScheduledInstallments(activeDebts);
+    const unifiedPool = allPayments.map(p => ({
+      id: p.id,
+      data_pagamento: p.date,
+      hora_pagamento: p.time || '00:00:00',
+      valor_pago: p.amount,
+      tipo_comprovante: p.source === 'NON_BANK_CONFIRMED' ? 'ESPECIE_BENS' : 'PIX',
+      originLabel: p.origin || 'Pagamento Comprovado',
+      pagador_nome: p.payer || '-',
+      fileName: p.fileName || '',
+      id_transacao_ou_autenticacao: p.e2e || ''
+    }));
+    const recalcRecon = reconcileInstallmentsWithPayments(schedForRecon, unifiedPool, {
+      monthlyRate: ratePct / 100,
+      maxWindowDays: 45
+    });
+
+    const newStatus = recalcAmort.status === 'QUITADO_PAGO_A_MAIS' ? 'QUITADO_PAGO_A_MAIS' : 'SALDO_DEVEDOR_RESTANTE';
+    const esticadosTotal = Number(recalcNvb?.summary?.totalExpurgoComJuros5pct || 0);
+    const saldoBruto = newStatus === 'QUITADO_PAGO_A_MAIS' ? -Math.abs(recalcAmort.totalPagoAMais) : Math.abs(recalcAmort.saldoFinalReal);
+    const saldoLiq = Number((saldoBruto - esticadosTotal).toFixed(2));
+    const credoraDevolve = saldoLiq < -0.01;
+
+    setAuditResult(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        excludeFivePercentInterest: nextExclude,
+        appliedMonthlyRatePct: ratePct,
+        totalJurosDevidos: recalcAmort.totalJurosSimplesDevidos,
+        totalJurosCobrados: recalcAmort.totalJurosQuitados,
+        totalAmortizado: recalcAmort.totalPrincipalAmortizado,
+        totalAnatocismoExpurgado: nextExclude ? 0 : (recalcAmort.totalAnatocismoEvitado > 0 ? recalcAmort.totalAnatocismoEvitado : prev.totalAnatocismoExpurgado),
+        saldoFinalReal: recalcAmort.saldoFinalReal,
+        totalPagoAMais: recalcAmort.totalPagoAMais,
+        status: newStatus,
+        timeline: recalcAmort.timeline,
+        negotiatedVsBilledAudit: recalcNvb,
+        reconciliationResult: recalcRecon
+      };
+    });
+
+    addLog(
+      nextExclude
+        ? `🚫 MODO SEM OS 5% DE JUROS ATIVADO (0% a.m. — SOMENTE PRINCIPAL): Principal R$ ${recalcAmort.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Juros: R$ 0,00 | Pago Empr.: R$ ${recalcAmort.totalPagoEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Parcelas Esticadas (nominal): R$ ${esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | VEREDITO FINAL: ${credoraDevolve ? `ESTELA DEVE DEVOLVER R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ROZY (Dívida Quitada)` : `ROZY DEVE PAGAR R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ESTELA`}.`
+        : `⚖️ MODO PADRÃO COM 5% A.M. LINEAR RESTAURADO: Principal R$ ${recalcAmort.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Juros 5% Lin.: R$ ${recalcAmort.totalJurosSimplesDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Pago Empr.: R$ ${recalcAmort.totalPagoEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Parcelas Esticadas c/ 5%: R$ ${esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | VEREDITO FINAL: ${credoraDevolve ? `ESTELA DEVE DEVOLVER R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ROZY` : `ROZY AINDA DEVE PAGAR R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ESTELA`}.`,
+      nextExclude ? 'warn' : 'success'
+    );
+  }
   const auditSpeedModeRef = useRef('normal');
   useEffect(() => {
     auditSpeedModeRef.current = auditSpeedMode;
@@ -3786,9 +3852,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     const targetContactName = selectedContact?.name || DEFAULT_AUDIT_CONTACT.name;
     const targetContactDisplay = `${targetContactName} (${selectedContact?.displayPhone || DEFAULT_AUDIT_CONTACT.displayPhone || targetContactPhone})`;
 
+    const effectiveMonthlyRatePct = excludeFivePercentInterest ? 0 : 5.0;
+
     addLog('🚀 INICIANDO PERÍCIA FINANCEIRA FORENSE DE CONVERSA & AMORTIZAÇÕES', 'info');
     addLog(`👤 Alvo da Perícia: ${targetContactDisplay}`, 'info');
     addLog(`⚙️ Modo Escolhido no Passo 2: ${step2Mode === 'auto' ? '🤖 AUTOMÁTICO (Robô & IA)' : '📝 MANUAL'}`, 'info');
+    addLog(
+      excludeFivePercentInterest
+        ? '🚫 CONDIÇÃO DE JUROS SELECIONADA: SEM OS 5% DE JUROS COBRADOS PELA ESTELA (0% a.m. — SOMENTE CAPITAL PRINCIPAL)'
+        : '⚖️ CONDIÇÃO DE JUROS SELECIONADA: PADRÃO COM 5% A.M. LINEAR PRO RATA DIE (Art. 354 CC — Zero Anatocismo)',
+      excludeFivePercentInterest ? 'warn' : 'info'
+    );
     addLog('🛡️ PROTOCOLO FORENSE SOMENTE LEITURA ATIVO (READ-ONLY):', 'success');
     addLog('   🚫 PROIBIDO enviar qualquer mensagem para o credor (zero contato/sem perturbar o alvo).', 'success');
     addLog('   🚫 PROIBIDO apagar ou alterar qualquer dado, áudio ou imagem do WhatsApp.', 'success');
@@ -4679,7 +4753,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       ];
       const loanVsCardAudit = classifyReceiptsLoanVsCard(dedupPack.validReceipts, combinedDialogForLoanVsCard);
       const allPaymentMethodsAudit = auditAllPaymentMethods(combinedDialogForLoanVsCard, dedupPack.validReceipts, loanVsCardAudit);
-      const negotiatedVsBilledAudit = auditNegotiatedVsBilledInstallments(combinedDialogForLoanVsCard);
+      const negotiatedVsBilledAudit = auditNegotiatedVsBilledInstallments(combinedDialogForLoanVsCard, '', {
+        monthlyRatePct: effectiveMonthlyRatePct
+      });
 
       if (allPaymentMethodsAudit?.summary?.valorTotalExtrasForaPasta > 0) {
         const ps = allPaymentMethodsAudit.summary;
@@ -4692,7 +4768,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       if ((negotiatedVsBilledAudit.contracts || []).length > 0) {
         const ns = negotiatedVsBilledAudit.summary;
         addLog(
-          `🎯 PULO DO GATO (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} cobrados indevidamente; c/ 5% a.m. linear = R$ ${ns.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
+          excludeFivePercentInterest
+            ? `🎯 PULO DO GATO (SEM JUROS 0%): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal sem juros).`
+            : `🎯 PULO DO GATO (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} cobrados indevidamente; c/ 5% a.m. linear = R$ ${ns.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
           ns.qtdComIrregularidade > 0 ? 'warn' : 'success'
         );
       }
@@ -4914,8 +4992,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         console.warn('Erro na IA:', aiErr);
       }
 
-      // ── RECONSTITUIÇÃO CRONOLÓGICA REAL (CÓDIGO CIVIL ART. 354 + 5% A.M. LINEAR, ZERO ANATOCISMO) ──
-      const realAmort = runRealForensicAmortization(activeDebts, allPayments, 5.0);
+      // ── RECONSTITUIÇÃO CRONOLÓGICA REAL (CÓDIGO CIVIL ART. 354 + TAXA SELECIONADA: 5% LINEAR OU 0% SEM JUROS) ──
+      const realAmort = runRealForensicAmortization(activeDebts, allPayments, effectiveMonthlyRatePct);
       const amortizationTimeline = realAmort.timeline;
       const totalPaid = realAmort.totalPagoEmprestimos;
       const totalInterestDue = realAmort.totalJurosSimplesDevidos;
@@ -5001,11 +5079,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const reconciliationResult = reconcileInstallmentsWithPayments(
         scheduledInstallmentsForRecon,
         unifiedReconPool,
-        { monthlyRate: 0.05, maxWindowDays: 45 }
+        { monthlyRate: effectiveMonthlyRatePct / 100, maxWindowDays: 45 }
       );
 
       addLog(
-        `⚖️ CONCILIAÇÃO TEMPORAL CONCLUÍDA (5% a.m. simples): ${reconciliationResult.totais.totalParcelasAvaliadas} parcela(s) avaliada(s) — 🟢 ${reconciliationResult.totais.qtdEmDia} em dia, 🔵 ${reconciliationResult.totais.qtdAntecipadas} antecipada(s) (-R$ ${reconciliationResult.totais.totalDescontoAntecipacao.toFixed(2)}), 🟠 ${reconciliationResult.totais.qtdAtrasadas} em atraso (+R$ ${reconciliationResult.totais.totalJurosMoraSimples.toFixed(2)} juros simples).`,
+        `⚖️ CONCILIAÇÃO TEMPORAL CONCLUÍDA (${excludeFivePercentInterest ? '0% — Sem os 5% de juros' : '5% a.m. simples'}): ${reconciliationResult.totais.totalParcelasAvaliadas} parcela(s) avaliada(s) — 🟢 ${reconciliationResult.totais.qtdEmDia} em dia, 🔵 ${reconciliationResult.totais.qtdAntecipadas} antecipada(s) (-R$ ${reconciliationResult.totais.totalDescontoAntecipacao.toFixed(2)}), 🟠 ${reconciliationResult.totais.qtdAtrasadas} em atraso (+R$ ${reconciliationResult.totais.totalJurosMoraSimples.toFixed(2)} juros simples).`,
         'success'
       );
 
@@ -5237,12 +5315,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         totalPagoEmprestimos: allPaymentMethodsAudit?.summary?.totalEmprestimosConsolidado || loanVsCardAudit?.summary?.totalEmprestimos || totalPaid,
         totalPagoCartoesCredito: allPaymentMethodsAudit?.summary?.totalCartoesConsolidado || loanVsCardAudit?.summary?.totalCartoesCredito || 0,
         allPaymentMethodsAudit: allPaymentMethodsAudit,
+        excludeFivePercentInterest,
+        appliedMonthlyRatePct: effectiveMonthlyRatePct,
+        combinedDialogForRecalc: combinedDialogForLoanVsCard,
         totalJurosDevidos: totalInterestDue,
         totalJurosCobrados: totalInterestChargedByCreditor,
         totalAmortizado: totalPrincipalAmortized,
-        totalAnatocismoExpurgado: realAmort.totalAnatocismoEvitado > 0
-          ? realAmort.totalAnatocismoEvitado
-          : (uploadedChatFile?.spreadsheetData?.totalOverdue || 0),
+        totalAnatocismoExpurgado: excludeFivePercentInterest
+          ? 0
+          : (realAmort.totalAnatocismoEvitado > 0
+            ? realAmort.totalAnatocismoEvitado
+            : (uploadedChatFile?.spreadsheetData?.totalOverdue || 0)),
         protecaoAnatocismoAtiva: true,
         catalogoAnatocismo: typeof catalogoAnatocismo !== 'undefined' ? catalogoAnatocismo : [],
         parcelasExcedentesAudit: null,
@@ -5303,10 +5386,18 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           const linesOut = [];
           linesOut.push('===============================================================================');
           linesOut.push('CONFRONTO ANALITICO REAL: EMPRESTIMOS CONTRATADOS vs. PAGAMENTOS COMPROVADOS');
-          linesOut.push('Regra Pericial: 5% a.m. Juros Simples Lineares (0,1667%/dia) — Zero Anatocismo');
+          linesOut.push(
+            excludeFivePercentInterest
+              ? 'Regra Pericial: SEM OS 5% DE JUROS (0% a.m. — Somente Capital Principal)'
+              : 'Regra Pericial: 5% a.m. Juros Simples Lineares (0,1667%/dia) — Zero Anatocismo'
+          );
           linesOut.push('===============================================================================');
           linesOut.push(`Total Principal Real Contratado (${activeDebts.length} operacoes unicas): R$ ${totalContracted.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
-          linesOut.push(`Total Juros Simples Devidos (5% a.m. linear): R$ ${totalInterestDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          linesOut.push(
+            excludeFivePercentInterest
+              ? `Total Juros (0% a.m. — 5% removidos): R$ 0,00`
+              : `Total Juros Simples Devidos (5% a.m. linear): R$ ${totalInterestDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+          );
           linesOut.push(`Total Pago em Emprestimos (Comprovado): R$ ${totalPaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
           if ((loanVsCardAudit?.summary?.totalCartoesCredito || 0) > 0) {
             linesOut.push(`Total Pago em Cartoes de Credito Dela (Separado): R$ ${loanVsCardAudit.summary.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
@@ -5314,8 +5405,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           }
           linesOut.push(`Principal Amortizado (Art. 354 CC): R$ ${totalPrincipalAmortized.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
           linesOut.push(finalStatus === 'QUITADO_PAGO_A_MAIS'
-            ? `VEREDITO: QUITADO — SALDO CREDOR A RESTITUIR: R$ ${finalOverpaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
-            : `VEREDITO: SALDO DEVEDOR JUSTO REMANESCENTE: R$ ${finalDebtBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+            ? `VEREDITO: QUITADO — ESTELA DEVE DEVOLVER A ROZY: R$ ${finalOverpaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+            : `VEREDITO: SALDO DEVEDOR JUSTO REMANESCENTE (ROZY PAGA): R$ ${finalDebtBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
           linesOut.push('');
           linesOut.push('CONTRATOS REAIS DEDUPLICADOS (NEGOCIADO NA ORIGEM vs. LANCADO NAS TABELAS):');
           activeDebts.forEach((d, idx) => {
@@ -5335,6 +5426,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       setWizardStep(4);
       setActiveTab('confronto_analitico');
       setAuditProgress({ current: 100, total: 100, stepLabel: 'Perícia Concluída com Sucesso!' });
+      const _termEsticados = Number(negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
+      const _termBruto = finalStatus === 'QUITADO_PAGO_A_MAIS' ? -Math.abs(finalOverpaid) : Math.abs(finalDebtBalance);
+      const _termLiq = Number((_termBruto - _termEsticados).toFixed(2));
+      addLog(
+        `⚖️ RESULTADO FINAL (${excludeFivePercentInterest ? 'SEM OS 5% DE JUROS — 0% a.m.' : 'COM 5% A.M. LINEAR'}): Principal R$ ${totalContracted.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros R$ ${totalInterestDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Pago Empr.: R$ ${totalPaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Parcelas Esticadas: R$ ${_termEsticados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | QUEM DEVE A QUEM: ${_termLiq < -0.01 ? `ESTELA DEVE DEVOLVER R$ ${Math.abs(_termLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ROZY (Dívida Quitada)` : `ROZY AINDA DEVE PAGAR R$ ${Math.abs(_termLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ESTELA`}.`,
+        _termLiq < -0.01 ? 'success' : 'warn'
+      );
       addLog('🏁 PERÍCIA FINALIZADA COM SUCESSO! Resultados, planilha Excel e arquivo de transcrição prontos para download.', 'success');
 
       // Fecha automaticamente o pop-up de progresso e leva direto para os resultados e botões de download
@@ -9427,6 +9525,77 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </div>
           </div>
 
+          {/* CONDIÇÃO OPCIONAL: RETIRAR OS 5% DE JUROS COBRADOS PELA ESTELA */}
+          <div
+            onClick={() => !isAuditing && handleToggleExcludeFivePercent(!excludeFivePercentInterest)}
+            style={{
+              background: excludeFivePercentInterest
+                ? 'linear-gradient(135deg, rgba(244, 63, 94, 0.18), rgba(15, 23, 42, 0.96))'
+                : 'rgba(15, 23, 42, 0.85)',
+              border: `1.5px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(255,255,255,0.14)'}`,
+              borderRadius: 12,
+              padding: '12px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              cursor: isAuditing ? 'not-allowed' : 'pointer',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            <label
+              onClick={e => e.stopPropagation()}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                cursor: isAuditing ? 'not-allowed' : 'pointer',
+                flex: 1
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={excludeFivePercentInterest}
+                disabled={isAuditing}
+                onChange={e => handleToggleExcludeFivePercent(e.target.checked)}
+                style={{
+                  width: 19,
+                  height: 19,
+                  accentColor: '#FB7185',
+                  cursor: isAuditing ? 'not-allowed' : 'pointer',
+                  flexShrink: 0
+                }}
+              />
+              <div>
+                <div style={{
+                  fontSize: 13,
+                  fontWeight: 900,
+                  color: excludeFivePercentInterest ? '#FDA4AF' : '#E2E8F0'
+                }}>
+                  🚫 Analisar SEM os 5% de juros cobrados pela Estela (0% a.m. — Somente Capital Principal)
+                </div>
+                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>
+                  {excludeFivePercentInterest
+                    ? 'MARCADO: A perícia retirará os 5% de juros no terminal e no resultado final (cálculo com 0% a.m., somente capital principal).'
+                    : 'Desmarcado (Padrão atual): A perícia permanece exatamente como está agora (com 5% a.m. de juros simples lineares, sem anatocismo).'}
+                </div>
+              </div>
+            </label>
+            <span style={{
+              padding: '4px 10px',
+              borderRadius: 99,
+              fontSize: 11,
+              fontWeight: 900,
+              background: excludeFivePercentInterest ? 'rgba(244, 63, 94, 0.25)' : 'rgba(16, 185, 129, 0.18)',
+              color: excludeFivePercentInterest ? '#FDA4AF' : '#34D399',
+              border: `1px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(16, 185, 129, 0.4)'}`,
+              whiteSpace: 'nowrap'
+            }}>
+              {excludeFivePercentInterest ? '🚫 SEM JUROS (0%)' : '⚖️ PADRÃO (5% LIN.)'}
+            </span>
+          </div>
+
           {/* BOTÃO PRINCIPAL DE AÇÃO: EXECUTAR PERÍCIA */}
           {(!checkpointMeta || isAuditing) && (
             <div style={{ textAlign: 'center' }}>
@@ -9447,7 +9616,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   transition: 'all 0.25s ease'
                 }}
               >
-                {isAuditing ? '⏳ Executando Perícia Minuciosa...' : `🚀 Iniciar Perícia Completa (Modo: ${step2Mode === 'auto' ? 'Automático por IA' : 'Manual'})`}
+                {isAuditing
+                  ? '⏳ Executando Perícia Minuciosa...'
+                  : `🚀 Iniciar Perícia Completa (${excludeFivePercentInterest ? 'SEM 5% — 0% Juros' : 'Com 5% Linear'} • ${step2Mode === 'auto' ? 'Automático' : 'Manual'})`}
               </button>
             </div>
           )}
@@ -9616,6 +9787,42 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </button>
               </div>
             </div>
+
+            {/* CHAVE RÁPIDA NOS RESULTADOS: ALTERNAR COM 5% DE JUROS × SEM OS 5% DE JUROS (ATUALIZA TERMINAL E PERÍCIA) */}
+            <label style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: excludeFivePercentInterest
+                ? 'rgba(244, 63, 94, 0.16)'
+                : 'rgba(255, 255, 255, 0.04)',
+              border: `1.5px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(255, 255, 255, 0.12)'}`,
+              cursor: 'pointer'
+            }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12.5, fontWeight: 800, color: excludeFivePercentInterest ? '#FDA4AF' : '#E2E8F0' }}>
+                <input
+                  type="checkbox"
+                  checked={excludeFivePercentInterest}
+                  onChange={e => handleToggleExcludeFivePercent(e.target.checked)}
+                  style={{ width: 17, height: 17, accentColor: '#FB7185', cursor: 'pointer' }}
+                />
+                🚫 Tirar os 5% de juros cobrados pela Estela (analisar com 0% — somente capital principal)
+              </span>
+              <span style={{
+                fontSize: 11,
+                fontWeight: 900,
+                padding: '3px 10px',
+                borderRadius: 99,
+                background: excludeFivePercentInterest ? '#FB7185' : 'rgba(16, 185, 129, 0.2)',
+                color: excludeFivePercentInterest ? '#0f172a' : '#34D399'
+              }}>
+                {excludeFivePercentInterest ? 'ATIVO: 0% SEM JUROS (Terminal + Laudo atualizados)' : 'DESMARCADO: Padrão 5% a.m. Linear'}
+              </span>
+            </label>
 
             {/* CENTRAL UNIFICADA DE DOWNLOADS (AMBAS AS VERSÕES: RESUMIDA 5 PÁGS E COMPLETA) */}
             <div style={{

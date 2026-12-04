@@ -52,8 +52,10 @@ export default function ExecutiveSummaryView({
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '1px', textTransform: 'uppercase', color: '#00E59B' }}>
-              📋 VISÃO RESUMIDA EXECUTIVA • SÍNTESE EM ATÉ 5 PÁGINAS
+            <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '1px', textTransform: 'uppercase', color: m.withoutFivePctInterest ? '#F472B6' : '#00E59B' }}>
+              {m.withoutFivePctInterest
+                ? '🚫 VISÃO RESUMIDA EXECUTIVA • SIMULAÇÃO SEM OS 5% DE JUROS (0% A.M. — SOMENTE PRINCIPAL)'
+                : '📋 VISÃO RESUMIDA EXECUTIVA • SÍNTESE EM ATÉ 5 PÁGINAS'}
             </div>
             <div style={{ fontSize: 18, fontWeight: 900, color: '#fff', marginTop: 2 }}>
               Raio-X Direto: Quanto Pagou × Quanto Deveria Pagar × Quanto Foi Cobrado a Mais
@@ -131,14 +133,14 @@ export default function ExecutiveSummaryView({
             border: '1.5px solid rgba(56, 189, 248, 0.45)'
           }}>
             <div style={{ fontSize: 11, fontWeight: 900, color: '#38BDF8', textTransform: 'uppercase' }}>
-              ⚖️ 2. Quanto Deveria Pagar (Empr. 5% Lin.)
+              ⚖️ 2. Quanto Deveria Pagar (Empr. {m.rateLabelShort})
             </div>
             <div style={{ fontSize: 23, fontWeight: 900, color: '#fff', marginTop: 4 }}>
               R$ {fmtMoney(m.totalLegalDevidoEmprestimos)}
             </div>
             <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.45 }}>
               • Principal tomado ({m.qtdContratosUnicos} contratos): <strong>R$ {fmtMoney(m.totalEmprestado)}</strong><br />
-              • Juros simples 5% a.m. (sem bola de neve): <strong>R$ {fmtMoney(m.totalJurosDevidos)}</strong>
+              • {m.withoutFivePctInterest ? 'Juros removidos (0% a.m. — sem os 5% da Estela):' : 'Juros simples 5% a.m. (sem bola de neve):'} <strong>R$ {fmtMoney(m.totalJurosDevidos)}</strong>
             </div>
           </div>
 
@@ -324,7 +326,7 @@ export default function ExecutiveSummaryView({
             📅 Resumo Anual Simplificado (2021–2026) — Quanto Pegou × Deveria Pagar × Pagou × Cobrou a Mais
           </div>
           <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 12 }}>
-            Valores 100% reais deduplicados (juros simples lineares 5% a.m., zero anatocismo e comprovantes exclusivos da Stellamar).
+            Valores 100% reais deduplicados ({m.withoutFivePctInterest ? 'SIMULAÇÃO SEM OS 5% DE JUROS — 0% a.m., somente capital principal' : 'juros simples lineares 5% a.m., zero anatocismo'} e pagamentos exclusivos da Stellamar).
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
@@ -332,7 +334,7 @@ export default function ExecutiveSummaryView({
                 <tr style={{ background: 'rgba(255,255,255,0.06)', color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.12)' }}>
                   <th style={{ padding: '9px 8px', textAlign: 'center' }}>Ano</th>
                   <th style={{ padding: '9px 8px', textAlign: 'right' }}>Pegou (Empr.)</th>
-                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>Juros 5% Lin.</th>
+                  <th style={{ padding: '9px 8px', textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Juros (0%)' : 'Juros 5% Lin.'}</th>
                   <th style={{ padding: '9px 8px', textAlign: 'right' }}>Deveria (Empr.)</th>
                   <th style={{ padding: '9px 8px', textAlign: 'right' }}>Pagou (Empr.)</th>
                   <th style={{ padding: '9px 8px', textAlign: 'right' }}>Pagou (Cartões)</th>

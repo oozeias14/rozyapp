@@ -480,13 +480,15 @@ export function buildRealScheduledInstallments(realLoans = []) {
  * com juros simples lineares de 5% a.m. pro rata die (0,1667%/dia) e ZERO anatocismo.
  */
 export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = [], monthlyRatePct = 5.0) {
+  const isZeroInterestMode = Number(monthlyRatePct) === 0;
+  const resolvedBaseRate = isZeroInterestMode ? 0 : Number(monthlyRatePct || 5.0);
   const events = [
     ...(realLoans || []).map(c => ({
       date: normalizeIsoDate(c.date),
       time: c.time || '00:00:00',
       amount: round2(c.amount),
       type: 'EMPRESTIMO',
-      monthlyRate: Number(c.monthlyRate) || monthlyRatePct,
+      monthlyRate: isZeroInterestMode ? 0 : (Number(c.monthlyRate) || resolvedBaseRate),
       description: c.description || 'Empréstimo em Dinheiro',
       evidence: c.evidence || '',
       isPayment: false
@@ -529,7 +531,8 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
     const diasCorridos = i === 0 ? 0 : Math.max(0, diffDaysIso(lastDate, ev.date) || 0);
     // Limita lacunas anômalas sem movimentação para evitar distorção artificial de juros
     const diasEfetivos = Math.min(diasCorridos, 365);
-    const rateFrac = (Number(ev.monthlyRate) || monthlyRatePct) / 100;
+    const effectivePct = isZeroInterestMode ? 0 : (Number(ev.monthlyRate) || resolvedBaseRate);
+    const rateFrac = effectivePct / 100;
 
     // Juros simples lineares pro rata die ESTRITAMENTE sobre saldoPrincipal (ZERO juros sobre juros!)
     const saldoAnterior = round2(saldoPrincipal);
@@ -577,9 +580,9 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         dataBr: formatIsoToBr(ev.date),
         diasCorridos,
         origem: '💵 Empréstimo Contratado',
-        descricao: `💵 ${ev.description}: R$ ${ev.amount.toFixed(2)}${offsetMsg} — Taxa Linear: ${monthlyRatePct}% a.m.`,
+        descricao: `💵 ${ev.description}: R$ ${ev.amount.toFixed(2)}${offsetMsg} — ${isZeroInterestMode ? 'Sem Juros (0% a.m.)' : `Taxa Linear: ${resolvedBaseRate}% a.m.`}`,
         saldoAnterior,
-        taxaJurosMensal: `${monthlyRatePct}% a.m. linear`,
+        taxaJurosMensal: isZeroInterestMode ? '0% a.m. (Sem Juros)' : `${resolvedBaseRate}% a.m. linear`,
         jurosPeriodo,
         jurosAcumuladosAntes: jurosAntes,
         valorPago: 0,
@@ -589,7 +592,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         saldoCredor: creditoExcedente,
         status: 'NOVO_EMPRESTIMO',
         anatocismoExpurgado: anatocismoExpurgadoNoEvento,
-        alertaAnatocismo: anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Juros Simples Lineares',
+        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem os 5% de juros (0% a.m.)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Juros Simples Lineares'),
         evidencia: ev.evidence
       });
     } else {
@@ -622,7 +625,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         origem: ev.origin,
         descricao: `💳 ${ev.origin}`,
         saldoAnterior,
-        taxaJurosMensal: `${monthlyRatePct}% a.m. linear`,
+        taxaJurosMensal: isZeroInterestMode ? '0% a.m. (Sem Juros)' : `${resolvedBaseRate}% a.m. linear`,
         jurosPeriodo,
         jurosAcumuladosAntes: jurosAntes,
         valorPago: pago,
@@ -632,7 +635,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         saldoCredor: creditoExcedente,
         status: saldoPrincipal <= 0 ? 'QUITADO_OU_CREDOR' : 'AMORTIZACAO_ART_354',
         anatocismoExpurgado: anatocismoExpurgadoNoEvento,
-        alertaAnatocismo: anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Juros Simples Lineares',
+        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem os 5% de juros (0% a.m.)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Juros Simples Lineares'),
         evidencia: ev.evidence
       });
     }
@@ -646,6 +649,8 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
   const totalPagoAMais = round2(Math.max(0, creditoExcedente - saldoDevedorBruto));
 
   return {
+    appliedMonthlyRatePct: resolvedBaseRate,
+    excludeFivePercentInterest: isZeroInterestMode,
     totalEmprestado,
     totalPagoEmprestimos,
     totalJurosSimplesDevidos,

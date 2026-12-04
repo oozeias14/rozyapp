@@ -550,7 +550,9 @@ function detectVerifiedClassicStretchCases(dialog = []) {
  * Executa a auditoria completa "O Pulo do Gato: Negociado na Origem × Lançado nas Cobranças"
  * sobre todo o histórico de mensagens de texto e áudios transcritos.
  */
-export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDateIso = '') {
+export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDateIso = '', options = {}) {
+  const appliedRatePct = Number(options?.monthlyRatePct) === 0 ? 0 : Number(options?.monthlyRatePct ?? 5.0);
+  const dailyRate = (appliedRatePct / 100) / 30;
   const mentions = extractInstallmentMentions(fullDialog);
   const clusters = buildDynamicContractsFromMentions(mentions);
   const verifiedCases = detectVerifiedClassicStretchCases(fullDialog);
@@ -565,7 +567,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   for (const vc of verifiedCases) {
     coveredSignatures.add(`${vc.valorParcelaNegociado}|${vc.dataNegociacaoIso.slice(0, 4)}`);
     const dias = Math.max(0, diffDaysIso(vc.dataAlteracaoIso || vc.dataNegociacaoIso, refIso) || 0);
-    const juros5Linear = round2(vc.diferencaIndevida * DAILY_SIMPLE_RATE * Math.min(dias, 365));
+    const juros5Linear = appliedRatePct === 0 ? 0 : round2(vc.diferencaIndevida * dailyRate * Math.min(dias, 365));
     const totalNegociado = round2(vc.parcelasNegociadas * vc.valorParcelaNegociado);
     const totalCobrado = round2(totalNegociado + vc.diferencaIndevida);
 
@@ -704,7 +706,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
     const totalNegociado = round2(nNegociado * valNegociado);
     const totalCobrado = round2(totalNegociado + diferencaIndevida);
     const dias = Math.max(0, diffDaysIso(alterEvt.iso, refIso) || 0);
-    const juros5Linear = diferencaIndevida > 0 ? round2(diferencaIndevida * DAILY_SIMPLE_RATE * Math.min(dias, 365)) : 0;
+    const juros5Linear = (diferencaIndevida > 0 && appliedRatePct > 0) ? round2(diferencaIndevida * dailyRate * Math.min(dias, 365)) : 0;
 
     const principalLabel = cl.principal > 0 ? ` R$ ${cl.principal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
     contracts.push({

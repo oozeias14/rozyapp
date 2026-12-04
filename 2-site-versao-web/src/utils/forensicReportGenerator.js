@@ -50,6 +50,16 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   const targetName = selectedContact?.name || auditResult?.targetContactDisplay || 'Credor Auditado';
   const targetDisplay = auditResult?.targetContactDisplay || targetPhone;
 
+  const withoutFivePctInterest = Boolean(
+    auditResult?.excludeFivePercentInterest ||
+    Number(auditResult?.appliedMonthlyRatePct ?? 5) === 0
+  );
+  const appliedMonthlyRatePct = withoutFivePctInterest ? 0 : Number(auditResult?.appliedMonthlyRatePct ?? 5);
+  const rateLabelShort = withoutFivePctInterest ? '0% (Sem Juros)' : `${appliedMonthlyRatePct}% Lin.`;
+  const rateLabelFull = withoutFivePctInterest
+    ? 'SEM OS 5% DE JUROS (0% a.m. — Somente Capital Principal)'
+    : `${appliedMonthlyRatePct}% a.m. Juros Simples Lineares (0,1667%/dia)`;
+
   const isPaidOff = auditResult?.status === 'QUITADO_PAGO_A_MAIS';
   const totalEmprestado = Number(auditResult?.totalEmprestado || 0);
   const totalPagoEmprestimos = Number(auditResult?.totalPago || 0);
@@ -217,6 +227,10 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     targetName,
     targetDisplay,
     targetPhone,
+    withoutFivePctInterest,
+    appliedMonthlyRatePct,
+    rateLabelShort,
+    rateLabelFull,
     isPaidOff,
     saldoBrutoArt354,
     saldoLiquidoCompensado,
@@ -1094,9 +1108,9 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <div class="kpi-sub">Empr.: R$ ${fmtMoney(m.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(m.totalPagoCartoes)}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Deveria Pagar (Empr. 5% Lin.)</div>
+        <div class="kpi-label">Deveria Pagar (Empr. ${escHtml(m.rateLabelShort)})</div>
         <div class="kpi-value">R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</div>
-        <div class="kpi-sub">Principal + R$ ${fmtMoney(m.totalJurosDevidos)} juros simples</div>
+        <div class="kpi-sub">${m.withoutFivePctInterest ? 'Somente principal (0% a.m. — sem os 5%)' : `Principal + R$ ${fmtMoney(m.totalJurosDevidos)} juros simples`}</div>
       </div>
       <div class="kpi-card rose">
         <div class="kpi-label">Cobrado a Mais (Irregular)</div>
