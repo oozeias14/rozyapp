@@ -71,6 +71,17 @@ function attachLocalForensicMiddleware(middlewares) {
     const url = (req.url || '').split('?')[0];
     if (!url.startsWith('/api/local-forensic/')) return next();
 
+    // Permite que inclusive a aba aberta na Vercel/nuvem leia automaticamente a pasta local quando o Vite estiver ativo no PC
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
     try {
       const info = resolveLocalForensicSources();
 

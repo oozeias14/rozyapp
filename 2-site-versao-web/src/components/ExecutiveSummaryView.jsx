@@ -481,7 +481,7 @@ export default function ExecutiveSummaryView({
                 Diferença nominal: <strong>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</strong> •{' '}
                 {m.withoutFivePctInterest
                   ? 'Modo 0% (sem juros): '
-                  : `Com Juros Compostos (5% a.m. juros s/ juros até ${auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || 'hoje'}): `}
+                  : `Com Juros Compostos (5% a.m. parcela a parcela após a última justa até ${auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || '06/12/2026'}): `}
                 <strong style={{ color: '#FBBF24' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong>
               </div>
             </div>
@@ -534,8 +534,17 @@ export default function ExecutiveSummaryView({
                       <td style={{ padding: '7px 8px', fontWeight: 700, color: '#fff' }}>
                         {c.contratoNome || c.titulo || c.descricao || `Contrato #${idx + 1}`}
                         <div style={{ fontSize: 10.5, color: '#94A3B8', fontWeight: 500 }}>
-                          Origem: {c.dataNegociacaoBr || '-'} • Alteração: {c.dataAlteracaoBr || '-'}
+                          1ª Justa: {c.dataPrimeiraParcelaBr || c.dataNegociacaoBr || '-'} • Última Justa ({nNeg}/{nNeg}): <strong style={{ color: '#34D399' }}>{c.dataUltimaParcelaJustaBr || '-'}</strong> • 1ª Indevida: <strong style={{ color: '#FDA4AF' }}>{c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr || '-'}</strong>
                         </div>
+                        {Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0 && (
+                          <div style={{ fontSize: 10, color: '#CBD5E1', marginTop: 3, lineHeight: 1.4 }}>
+                            {c.parcelasExtrasDetalhadas.map((p, pIdx) => (
+                              <span key={pIdx} style={{ display: 'inline-block', marginRight: 8, background: 'rgba(255,255,255,0.06)', padding: '1px 5px', borderRadius: 4, marginTop: 2 }}>
+                                <strong style={{ color: '#FDE68A' }}>{p.labelParcela.replace(/ \(Extra #\d+\)/, '')}</strong> ({p.dataVencimentoBr}): R$ {fmtMoney(p.valorNominal)} → <strong style={{ color: '#34D399' }}>R$ {fmtMoney(p.valorAtualizadoHoje)}</strong>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td style={{ padding: '7px 8px', textAlign: 'center', color: '#94A3B8', whiteSpace: 'nowrap' }}>
                         {nNeg}x R$ {fmtMoney(vNeg)}

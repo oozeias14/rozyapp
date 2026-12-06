@@ -909,20 +909,20 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
   ` : '';
 
-  // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas — Juros Compostos 5% a.m. até hoje)
+  // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas — Juros Compostos 5% a.m. parcela a parcela após última justa até hoje)
   const puloDoGatoHtml = m.irregularContracts.length > 0 ? `
-    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
+    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. Parcela a Parcela até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
     <div class="callout warn">
       Foram auditados <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong>.${m.withoutFivePctInterest
         ? ` No modo <strong>SEM OS 5% (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
-        : ` Aplicando <strong>JUROS COMPOSTOS (juro sobre juro — 5% a.m. capitalizados mês a mês: M = P × 1,05^(dias/30))</strong> desde a data da alteração até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong> (sem dobra), os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, elevando o total atualizado para <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>.`}
+        : ` Aplicando <strong>JUROS COMPOSTOS (5% a.m. — juro sobre juro, parcela a parcela a partir do vencimento logo após a última parcela justa, acumulando mês a mês até ${escHtml(m.parcelasEsticadasRefBr)})</strong>, sem dobra, os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, elevando o total atualizado para <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>.`}
     </div>
     <table class="compact">
       <thead>
         <tr>
           <th>#</th>
-          <th>Contrato / Operação</th>
-          <th class="ctr">Origem / Alt.</th>
+          <th>Contrato / Cronograma das Parcelas Extras</th>
+          <th class="ctr">Últ. Justa → 1ª Extra</th>
           <th class="ctr">Pactuado</th>
           <th class="ctr">Cobrado</th>
           <th class="ctr">Extras</th>
@@ -946,13 +946,18 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
     const dias = Number(c.diasCorridosAteHoje || 0);
     const meses = Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-    const dataOrig = c.dataNegociacaoBr || fmtDateSafe(c.dataNegociacao || c.dataOrigem || c.dataContrato || '');
-    const dataAlt = c.dataAlteracaoBr || dataOrig;
+    const ultJusta = c.dataUltimaParcelaJustaBr || c.dataNegociacaoBr || '-';
+    const primExtra = c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr || '-';
+    const subParcHtml = Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0
+      ? `<div style="font-size:6.5pt;color:#475569;margin-top:2px;line-height:1.35;">${c.parcelasExtrasDetalhadas.map(p =>
+          `<strong>${escHtml(p.labelParcela.replace(/ \(Extra #\d+\)/, ''))}</strong> (${escHtml(p.dataVencimentoBr)}): R$ ${fmtMoney(p.valorNominal)}${!m.withoutFivePctInterest ? ` → <strong>R$ ${fmtMoney(p.valorAtualizadoHoje)}</strong>` : ''}`
+        ).join(' • ')}</div>`
+      : '';
     return `
             <tr>
               <td class="ctr"><strong>${i + 1}</strong></td>
-              <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong></td>
-              <td class="ctr" style="white-space:nowrap;">${escHtml(dataOrig)}${dataAlt !== dataOrig ? `<br><span style="font-size:6.8pt;color:#64748b;">alt. ${escHtml(dataAlt)}</span>` : ''}</td>
+              <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong>${subParcHtml}</td>
+              <td class="ctr" style="white-space:nowrap;font-size:7pt;">${escHtml(ultJusta)}<br><span style="color:#be123c;font-weight:700;">→ ${escHtml(primExtra)}</span></td>
               <td class="ctr">${origLabel}</td>
               <td class="ctr" style="color:#be123c;font-weight:700;">${billLabel}</td>
               <td class="ctr"><span class="pill pill-red">${extraQtd > 0 ? `+${extraQtd}x` : 'Infl.'}</span></td>

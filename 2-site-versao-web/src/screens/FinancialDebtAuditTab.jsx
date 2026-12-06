@@ -227,6 +227,47 @@ async function clearAuditCheckpoint() {
   }
 }
 
+async function saveCachedWhatsAppChat(chatObj) {
+  try {
+    if (!chatObj || !chatObj.content) return;
+    const db = await openAuditDB();
+    if (!db) return;
+    await new Promise((resolve) => {
+      const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
+      const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
+      store.put({
+        id: 'cached_whatsapp_chat_v1',
+        name: chatObj.name || 'Conversa do WhatsApp com Estela 22.txt',
+        folderName: chatObj.folderName || 'Conversa do WhatsApp com Estela 22',
+        content: chatObj.content,
+        count: Number(chatObj.count || 0),
+        otherSender: chatObj.otherSender || 'Estela 22',
+        savedAt: Date.now()
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch (e) {
+    console.warn('Erro ao salvar conversa no IndexedDB:', e);
+  }
+}
+
+async function getCachedWhatsAppChat() {
+  try {
+    const db = await openAuditDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
+      const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
+      const req = store.get('cached_whatsapp_chat_v1');
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
 function formatSecondsToTime(totalSec) {
   if (!totalSec || totalSec <= 0) return '00:00';
   const hours = Math.floor(totalSec / 3600);
@@ -3089,153 +3130,287 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   }
 
   // ── AUTODETECÇÃO AUTOMÁTICA DA PASTA LOCAL (Conversa Estela 22 + transcricoes_groq.json + comprovantes_analisados.json) ──
-  const autoLoadLocalForensicFiles = useCallback(async (forceReload = false) => {
+  const smartFolderInputRef = useRef(null);
+
+  const applyLoadedChatText = useCallback(async (content, fileName, folderName, isAutoDetectedLocal = true) => {
+    const parsed = parseWhatsAppExportedText(content);
+    const otherSender = parsed.find(m => !m.key?.fromMe && m.senderName && !/^(você|you)$/i.test(m.senderName))?.senderName || 'Estela 22';
+    setSelectedContact({
+      jid: DEFAULT_AUDIT_CONTACT.jid,
+      phone: DEFAULT_AUDIT_CONTACT.phone,
+      displayPhone: DEFAULT_AUDIT_CONTACT.displayPhone,
+      name: otherSender,
+      isFromBackup: true
+    });
+    setUploadedChatFile({
+      name: fileName || `${folderName || 'Conversa do WhatsApp com Estela 22'}.txt`,
+      folderName: folderName || 'Conversa do WhatsApp com Estela 22',
+      content,
+      count: parsed.length,
+      isZip: false,
+      isAutoDetectedLocal,
+      parsedMessages: parsed
+    });
+    await saveCachedWhatsAppChat({
+      name: fileName || `${folderName || 'Conversa do WhatsApp com Estela 22'}.txt`,
+      folderName: folderName || 'Conversa do WhatsApp com Estela 22',
+      content,
+      count: parsed.length,
+      otherSender
+    });
+    return parsed.length;
+  }, []);
+
+  const applyLoadedGroqObject = useCallback(async (rawGroq, forceReload = false) => {
+    const map = rawGroq?.transcriptions || rawGroq?.audios || rawGroq;
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return 0;
+    const entries = Object.entries(map);
+    const uniqueKeys = new Set();
+    let firstDate = null;
+    let lastDate = null;
+    let financialCount = 0;
+    for (const [key, val] of entries) {
+      if (val && typeof val === 'object') {
+        const baseKey = normalizeAudioCacheKey(val.filename || key);
+        if (baseKey && !uniqueKeys.has(baseKey)) {
+          uniqueKeys.add(baseKey);
+          const d = val.dateBr || val.date;
+          if (d) {
+            if (!firstDate) firstDate = d;
+            lastDate = d;
+          }
+          if (val.valores_mencionados?.length > 0 || val.amortizacao_mencionada || val.taxa_juros_mencionada) {
+            financialCount++;
+          }
+        }
+      }
+    }
+    const groqCount = uniqueKeys.size;
+    const cachedMetaRaw = localStorage.getItem('wa_audit_imported_transcripts_meta');
+    const cachedMeta = cachedMetaRaw ? JSON.parse(cachedMetaRaw) : null;
+    if (forceReload || !cachedMeta || Number(cachedMeta.count) !== groqCount) {
+      await saveCachedAudioBatch(entries);
+    }
+    const meta = {
+      fileName: 'transcricoes_groq.json (Auto)',
+      count: groqCount,
+      firstDate: firstDate || '2020',
+      lastDate: lastDate || '2026',
+      financialCount,
+      importedAt: Date.now(),
+      importedAtFormatted: new Date().toLocaleString('pt-BR')
+    };
+    localStorage.setItem('wa_audit_imported_transcripts_meta', JSON.stringify(meta));
+    setImportedTranscriptsMeta(meta);
+    return groqCount;
+  }, []);
+
+  const applyLoadedReceiptsObject = useCallback((parsedRec) => {
+    const list = Array.isArray(parsedRec)
+      ? parsedRec
+      : (parsedRec?.allRecords || [...(parsedRec?.comprovantesValidos || []), ...(parsedRec?.comprovantesDuplicados || [])]);
+    if (!Array.isArray(list) || list.length === 0) return { count: 0, total: 0 };
+    const normalizedList = list.map((it, idx) => ({
+      ...it,
+      id: it.id || `auto-rec-${idx}`
+    }));
+    setVaultRawReceipts(normalizedList);
+    const dedupPreview = deduplicatePaymentReceipts(normalizedList);
+    return {
+      count: dedupPreview.summary.totalValidos,
+      total: dedupPreview.summary.valorTotalValidos
+    };
+  }, []);
+
+  const handleSmartAutoFolderPick = useCallback(async (event) => {
+    const files = Array.from(event?.target?.files || []);
+    if (event?.target) event.target.value = '';
+    if (!files.length) return;
+
     setLocalAutoLoad(prev => ({ ...prev, status: 'loading', errorMsg: '' }));
+    setStep2Mode('auto');
+
     try {
-      const statusResp = await fetch('/api/local-forensic/status');
-      const contentType = statusResp.headers.get('content-type') || '';
-      if (!statusResp.ok || !contentType.includes('application/json')) {
-        setLocalAutoLoad(prev => ({
-          ...prev,
-          status: 'unavailable',
-          errorMsg: 'Servidor local de autodetecção indisponível (use "Ajustes Manuais" se estiver na nuvem).'
-        }));
-        return;
-      }
-
-      const info = await statusResp.json();
-      if (!info?.available) {
-        setLocalAutoLoad(prev => ({ ...prev, status: 'unavailable' }));
-        return;
-      }
-
-      // Garante modo automático selecionado por padrão (1 etapa sem passos manuais)
-      setStep2Mode('auto');
-
       let chatCount = 0;
-      let chatName = info.chat?.folderName || 'Conversa do WhatsApp com Estela 22';
-      let groqCount = 0;
-      let receiptsCount = 0;
-      let receiptsTotal = 0;
+      let chatName = 'Conversa do WhatsApp com Estela 22';
+      let groqCount = Number(importedTranscriptsMeta?.count || 0);
+      let receiptsCount = Number(localAutoLoad?.receiptsCount || 0);
+      let receiptsTotal = Number(localAutoLoad?.receiptsTotal || 0);
 
-      // 1) Carrega automaticamente a conversa do WhatsApp
-      if (info.chat?.found) {
-        const chatResp = await fetch('/api/local-forensic/chat');
-        if (chatResp.ok) {
-          const content = await chatResp.text();
-          const parsed = parseWhatsAppExportedText(content);
-          chatCount = parsed.length;
-          const otherSender = parsed.find(m => !m.key?.fromMe && m.senderName && !/^(você|you)$/i.test(m.senderName))?.senderName || 'Estela 22';
-          setSelectedContact({
-            jid: DEFAULT_AUDIT_CONTACT.jid,
-            phone: DEFAULT_AUDIT_CONTACT.phone,
-            displayPhone: DEFAULT_AUDIT_CONTACT.displayPhone,
-            name: otherSender,
-            isFromBackup: true
-          });
-          setUploadedChatFile({
-            name: info.chat.txtFileName || `${chatName}.txt`,
-            folderName: chatName,
-            content,
-            count: parsed.length,
-            isZip: false,
-            isAutoDetectedLocal: true,
-            parsedMessages: parsed
-          });
-        }
+      // 1) Procura o .txt da conversa (prioriza Estela 22 / Conversa do WhatsApp)
+      const txtCandidates = files.filter(f => /\.txt$/i.test(f.name) && !/readme|leia-me/i.test(f.name));
+      const bestTxt =
+        txtCandidates.find(f => /estela|conversa.*whatsapp/i.test(`${f.webkitRelativePath || ''} ${f.name}`)) ||
+        txtCandidates.sort((a, b) => b.size - a.size)[0];
+
+      if (bestTxt) {
+        const relParts = String(bestTxt.webkitRelativePath || '').split('/').filter(Boolean);
+        chatName = relParts.length >= 2 ? relParts[relParts.length - 2] : bestTxt.name.replace(/\.txt$/i, '');
+        const content = await bestTxt.text();
+        chatCount = await applyLoadedChatText(content, bestTxt.name, chatName, true);
       }
 
-      // 2) Carrega automaticamente transcricoes_groq.json para o IndexedDB
-      if (info.groq?.found) {
-        const groqResp = await fetch('/api/local-forensic/groq');
-        if (groqResp.ok) {
-          const rawGroq = await groqResp.json();
-          const map = rawGroq?.transcriptions || rawGroq?.audios || rawGroq;
-          if (map && typeof map === 'object' && !Array.isArray(map)) {
-            const entries = Object.entries(map);
-            const uniqueKeys = new Set();
-            let firstDate = null;
-            let lastDate = null;
-            let financialCount = 0;
-            for (const [key, val] of entries) {
-              if (val && typeof val === 'object') {
-                const baseKey = normalizeAudioCacheKey(val.filename || key);
-                if (baseKey && !uniqueKeys.has(baseKey)) {
-                  uniqueKeys.add(baseKey);
-                  const d = val.dateBr || val.date;
-                  if (d) {
-                    if (!firstDate) firstDate = d;
-                    lastDate = d;
-                  }
-                  if (val.valores_mencionados?.length > 0 || val.amortizacao_mencionada || val.taxa_juros_mencionada) {
-                    financialCount++;
-                  }
-                }
-              }
-            }
-            groqCount = uniqueKeys.size;
-            const cachedMetaRaw = localStorage.getItem('wa_audit_imported_transcripts_meta');
-            const cachedMeta = cachedMetaRaw ? JSON.parse(cachedMetaRaw) : null;
-            if (forceReload || !cachedMeta || Number(cachedMeta.count) !== groqCount) {
-              await saveCachedAudioBatch(entries);
-            }
-            const meta = {
-              fileName: 'transcricoes_groq.json (Auto)',
-              count: groqCount,
-              firstDate: firstDate || '2020',
-              lastDate: lastDate || '2026',
-              financialCount,
-              importedAt: Date.now(),
-              importedAtFormatted: new Date().toLocaleString('pt-BR')
-            };
-            localStorage.setItem('wa_audit_imported_transcripts_meta', JSON.stringify(meta));
-            setImportedTranscriptsMeta(meta);
-          }
-        }
+      // 2) Procura transcricoes_groq.json na mesma pasta selecionada
+      const groqFile = files.find(f => /^transcricoes_groq\.json$/i.test(f.name));
+      if (groqFile) {
+        const rawGroq = JSON.parse(await groqFile.text());
+        groqCount = await applyLoadedGroqObject(rawGroq, true);
       }
 
-      // 3) Carrega automaticamente comprovantes_analisados.json no Cofre Pericial (sem duplicar!)
-      if (info.receipts?.found) {
-        const recResp = await fetch('/api/local-forensic/receipts');
-        if (recResp.ok) {
-          const parsedRec = await recResp.json();
-          const list = Array.isArray(parsedRec)
-            ? parsedRec
-            : (parsedRec.allRecords || [...(parsedRec.comprovantesValidos || []), ...(parsedRec.comprovantesDuplicados || [])]);
-          if (Array.isArray(list) && list.length > 0) {
-            const normalizedList = list.map((it, idx) => ({
-              ...it,
-              id: it.id || `auto-rec-${idx}`
-            }));
-            setVaultRawReceipts(normalizedList);
-            const dedupPreview = deduplicatePaymentReceipts(normalizedList);
-            receiptsCount = dedupPreview.summary.totalValidos;
-            receiptsTotal = dedupPreview.summary.valorTotalValidos;
-          }
-        }
+      // 3) Procura comprovantes_analisados.json na mesma pasta selecionada
+      const recFile = files.find(f => /^comprovantes_analisados\.json$/i.test(f.name));
+      if (recFile) {
+        const parsedRec = JSON.parse(await recFile.text());
+        const rInfo = applyLoadedReceiptsObject(parsedRec);
+        receiptsCount = rInfo.count;
+        receiptsTotal = rInfo.total;
       }
 
       setLocalAutoLoad({
         status: 'ready',
-        chatFound: Boolean(info.chat?.found && chatCount > 0),
+        chatFound: chatCount > 0,
         chatName,
         chatCount,
-        groqFound: Boolean(info.groq?.found && groqCount > 0),
+        groqFound: groqCount > 0,
         groqCount,
-        receiptsFound: Boolean(info.receipts?.found && receiptsCount > 0),
+        receiptsFound: receiptsCount > 0,
         receiptsCount,
         receiptsTotal,
-        errorMsg: ''
+        errorMsg: chatCount > 0 ? '' : 'Nenhum arquivo .txt de conversa do WhatsApp encontrado na pasta selecionada.'
       });
+    } catch (err) {
+      setLocalAutoLoad(prev => ({
+        ...prev,
+        status: 'error',
+        errorMsg: `Erro ao ler pasta selecionada: ${err.message}`
+      }));
+    }
+  }, [applyLoadedChatText, applyLoadedGroqObject, applyLoadedReceiptsObject, importedTranscriptsMeta, localAutoLoad]);
+
+  const autoLoadLocalForensicFiles = useCallback(async (forceReload = false) => {
+    setLocalAutoLoad(prev => ({ ...prev, status: 'loading', errorMsg: '' }));
+    setStep2Mode('auto');
+
+    // Testa o servidor local na mesma origem (localhost) e, se estiver na Vercel/nuvem, tenta a ponte localhost:5173
+    const probeBases = [''];
+    if (typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)) {
+      probeBases.push('http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173');
+    }
+
+    let matchedBase = null;
+    let info = null;
+    for (const base of probeBases) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), base ? 1200 : 3500);
+        const statusResp = await fetch(`${base}/api/local-forensic/status`, { signal: ctrl.signal });
+        clearTimeout(timer);
+        const contentType = statusResp.headers.get('content-type') || '';
+        if (statusResp.ok && contentType.includes('application/json')) {
+          const json = await statusResp.json();
+          if (json?.available) {
+            matchedBase = base;
+            info = json;
+            break;
+          }
+        }
+      } catch {
+        // tenta próxima origem local
+      }
+    }
+
+    try {
+      if (info && matchedBase !== null) {
+        let chatCount = 0;
+        const chatName = info.chat?.folderName || 'Conversa do WhatsApp com Estela 22';
+        let groqCount = 0;
+        let receiptsCount = 0;
+        let receiptsTotal = 0;
+
+        if (info.chat?.found) {
+          const chatResp = await fetch(`${matchedBase}/api/local-forensic/chat`);
+          if (chatResp.ok) {
+            const content = await chatResp.text();
+            chatCount = await applyLoadedChatText(content, info.chat.txtFileName || `${chatName}.txt`, chatName, true);
+          }
+        }
+
+        if (info.groq?.found) {
+          const groqResp = await fetch(`${matchedBase}/api/local-forensic/groq`);
+          if (groqResp.ok) {
+            groqCount = await applyLoadedGroqObject(await groqResp.json(), forceReload);
+          }
+        }
+
+        if (info.receipts?.found) {
+          const recResp = await fetch(`${matchedBase}/api/local-forensic/receipts`);
+          if (recResp.ok) {
+            const rInfo = applyLoadedReceiptsObject(await recResp.json());
+            receiptsCount = rInfo.count;
+            receiptsTotal = rInfo.total;
+          }
+        }
+
+        setLocalAutoLoad({
+          status: 'ready',
+          chatFound: Boolean(info.chat?.found && chatCount > 0),
+          chatName,
+          chatCount,
+          groqFound: Boolean(info.groq?.found && groqCount > 0),
+          groqCount,
+          receiptsFound: Boolean(info.receipts?.found && receiptsCount > 0),
+          receiptsCount,
+          receiptsTotal,
+          errorMsg: ''
+        });
+        return;
+      }
+
+      // Fallback automático (ex.: site aberto na Vercel sem Vite local rodando): restaura a conversa salva no IndexedDB!
+      const cachedChat = await getCachedWhatsAppChat();
+      if (cachedChat?.content) {
+        const parsed = parseWhatsAppExportedText(cachedChat.content);
+        setSelectedContact({
+          jid: DEFAULT_AUDIT_CONTACT.jid,
+          phone: DEFAULT_AUDIT_CONTACT.phone,
+          displayPhone: DEFAULT_AUDIT_CONTACT.displayPhone,
+          name: cachedChat.otherSender || 'Estela 22',
+          isFromBackup: true
+        });
+        setUploadedChatFile({
+          name: cachedChat.name || 'Conversa do WhatsApp com Estela 22.txt',
+          folderName: cachedChat.folderName || 'Conversa do WhatsApp com Estela 22',
+          content: cachedChat.content,
+          count: parsed.length,
+          isZip: false,
+          isAutoDetectedLocal: true,
+          parsedMessages: parsed
+        });
+        setLocalAutoLoad(prev => ({
+          ...prev,
+          status: 'ready',
+          chatFound: parsed.length > 0,
+          chatName: cachedChat.folderName || 'Conversa do WhatsApp com Estela 22',
+          chatCount: parsed.length,
+          errorMsg: ''
+        }));
+        return;
+      }
+
+      setLocalAutoLoad(prev => ({
+        ...prev,
+        status: 'unavailable',
+        errorMsg: 'Clique em "📂 Selecionar Pasta Local" 1 vez (fica salvo automaticamente no navegador).'
+      }));
     } catch (err) {
       console.warn('Autodetecção local indisponível:', err);
       setLocalAutoLoad(prev => ({
         ...prev,
         status: 'unavailable',
-        errorMsg: err.message || 'Ambiente sem acesso à pasta local'
+        errorMsg: err.message || 'Ambiente sem acesso direto à pasta local'
       }));
     }
-  }, []);
+  }, [applyLoadedChatText, applyLoadedGroqObject, applyLoadedReceiptsObject]);
 
   const autoLoadTriggeredRef = useRef(false);
   useEffect(() => {
@@ -3763,6 +3938,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         setUploadedChatFile({
           name: `Pasta Descompactada (${fileList.length} arquivos)`,
+          folderName: txtFile.name.replace(/\.txt$/i, ''),
           content: txtContent,
           count: parsed.length,
           isFolder: true,
@@ -3775,6 +3951,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           linkedPdfs,
           parsedMessages: parsed,
           spreadsheetData
+        });
+        saveCachedWhatsAppChat({
+          name: txtFile.name,
+          folderName: txtFile.name.replace(/\.txt$/i, ''),
+          content: txtContent,
+          count: parsed.length,
+          otherSender: otherSender || 'Estela 22'
         });
 
         addLog(`✅ Pasta descompactada carregada com sucesso: ${parsed.length} mensagens, ${linkedAudios} áudios e mídias vinculadas para perícia!`, 'success');
@@ -9491,6 +9674,32 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                <input
+                  ref={smartFolderInputRef}
+                  type="file"
+                  webkitdirectory=""
+                  directory=""
+                  multiple
+                  onChange={handleSmartAutoFolderPick}
+                  style={{ display: 'none' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => smartFolderInputRef.current?.click()}
+                  disabled={localAutoLoad.status === 'loading' || isAuditing}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 8,
+                    background: uploadedChatFile ? 'rgba(56, 189, 248, 0.14)' : 'linear-gradient(135deg, #F59E0B, #D97706)',
+                    border: uploadedChatFile ? '1px solid rgba(56, 189, 248, 0.4)' : 'none',
+                    color: uploadedChatFile ? '#7DD3FC' : '#0B1120',
+                    fontSize: 11.5,
+                    fontWeight: 900,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {uploadedChatFile ? '📂 Trocar Pasta Local' : '📂 Selecionar Pasta Local (1x — Salva Auto)'}
+                </button>
                 <button
                   type="button"
                   onClick={() => autoLoadLocalForensicFiles(true)}
@@ -9537,15 +9746,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
               gap: 8
             }}>
-              <div style={{
-                padding: '8px 12px',
-                borderRadius: 9,
-                background: uploadedChatFile ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.08)',
-                border: `1px solid ${uploadedChatFile ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.3)'}`,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8
-              }}>
+              <div
+                onClick={() => !isAuditing && smartFolderInputRef.current?.click()}
+                title="Clique para selecionar a pasta orbita-completo ou Conversa do WhatsApp com Estela 22 (fica salvo automaticamente)"
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 9,
+                  background: uploadedChatFile ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.12)',
+                  border: `1px solid ${uploadedChatFile ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.5)'}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: isAuditing ? 'default' : 'pointer'
+                }}
+              >
                 <span style={{ fontSize: 16 }}>{uploadedChatFile ? '✅' : '📂'}</span>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 11, fontWeight: 900, color: uploadedChatFile ? '#34D399' : '#FCD34D' }}>
@@ -9554,7 +9768,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   <div style={{ fontSize: 11, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {uploadedChatFile
                       ? `${Number(uploadedChatFile.count || 0).toLocaleString('pt-BR')} msgs • ${uploadedChatFile.folderName || uploadedChatFile.name}`
-                      : 'Aguardando pasta local (ou Ajustes Manuais)'}
+                      : 'Clique aqui para selecionar a pasta (fica salvo automático)'}
                   </div>
                 </div>
               </div>

@@ -75,7 +75,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
             Varredura cronológica de todas as mensagens de texto e áudios transcritos comparando a <strong>palavra negociada na contratação</strong> (ex.: 9x, 10x) contra o <strong>número de parcelas e valores efetivamente lançados pela credora nas tabelas mensais de cobrança</strong> (ex.: esticados para 12x/13x, contador k/N travado em meses seguidos ou valor da parcela inflado sem acordo).{' '}
             {isZeroRate
               ? <>Modo <strong>SEM OS 5% (0% a.m.)</strong> ativo: exibe apenas o valor nominal cobrado a mais.</>
-              : <>Cálculo atualizado com <strong>JUROS COMPOSTOS (juro sobre juro — 5% a.m. capitalizados mês a mês: M = P × 1,05^(dias/30))</strong> desde a alteração até <strong>{refDateBr}</strong>, sem dobra.</>}
+              : <>Cálculo atualizado com <strong>JUROS COMPOSTOS (5% a.m. parcela a parcela após a última parcela justa)</strong>: pega cada parcela extra a partir do vencimento logo após a última parcela justa, acumula mês a mês com juro sobre juro até <strong>{refDateBr}</strong> (sem dobra).</>}
           </div>
         </div>
 
@@ -325,11 +325,39 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
                     <tr style={{ background: 'rgba(15, 23, 42, 0.85)' }}>
                       <td colSpan={9} style={{ padding: 16 }}>
                         {c.diferencaIndevida > 0 && !isZeroRate && (
-                          <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.4)', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: 12, color: '#D1FAE5', lineHeight: 1.5 }}>
-                            <strong>📈 Memória de Cálculo — Juros Compostos 5% a.m. (Juro sobre Juro até {refDateBr}):</strong>{' '}
-                            Nominal cobrado a mais <strong>{fmtBRL(c.diferencaIndevida)}</strong> × (1,05)^({c.diasCorridosAteHoje || 0} dias / 30 = {Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} meses, de {c.dataAlteracaoBr || c.dataNegociacaoBr} até {refDateBr}) ={' '}
-                            <strong style={{ color: '#34D399' }}>{fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}</strong>{' '}
-                            (juros compostos: +{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} | referência simples sem capitalização: {fmtBRL(c.totalSimplesRef)}).
+                          <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.4)', borderRadius: 10, padding: '12px 14px', marginBottom: 12, fontSize: 12, color: '#D1FAE5', lineHeight: 1.5 }}>
+                            <div style={{ marginBottom: 8 }}>
+                              <strong>📈 Memória de Cálculo — Juros Compostos 5% a.m. Parcela a Parcela Após a Última Justa (até {refDateBr}):</strong><br />
+                              1ª Parcela Justa: <strong>{c.dataPrimeiraParcelaBr || c.dataNegociacaoBr}</strong> • Última Parcela Justa ({c.parcelasNegociadas}/{c.parcelasNegociadas}): <strong style={{ color: '#34D399' }}>{c.dataUltimaParcelaJustaBr || '-'}</strong> • 1ª Parcela Indevida: <strong style={{ color: '#FDA4AF' }}>{c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr}</strong> → Total Atualizado: <strong style={{ color: '#34D399' }}>{fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}</strong> (+{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} juros compostos).
+                            </div>
+                            {Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0 && (
+                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.2, background: 'rgba(0,0,0,0.28)', borderRadius: 6, overflow: 'hidden' }}>
+                                <thead>
+                                  <tr style={{ background: 'rgba(16, 185, 129, 0.16)', color: '#A7F3D0', textAlign: 'left' }}>
+                                    <th style={{ padding: '5px 8px' }}>Parcela Extra</th>
+                                    <th style={{ padding: '5px 8px' }}>Vencimento</th>
+                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>Valor Parcela</th>
+                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>Saldo Acum. no Mês</th>
+                                    <th style={{ padding: '5px 8px', textAlign: 'center' }}>Prazo até {refDateBr}</th>
+                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>Juros Compostos 5%</th>
+                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>Atualizado Hoje</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {c.parcelasExtrasDetalhadas.map((p, pIdx) => (
+                                    <tr key={pIdx} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                                      <td style={{ padding: '5px 8px', fontWeight: 800, color: '#FDE68A' }}>{p.labelParcela}</td>
+                                      <td style={{ padding: '5px 8px', color: '#E2E8F0' }}>{p.dataVencimentoBr}</td>
+                                      <td style={{ padding: '5px 8px', textAlign: 'right', color: '#FCA5A5', fontWeight: 700 }}>{fmtBRL(p.valorNominal)}</td>
+                                      <td style={{ padding: '5px 8px', textAlign: 'right', color: '#7DD3FC', fontWeight: 700 }}>{fmtBRL(p.saldoAcumuladoNoMes)}</td>
+                                      <td style={{ padding: '5px 8px', textAlign: 'center', color: '#CBD5E1' }}>{Number(p.mesesAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}m ({p.diasAteHoje}d)</td>
+                                      <td style={{ padding: '5px 8px', textAlign: 'right', color: '#FDBA74', fontWeight: 700 }}>+{fmtBRL(p.jurosCompostos)}</td>
+                                      <td style={{ padding: '5px 8px', textAlign: 'right', color: '#34D399', fontWeight: 900 }}>{fmtBRL(p.valorAtualizadoHoje)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            )}
                           </div>
                         )}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 12, marginBottom: 12 }}>

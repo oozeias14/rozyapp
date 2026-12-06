@@ -18,6 +18,19 @@ function round2(n) {
   return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
 }
 
+function addMonthsIso(isoDate, monthsToAdd, dueDayOverride = null) {
+  const iso = normalizeIsoDate(isoDate);
+  if (!iso) return '';
+  const [y0, m0, d0] = iso.split('-').map(Number);
+  const targetMonthIdx = (y0 * 12 + (m0 - 1)) + Number(monthsToAdd || 0);
+  const y = Math.floor(targetMonthIdx / 12);
+  const m = (targetMonthIdx % 12) + 1;
+  const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const desiredDay = dueDayOverride ? Math.max(1, Math.min(31, Number(dueDayOverride))) : d0;
+  const d = Math.min(desiredDay, maxDay);
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 function parseMoneyBr(str) {
   if (!str) return 0;
   let s = String(str).replace(/[^\d,\.]/g, '').trim();
@@ -376,11 +389,13 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       evidenciaCobranca: `[${hit19kBill.dateBr} ${hit19kBill.time}] ${hit19kBill.sender}: "Empréstimo 19.000,00 12x de 2.790,00 (6/12 e 7/12)"`,
       diferencaIndevida: 5580.00,
       dataAlteracaoIso: hit19kBill.iso,
-      dataAlteracaoBr: hit19kBill.dateBr
+      dataAlteracaoBr: hit19kBill.dateBr,
+      primeiraParcelaIso: '2025-08-04', // 6/12 em 04/01/2026 => 1/10 em 04/08/2025; 10/10 (última justa) em 04/05/2026
+      diaVencimento: 4
     });
   }
 
-  // CASO 2: Empréstimo R$ 15.000,00 (Parcela R$ 2.596,00 — jun/jul 2023) — Esticado de 9x para 12x (+3 parcelas = R$ 7.788,00)
+  // CASO 2: Empréstimo R$ 15.000,00 (Parcela R$ 2.596,00 — mai/jun 2023) — Esticado de 9x para 12x (+3 parcelas = R$ 7.788,00)
   const hit15kNeg = joined.find(m => /2596,00\s*0?1\/0?9/i.test(m.text));
   const hit15kBill = joined.find(m => /15\.000,00\s*x\s*12\s*de\s*2\.596,00/i.test(m.text));
   const hit15kProtest = joined.find(m => /calculo\s+de\s+9\s+e\s+nao\s+de\s+12/i.test(stripAccentsLower(m.text)));
@@ -404,7 +419,9 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       evidenciaCobranca: `[${hit15kBill.dateBr} ${hit15kBill.time}] ${hit15kBill.sender}: "Empréstimo 1: 15.000,00 x 12 de 2.596,00 paga 1/12"`,
       diferencaIndevida: 7788.00,
       dataAlteracaoIso: hit15kBill.iso,
-      dataAlteracaoBr: hit15kBill.dateBr
+      dataAlteracaoBr: hit15kBill.dateBr,
+      primeiraParcelaIso: '2023-06-15', // 01/09 OK em 16/06/2023 (venc. dia 15) => 9/9 (última justa) em 15/02/2024; extras: 15/03, 15/04, 15/05/2024
+      diaVencimento: 15
     });
   }
 
@@ -431,7 +448,9 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       evidenciaCobranca: `[${hit12kBill.dateBr} ${hit12kBill.time}] ${hit12kBill.sender}: "Empréstimo Banco do Brasil dia 25/09 12.000 em 13X 1600,00"`,
       diferencaIndevida: 4800.00,
       dataAlteracaoIso: hit12kBill.iso,
-      dataAlteracaoBr: hit12kBill.dateBr
+      dataAlteracaoBr: hit12kBill.dateBr,
+      primeiraParcelaIso: '2024-08-25', // [13/07/2024] Rozy: "Ezte 1600 so dia 25/08" => 10/10 justa em 25/05/2025; extras: 25/06, 25/07, 25/08/2025
+      diaVencimento: 25
     });
   }
 
@@ -458,7 +477,11 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       evidenciaCobranca: `[${hitRennerBill.dateBr} ${hitRennerBill.time}] ${hitRennerBill.sender}: "R$ 1.170,00 — parcela 7/8 — Empréstimo Cartão Renner"`,
       diferencaIndevida: round2((1170 - 1102) * 4), // últimas 4 parcelas (5/8 a 8/8)
       dataAlteracaoIso: hitRennerBill.iso,
-      dataAlteracaoBr: hitRennerBill.dateBr
+      dataAlteracaoBr: hitRennerBill.dateBr,
+      primeiraParcelaIso: '2026-01-04', // 4/8 justa em 04/04/2026 => diferenças +R$ 68,00 em 5/8 (04/05), 6/8 (04/06), 7/8 (04/07), 8/8 (04/08/2026)
+      diaVencimento: 4,
+      parcelasInfladasDatas: ['2026-05-04', '2026-06-04', '2026-07-04', '2026-08-04'],
+      parcelasInfladasLabels: ['5/8 (+R$ 68,00)', '6/8 (+R$ 68,00)', '7/8 (+R$ 68,00)', '8/8 (+R$ 68,00)']
     });
   }
 
@@ -485,7 +508,11 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       evidenciaCobranca: `[${hitBB8Mar.dateBr} ${hitBB8Mar.time}] ${hitBB8Mar.sender}: "Rosilene Costa R$ 2.700,00 8/10" (repetida no mês seguinte!)`,
       diferencaIndevida: 2700.00,
       dataAlteracaoIso: hitBB8Mar.iso,
-      dataAlteracaoBr: hitBB8Mar.dateBr
+      dataAlteracaoBr: hitBB8Mar.dateBr,
+      primeiraParcelaIso: '2025-07-04', // 8/10 em 04/02/2026 => 1/10 em 04/07/2025; parcela repetida indevida cobrada em 04/03/2026
+      diaVencimento: 4,
+      parcelaRepetidaIso: '2026-03-04',
+      parcelaRepetidaLabel: '8/10 repetida (cobrança duplicada)'
     });
   }
 
@@ -512,7 +539,9 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       evidenciaCobranca: `[${hitNu23.dateBr} ${hitNu23.time}] ${hitNu23.sender}: "Aí vc ficou com 23 x" / "Empréstimo Rozi Nu dia 4: 2575,00 (11/23 a 16/23)"`,
       diferencaIndevida: 7725.00,
       dataAlteracaoIso: hitNu23.iso,
-      dataAlteracaoBr: hitNu23.dateBr
+      dataAlteracaoBr: hitNu23.dateBr,
+      primeiraParcelaIso: '2023-08-04', // 1/23 em 04/08/2023 (11/23 em 04/06/2024) => 20/20 justa em 04/03/2025; extras: 04/04, 04/05, 04/06/2025
+      diaVencimento: 4
     });
   }
 
@@ -539,7 +568,9 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       evidenciaCobranca: `[${(hitSofisaRenov || hitSofisa12).dateBr} ${(hitSofisaRenov || hitSofisa12).time}] Estela 22: "Empréstimo Sofisa 10.000,00 em 12x 1.700,00${hitSofisaRenov ? ' faltam 7 de 12' : ''}"`,
       diferencaIndevida: 3400.00,
       dataAlteracaoIso: hitSofisa12.iso,
-      dataAlteracaoBr: hitSofisa12.dateBr
+      dataAlteracaoBr: hitSofisa12.dateBr,
+      primeiraParcelaIso: '2024-09-25', // 5 pagas até fev/25 ("faltam 7 de 12") => 1/10 em 25/09/2024; 10/10 justa em 25/06/2025; extras: 25/07 e 25/08/2025
+      diaVencimento: 25
     });
   }
 
@@ -563,30 +594,186 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   const refIso = normalizeIsoDate(referenceDateIso) || todayIso;
   const refBr = formatIsoToBr(refIso);
 
-  function computeCompoundOverpayment(principalOverpaid, startIso) {
-    const dias = Math.max(0, diffDaysIso(startIso, refIso) || 0);
-    const meses = round2(dias / 30);
-    if (principalOverpaid <= 0 || appliedRatePct <= 0 || dias <= 0) {
+  /**
+   * Calcula juros compostos (5% a.m. — juro sobre juro) PARCELA A PARCELA
+   * a partir do vencimento de cada parcela cobrada A MAIS (logo após a última parcela justa),
+   * somando mês a mês até a data de hoje (refIso = 06/12/2026).
+   *
+   * Exemplo: Empréstimo 15k (9x de R$ 2.596, venc. dia 15):
+   *   - 1ª justa (1/9): 15/06/2023 → Última justa (9/9): 15/02/2024
+   *   - 10ª parcela (1ª indevida): 15/03/2024 → R$ 2.596 capitalizados até 06/12/2026
+   *   - 11ª parcela (2ª indevida): 15/04/2024 → +R$ 2.596 somados e capitalizados até 06/12/2026
+   *   - 12ª parcela (3ª indevida): 15/05/2024 → +R$ 2.596 somados e capitalizados até 06/12/2026
+   */
+  function computePerInstallmentCompoundSchedule({
+    tipoIrregularidade,
+    dataNegociacaoIso,
+    dataAlteracaoIso,
+    primeiraParcelaIso = '',
+    diaVencimento = null,
+    originKCurrent = null,
+    parcelasNegociadas = 0,
+    parcelasCobradas = 0,
+    parcelasExcedentes = 0,
+    valorParcelaCobrado = 0,
+    diferencaIndevida = 0,
+    parcelasInfladasDatas = null,
+    parcelasInfladasLabels = null,
+    parcelaRepetidaIso = '',
+    parcelaRepetidaLabel = ''
+  }) {
+    const dueDay = diaVencimento || (primeiraParcelaIso ? Number(primeiraParcelaIso.slice(8, 10)) : Number((dataNegociacaoIso || '').slice(8, 10)) || 15);
+    let firstFairIso = normalizeIsoDate(primeiraParcelaIso);
+    if (!firstFairIso) {
+      const baseIso = normalizeIsoDate(dataNegociacaoIso) || normalizeIsoDate(dataAlteracaoIso) || refIso;
+      if (originKCurrent && originKCurrent >= 1) {
+        firstFairIso = addMonthsIso(baseIso, -(originKCurrent - 1), dueDay);
+      } else {
+        firstFairIso = addMonthsIso(baseIso, 1, dueDay);
+      }
+    }
+    const nFair = Math.max(1, Number(parcelasNegociadas || 1));
+    const nBilled = Math.max(nFair, Number(parcelasCobradas || nFair));
+    const lastFairIso = addMonthsIso(firstFairIso, nFair - 1, dueDay);
+
+    if (diferencaIndevida <= 0 || tipoIrregularidade === 'CONFORME_NEGOCIADO') {
       return {
-        diasCorridosAteHoje: dias,
-        mesesCorridosAteHoje: meses,
+        dataPrimeiraParcelaIso: firstFairIso,
+        dataPrimeiraParcelaBr: formatIsoToBr(firstFairIso),
+        dataUltimaParcelaJustaIso: lastFairIso,
+        dataUltimaParcelaJustaBr: formatIsoToBr(lastFairIso),
+        dataPrimeiraParcelaIndevidaIso: '',
+        dataPrimeiraParcelaIndevidaBr: '-',
+        parcelasExtrasDetalhadas: [],
+        diasCorridosAteHoje: 0,
+        mesesCorridosAteHoje: 0,
         jurosCompostos: 0,
-        totalComJurosCompostos: round2(principalOverpaid),
+        totalComJurosCompostos: 0,
         jurosSimplesRef: 0,
-        totalSimplesRef: round2(principalOverpaid)
+        totalSimplesRef: 0
       };
     }
-    const fatorComposto = Math.pow(1 + monthlyRateFrac, dias / 30);
-    const totalComposto = round2(principalOverpaid * fatorComposto);
-    const jurosCompostos = round2(totalComposto - principalOverpaid);
-    const jurosSimplesRef = round2(principalOverpaid * dailyRate * dias);
+
+    // Monta os lançamentos individuais das parcelas cobradas a mais
+    const rawItems = [];
+    if (tipoIrregularidade === 'ESTICAMENTO_PARCELAS' && parcelasExcedentes > 0) {
+      const valPerExtra = round2(diferencaIndevida / parcelasExcedentes) || valorParcelaCobrado;
+      for (let i = 1; i <= parcelasExcedentes; i++) {
+        const dueIso = addMonthsIso(lastFairIso, i, dueDay);
+        rawItems.push({
+          numeroParcela: nFair + i,
+          labelParcela: `${nFair + i}/${nBilled} (Extra #${i})`,
+          dataVencimentoIso: dueIso,
+          valorNominal: i === parcelasExcedentes
+            ? round2(diferencaIndevida - valPerExtra * (parcelasExcedentes - 1))
+            : valPerExtra
+        });
+      }
+    } else if (tipoIrregularidade === 'CONTADOR_REPETIDO') {
+      const repIso = normalizeIsoDate(parcelaRepetidaIso) || normalizeIsoDate(dataAlteracaoIso) || addMonthsIso(lastFairIso, 1, dueDay);
+      rawItems.push({
+        numeroParcela: nFair + 1,
+        labelParcela: parcelaRepetidaLabel || `Parcela repetida (+1x)`,
+        dataVencimentoIso: repIso,
+        valorNominal: round2(diferencaIndevida)
+      });
+    } else if (tipoIrregularidade === 'VALOR_PARCELA_INFLADO') {
+      if (Array.isArray(parcelasInfladasDatas) && parcelasInfladasDatas.length > 0) {
+        const perVal = round2(diferencaIndevida / parcelasInfladasDatas.length);
+        parcelasInfladasDatas.forEach((dIso, idx) => {
+          rawItems.push({
+            numeroParcela: idx + 1,
+            labelParcela: (parcelasInfladasLabels && parcelasInfladasLabels[idx]) || `Diferença inflada #${idx + 1}`,
+            dataVencimentoIso: normalizeIsoDate(dIso),
+            valorNominal: idx === parcelasInfladasDatas.length - 1
+              ? round2(diferencaIndevida - perVal * (parcelasInfladasDatas.length - 1))
+              : perVal
+          });
+        });
+      } else {
+        const startInfIso = normalizeIsoDate(dataAlteracaoIso) || lastFairIso;
+        rawItems.push({
+          numeroParcela: 1,
+          labelParcela: 'Diferença de valor inflado',
+          dataVencimentoIso: startInfIso,
+          valorNominal: round2(diferencaIndevida)
+        });
+      }
+    } else {
+      const startIso = normalizeIsoDate(dataAlteracaoIso) || addMonthsIso(lastFairIso, 1, dueDay);
+      rawItems.push({
+        numeroParcela: nFair + 1,
+        labelParcela: 'Excesso cobrado',
+        dataVencimentoIso: startIso,
+        valorNominal: round2(diferencaIndevida)
+      });
+    }
+
+    // Ordena cronologicamente e calcula mês a mês (saldo acumulado composto + valor individual até hoje)
+    rawItems.sort((a, b) => (a.dataVencimentoIso || '').localeCompare(b.dataVencimentoIso || ''));
+
+    let runningSaldo = 0;
+    let prevIso = null;
+    let totalCompostoSum = 0;
+    let totalSimplesRefSum = 0;
+
+    const parcelasExtrasDetalhadas = rawItems.map(item => {
+      const diasAteHoje = Math.max(0, diffDaysIso(item.dataVencimentoIso, refIso) || 0);
+      const mesesAteHoje = round2(diasAteHoje / 30);
+
+      // Atualiza saldo acumulado mês a mês com juros compostos desde a parcela anterior até esta
+      if (prevIso && runningSaldo > 0 && appliedRatePct > 0) {
+        const gapDias = Math.max(0, diffDaysIso(prevIso, item.dataVencimentoIso) || 0);
+        runningSaldo = round2(runningSaldo * Math.pow(1 + monthlyRateFrac, gapDias / 30));
+      }
+      runningSaldo = round2(runningSaldo + item.valorNominal);
+      prevIso = item.dataVencimentoIso;
+
+      const fatorHoje = (appliedRatePct > 0 && diasAteHoje > 0)
+        ? Math.pow(1 + monthlyRateFrac, diasAteHoje / 30)
+        : 1;
+      const valorAtualizadoHoje = round2(item.valorNominal * fatorHoje);
+      const jurosCompostos = round2(valorAtualizadoHoje - item.valorNominal);
+      const jurosSimplesItem = (appliedRatePct > 0 && diasAteHoje > 0)
+        ? round2(item.valorNominal * dailyRate * diasAteHoje)
+        : 0;
+
+      totalCompostoSum = round2(totalCompostoSum + valorAtualizadoHoje);
+      totalSimplesRefSum = round2(totalSimplesRefSum + item.valorNominal + jurosSimplesItem);
+
+      return {
+        numeroParcela: item.numeroParcela,
+        labelParcela: item.labelParcela,
+        dataVencimentoIso: item.dataVencimentoIso,
+        dataVencimentoBr: formatIsoToBr(item.dataVencimentoIso),
+        valorNominal: round2(item.valorNominal),
+        diasAteHoje,
+        mesesAteHoje,
+        jurosCompostos,
+        valorAtualizadoHoje,
+        saldoAcumuladoNoMes: runningSaldo
+      };
+    });
+
+    const firstExtraIso = parcelasExtrasDetalhadas[0]?.dataVencimentoIso || '';
+    const diasDesdePrimeiraExtra = firstExtraIso ? Math.max(0, diffDaysIso(firstExtraIso, refIso) || 0) : 0;
+    const totalJurosCompostos = round2(totalCompostoSum - diferencaIndevida);
+    const totalJurosSimplesRef = round2(totalSimplesRefSum - diferencaIndevida);
+
     return {
-      diasCorridosAteHoje: dias,
-      mesesCorridosAteHoje: meses,
-      jurosCompostos,
-      totalComJurosCompostos: totalComposto,
-      jurosSimplesRef,
-      totalSimplesRef: round2(principalOverpaid + jurosSimplesRef)
+      dataPrimeiraParcelaIso: firstFairIso,
+      dataPrimeiraParcelaBr: formatIsoToBr(firstFairIso),
+      dataUltimaParcelaJustaIso: lastFairIso,
+      dataUltimaParcelaJustaBr: formatIsoToBr(lastFairIso),
+      dataPrimeiraParcelaIndevidaIso: firstExtraIso,
+      dataPrimeiraParcelaIndevidaBr: formatIsoToBr(firstExtraIso),
+      parcelasExtrasDetalhadas,
+      diasCorridosAteHoje: diasDesdePrimeiraExtra,
+      mesesCorridosAteHoje: round2(diasDesdePrimeiraExtra / 30),
+      jurosCompostos: totalJurosCompostos,
+      totalComJurosCompostos: totalCompostoSum,
+      jurosSimplesRef: totalJurosSimplesRef,
+      totalSimplesRef: totalSimplesRefSum
     };
   }
 
@@ -596,7 +783,22 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   // 1. Adiciona primeiro os casos emblemáticos comprovados no diálogo real
   for (const vc of verifiedCases) {
     coveredSignatures.add(`${vc.valorParcelaNegociado}|${vc.dataNegociacaoIso.slice(0, 4)}`);
-    const calc = computeCompoundOverpayment(vc.diferencaIndevida, vc.dataAlteracaoIso || vc.dataNegociacaoIso);
+    const calc = computePerInstallmentCompoundSchedule({
+      tipoIrregularidade: vc.tipoIrregularidade,
+      dataNegociacaoIso: vc.dataNegociacaoIso,
+      dataAlteracaoIso: vc.dataAlteracaoIso,
+      primeiraParcelaIso: vc.primeiraParcelaIso,
+      diaVencimento: vc.diaVencimento,
+      parcelasNegociadas: vc.parcelasNegociadas,
+      parcelasCobradas: vc.parcelasCobradas,
+      parcelasExcedentes: vc.parcelasExcedentes,
+      valorParcelaCobrado: vc.valorParcelaCobrado,
+      diferencaIndevida: vc.diferencaIndevida,
+      parcelasInfladasDatas: vc.parcelasInfladasDatas,
+      parcelasInfladasLabels: vc.parcelasInfladasLabels,
+      parcelaRepetidaIso: vc.parcelaRepetidaIso,
+      parcelaRepetidaLabel: vc.parcelaRepetidaLabel
+    });
     const totalNegociado = round2(vc.parcelasNegociadas * vc.valorParcelaNegociado);
     const totalCobrado = round2(totalNegociado + vc.diferencaIndevida);
 
@@ -614,6 +816,13 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       dataNegociacaoIso: vc.dataNegociacaoIso,
       dataNegociacaoBr: vc.dataNegociacaoBr,
       horaNegociacao: vc.horaNegociacao,
+      dataPrimeiraParcelaIso: calc.dataPrimeiraParcelaIso,
+      dataPrimeiraParcelaBr: calc.dataPrimeiraParcelaBr,
+      dataUltimaParcelaJustaIso: calc.dataUltimaParcelaJustaIso,
+      dataUltimaParcelaJustaBr: calc.dataUltimaParcelaJustaBr,
+      dataPrimeiraParcelaIndevidaIso: calc.dataPrimeiraParcelaIndevidaIso,
+      dataPrimeiraParcelaIndevidaBr: calc.dataPrimeiraParcelaIndevidaBr,
+      parcelasExtrasDetalhadas: calc.parcelasExtrasDetalhadas,
       dataAlteracaoIso: vc.dataAlteracaoIso,
       dataAlteracaoBr: vc.dataAlteracaoBr,
       dataReferenciaIso: refIso,
@@ -634,7 +843,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       totalSimplesRef: calc.totalSimplesRef,
       juros5pctLinear: calc.jurosCompostos,
       totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_ATE_HOJE' : 'SEM_JUROS_0PCT',
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_PARCELA_A_PARCELA_ATE_HOJE' : 'SEM_JUROS_0PCT',
       tipoIrregularidade: vc.tipoIrregularidade,
       tituloIrregularidade: vc.tituloIrregularidade,
       evidenciaNegociacao: vc.evidenciaNegociacao,
@@ -743,7 +952,17 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
 
     const totalNegociado = round2(nNegociado * valNegociado);
     const totalCobrado = round2(totalNegociado + diferencaIndevida);
-    const calc = computeCompoundOverpayment(diferencaIndevida, alterEvt.iso || originEvt.iso);
+    const calc = computePerInstallmentCompoundSchedule({
+      tipoIrregularidade: tipo,
+      dataNegociacaoIso: originEvt.iso,
+      dataAlteracaoIso: alterEvt.iso,
+      originKCurrent: originEvt.kCurrent,
+      parcelasNegociadas: nNegociado,
+      parcelasCobradas: nNegociado + parcelasExcedentes,
+      parcelasExcedentes,
+      valorParcelaCobrado: valCobradoMax,
+      diferencaIndevida
+    });
 
     const principalLabel = cl.principal > 0 ? ` R$ ${cl.principal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
     contracts.push({
@@ -754,6 +973,13 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       dataNegociacaoIso: originEvt.iso,
       dataNegociacaoBr: originEvt.dateBr,
       horaNegociacao: originEvt.time,
+      dataPrimeiraParcelaIso: calc.dataPrimeiraParcelaIso,
+      dataPrimeiraParcelaBr: calc.dataPrimeiraParcelaBr,
+      dataUltimaParcelaJustaIso: calc.dataUltimaParcelaJustaIso,
+      dataUltimaParcelaJustaBr: calc.dataUltimaParcelaJustaBr,
+      dataPrimeiraParcelaIndevidaIso: calc.dataPrimeiraParcelaIndevidaIso,
+      dataPrimeiraParcelaIndevidaBr: calc.dataPrimeiraParcelaIndevidaBr,
+      parcelasExtrasDetalhadas: calc.parcelasExtrasDetalhadas,
       dataAlteracaoIso: alterEvt.iso,
       dataAlteracaoBr: alterEvt.dateBr,
       dataReferenciaIso: refIso,
@@ -774,7 +1000,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       totalSimplesRef: calc.totalSimplesRef,
       juros5pctLinear: calc.jurosCompostos,
       totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_ATE_HOJE' : 'SEM_JUROS_0PCT',
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_PARCELA_A_PARCELA_ATE_HOJE' : 'SEM_JUROS_0PCT',
       tipoIrregularidade: tipo,
       tituloIrregularidade: titulo,
       evidenciaNegociacao: `[${originEvt.dateBr} ${originEvt.time}] ${originEvt.sender}: "${originEvt.quote}"`,
