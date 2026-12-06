@@ -332,6 +332,120 @@ export function auditAllPaymentMethods(fullDialog = [], validReceipts = [], loan
   const cardComprovantes = round2(loanVsCardAudit?.summary?.totalCartoesCredito || 0);
   const outrosComprovantes = round2(loanVsCardAudit?.summary?.totalOutros || 0);
 
+  // ── 6. EXTRATO CRONOLÓGICO CUMULATIVO DE TODOS OS PAGAMENTOS VERIFICADOS (LINHA POR LINHA) ──
+  // Junta todos os comprovantes bancários válidos (com rateio Empréstimo × Cartão) + todos os
+  // pagamentos extras confirmados por Estela (Em Mãos, Cheque, Remessa EUA, Sem Print), ordena
+  // cronologicamente do 1º ao último pagamento e calcula a SOMA ACUMULADA linha por linha!
+  const lvcById = new Map();
+  for (const it of (loanVsCardAudit?.items || [])) {
+    if (it?.id) lvcById.set(it.id, it);
+  }
+
+  const rawLedger = [];
+
+  for (const r of receipts) {
+    const iso = normalizeIsoDate(r.data_pagamento || r.date || '') || '';
+    if (!iso) continue;
+    const val = round2(Number(r.valor_pago ?? r.amount ?? 0));
+    const tipoRaw = String(r.tipo_comprovante || 'PIX').toUpperCase();
+    const lvc = lvcById.get(r.id) || null;
+    const empV = lvc ? round2(lvc.emprestimoValue || 0) : val;
+    const cardV = lvc ? round2(lvc.cartaoValue || 0) : 0;
+    const outV = lvc ? round2(lvc.outrosValue || 0) : 0;
+
+    let modalidade = 'PIX (Comprovante)';
+    let grupoFiltro = 'PIX_TED';
+    if (tipoRaw.includes('TED')) {
+      modalidade = val === 25000 && iso === '2026-06-16'
+        ? 'TED Bancária (Venda de Lote)'
+        : 'TED Bancária';
+      grupoFiltro = 'PIX_TED';
+    } else if (tipoRaw.includes('DEPOSITO') || tipoRaw.includes('DINHEIRO') || tipoRaw.includes('ESPECIE')) {
+      modalidade = 'Depósito Dinheiro (Caixa)';
+      grupoFiltro = 'ESPECIE';
+    } else if (r.pago_por_terceiro) {
+      modalidade = 'PIX Terceiro / Promissória';
+      grupoFiltro = 'PIX_TED';
+    }
+
+    const destinacao = lvc
+      ? (lvc.category === 'MISTO_DECOMPOSTO' ? 'Misto (Empr. + Cartão)' : lvc.category === 'CARTAO' ? 'Cartão Dela' : lvc.category === 'OUTROS' ? 'Outros' : 'Empréstimo')
+      : 'Empréstimo';
+
+    rawLedger.push({
+      id: r.id || `rec-${iso}-${val}`,
+      date: iso,
+      year: iso.slice(0, 4),
+      dateBr: formatIsoToBr(iso),
+      time: String(r.hora_pagamento || lvc?.time || '00:00:00').slice(0, 5),
+      modalidade,
+      grupoFiltro,
+      destinacao,
+      valorTotal: val,
+      valorEmprestimo: empV,
+      valorCartao: cardV,
+      valorOutros: outV,
+      pagador: String(r.pagador_nome || lvc?.payer || 'ROZY COSTA'),
+      origemDetalhe: String(lvc?.detail || r.fileName || r.arquivo || 'Comprovante bancário validado'),
+      fonte: 'COMPROVANTE_BANCARIO'
+    });
+  }
+
+  for (const ex of allExtraItems) {
+    const iso = normalizeIsoDate(ex.date || ex.dateBr || '') || '';
+    if (!iso) continue;
+    const val = round2(Number(ex.amount || 0));
+    const empV = round2(Number(ex.emprestimoValue || 0));
+    const cardV = round2(Number(ex.cartaoValue || 0));
+    const isCash = ex.category === 'DINHEIRO_ESPECIE';
+    const modalidade = isCash
+      ? '🖐️ Dinheiro em Mãos (Espécie)'
+      : ex.category === 'CHEQUE_CONFIRMADO'
+        ? '🧾 Cheque → Dinheiro (Confirmado)'
+        : ex.id?.includes('eua')
+          ? '🌎 Remessa EUA (Confirmado)'
+          : '✅ Confirmado por Estela (Sem Print)';
+    const destinacao = (empV > 0 && cardV > 0)
+      ? 'Misto (Empr. + Cartão)'
+      : (cardV > 0 ? 'Cartão Dela' : 'Empréstimo');
+
+    rawLedger.push({
+      id: ex.id,
+      date: iso,
+      year: iso.slice(0, 4),
+      dateBr: ex.dateBr || formatIsoToBr(iso),
+      time: String(ex.time || '12:00').slice(0, 5),
+      modalidade,
+      grupoFiltro: isCash ? 'ESPECIE' : 'SEM_PRINT_CONFIRMADO',
+      destinacao,
+      valorTotal: val,
+      valorEmprestimo: empV,
+      valorCartao: cardV,
+      valorOutros: 0,
+      pagador: 'ROZY COSTA (Confirmado por Estela)',
+      origemDetalhe: `${ex.description}${ex.evidence ? ` | ${ex.evidence}` : ''}`,
+      fonte: 'CONFIRMADO_ESTELA'
+    });
+  }
+
+  rawLedger.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+
+  let runningTotal = 0;
+  let runningEmp = 0;
+  let runningCard = 0;
+  const verifiedPaymentsLedger = rawLedger.map((item, idx) => {
+    runningTotal = round2(runningTotal + item.valorTotal);
+    runningEmp = round2(runningEmp + item.valorEmprestimo);
+    runningCard = round2(runningCard + item.valorCartao);
+    return {
+      seq: idx + 1,
+      ...item,
+      somaAcumulada: runningTotal,
+      somaAcumuladaEmprestimos: runningEmp,
+      somaAcumuladaCartoes: runningCard
+    };
+  });
+
   return {
     summary: {
       totalComprovantesBancarios: bankBreakdown.totalComprovantes,
@@ -362,8 +476,11 @@ export function auditAllPaymentMethods(fullDialog = [], validReceipts = [], loan
       totalGeralConsolidadoStellamar,
       totalEmprestimosConsolidado: round2(empComprovantes + totalExtrasEmprestimos),
       totalCartoesConsolidado: round2(cardComprovantes + totalExtrasCartoes),
-      totalOutrosConsolidado: outrosComprovantes
+      totalOutrosConsolidado: outrosComprovantes,
+      totalLinhasVerificadas: verifiedPaymentsLedger.length,
+      somaFinalAcumuladaVerificada: runningTotal
     },
+    verifiedPaymentsLedger,
     cashInHandItems,
     confirmedNoPrintItems,
     allExtraItems,

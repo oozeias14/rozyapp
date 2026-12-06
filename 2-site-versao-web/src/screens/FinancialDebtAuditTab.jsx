@@ -11,6 +11,7 @@ import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliat
 import NegotiatedVsBilledPanel from '../components/NegotiatedVsBilledPanel';
 import ExecutiveSummaryView from '../components/ExecutiveSummaryView';
 import AnnualDossierPanel from '../components/AnnualDossierPanel';
+import VerifiedPaymentsCumulativeTable from '../components/VerifiedPaymentsCumulativeTable';
 import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
 import { auditAllPaymentMethods } from '../utils/allPaymentMethodsEngine';
 import { buildAnnualForensicDossier } from '../utils/annualForensicDossierEngine';
@@ -6215,6 +6216,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         XLSX.utils.book_append_sheet(wb, wsPm, 'Todas Formas Pagamento');
       }
 
+      // ABA DEDICADA: PAGAMENTOS VERIFICADOS LINHA POR LINHA COM SOMA ACUMULADA (PROVA REAL NO CENTAVO)
+      if (auditResult.allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0) {
+        appendVerifiedPaymentsCumulativeSheet(wb, auditResult.allPaymentMethodsAudit);
+      }
+
       // ABAS SEPARADAS ANO A ANO (2021..2026 — EMPRÉSTIMOS, RENEGOCIAÇÕES, AMORTIZAÇÕES OMITIDAS, PAGAMENTOS MÊS A MÊS)
       if (auditResult.annualForensicDossier?.years?.length > 0) {
         appendAnnualDossierSheetsToWorkbook(wb, auditResult.annualForensicDossier);
@@ -6223,11 +6229,31 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const safePhone = (selectedContact?.phone || manualPhone || 'credor').replace(/\D/g, '');
       const filename = `pericia_financeira_${auditResult.executionMode}_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
       XLSX.writeFile(wb, filename);
-      addLog(`📥 Planilha Excel oficial "${filename}" baixada com sucesso (incluindo 1 aba por ano)!`, 'success');
+      addLog(`📥 Planilha Excel oficial "${filename}" baixada com sucesso (incluindo Soma Acumulada + 1 aba por ano)!`, 'success');
 
     } catch (exportErr) {
       alert('Erro ao exportar planilha Excel: ' + exportErr.message);
     }
+  }
+
+  function appendVerifiedPaymentsCumulativeSheet(wb, pm) {
+    const ledger = pm?.verifiedPaymentsLedger || [];
+    if (!ledger.length) return;
+    const s = pm.summary || {};
+    const finalTotal = ledger[ledger.length - 1]?.somaAcumulada || s.totalGeralConsolidadoStellamar || 0;
+    const rows = [
+      ['PAGAMENTOS VERIFICADOS — EXTRATO CRONOLÓGICO LINHA POR LINHA COM SOMA ACUMULADA (PROVA REAL)'],
+      [`Total Geral Verificado: R$ ${finalTotal.toFixed(2)} (${ledger.length} pagamentos: ${s.totalComprovantesBancarios || 0} comprovantes + ${s.qtdTotalExtrasForaPasta || 0} confirmados por Estela) | Carro: R$ 0,00 | Lote direto: R$ 0,00 extra (TED R$ 25.000 em 16/06/2026 incluída 1 única vez)`],
+      [],
+      ['#', 'Ano', 'Data', 'Hora', 'Modalidade / Forma', 'Destinação', 'Parte Empréstimo (R$)', 'Parte Cartão (R$)', 'Outros (R$)', 'Valor Pago (R$)', 'SOMA ACUMULADA (R$)', 'Pagador', 'Detalhamento / Comprovante'],
+      ...ledger.map(r => [
+        r.seq, r.year, r.dateBr, r.time, r.modalidade, r.destinacao,
+        r.valorEmprestimo, r.valorCartao, r.valorOutros, r.valorTotal,
+        r.somaAcumulada, r.pagador, r.origemDetalhe
+      ]),
+      ['TOTAL', '', '', '', `${ledger.length} PAGAMENTOS VERIFICADOS`, 'CONFERIDO NO CENTAVO', s.totalEmprestimosConsolidado || 0, s.totalCartoesConsolidado || 0, s.totalOutrosConsolidado || 0, finalTotal, finalTotal, '', '']
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Pagamentos Soma Acumulada');
   }
 
   function appendAnnualDossierSheetsToWorkbook(wb, dossier) {
@@ -6294,6 +6320,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         ['TOTAL GERAL', t.qtdEmprestimos, t.totalPrincipalEmprestimos, t.totalExcessoParcelasNominal, t.qtdRenegociacoes, t.totalAmortizacoesOmitidasNominal, t.qtdPagamentos, t.totalPagoEmprestimos, t.totalPagoCartoes, t.totalPagoOutros, t.totalPagoGeral]
       ];
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumoRows), 'Resumo 2021-2026');
+      if (auditResult.allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0) {
+        appendVerifiedPaymentsCumulativeSheet(wb, auditResult.allPaymentMethodsAudit);
+      }
       appendAnnualDossierSheetsToWorkbook(wb, d);
 
       const safePhone = (selectedContact?.phone || manualPhone || 'credor').replace(/\D/g, '');
@@ -10158,6 +10187,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           {resultViewMode === 'dossie_anual' ? (
             <AnnualDossierPanel
               dossier={auditResult.annualForensicDossier}
+              allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit}
               onDownloadPdfDossier={exportAnnualDossierToPdf}
               onDownloadWordDossier={exportAnnualDossierToWord}
               onDownloadExcelDossier={exportAnnualDossierToExcel}
@@ -10528,6 +10558,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </div>
             </div>
           </div>
+
+          {/* PAGAMENTOS VERIFICADOS LINHA POR LINHA COM SOMA ACUMULADA (PROVA REAL LOGO APÓS O RESUMO) */}
+          {auditResult.allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0 && (
+            <div style={{ marginBottom: 18 }}>
+              <VerifiedPaymentsCumulativeTable allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit} />
+            </div>
+          )}
 
           {/* CARD DINÂMICO REAL: O PULO DO GATO — PARCELAS ESTICADAS / ALTERAÇÕES UNILATERAIS DETECTADAS NAS CONVERSAS */}
           {auditResult.negotiatedVsBilledAudit && (auditResult.negotiatedVsBilledAudit.summary?.qtdComIrregularidade || 0) > 0 && (

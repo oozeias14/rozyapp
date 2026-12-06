@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import VerifiedPaymentsCumulativeTable from './VerifiedPaymentsCumulativeTable';
 
 function fmtMoney(v) {
   return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -6,6 +7,7 @@ function fmtMoney(v) {
 
 export default function AnnualDossierPanel({
   dossier,
+  allPaymentMethodsAudit,
   onDownloadPdfDossier,
   onDownloadWordDossier,
   onDownloadExcelDossier
@@ -142,6 +144,11 @@ export default function AnnualDossierPanel({
           <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 2 }}>Total geral ({t.qtdPagamentos} pagtos): <strong>R$ {fmtMoney(t.totalPagoGeral)}</strong></div>
         </div>
       </div>
+
+      {/* TABELA DE PAGAMENTOS VERIFICADOS LINHA POR LINHA COM SOMA ACUMULADA (LOGO APÓS O RESUMO) */}
+      {allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0 && (
+        <VerifiedPaymentsCumulativeTable allPaymentMethodsAudit={allPaymentMethodsAudit} />
+      )}
 
       {/* SELETOR DE ANOS SEPARADOS (2021, 2022, 2023, 2024, 2025, 2026) */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>

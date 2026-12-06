@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { extractExecutiveMetrics } from '../utils/forensicReportGenerator';
+import VerifiedPaymentsCumulativeTable from './VerifiedPaymentsCumulativeTable';
 
 function fmtMoney(v) {
   return Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -313,6 +314,11 @@ export default function ExecutiveSummaryView({
           </div>
         </div>
       </div>
+
+      {/* ── 1B. PAGAMENTOS VERIFICADOS LINHA POR LINHA COM SOMA ACUMULADA (PROVA REAL APÓS O RESUMO) ── */}
+      {m.allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0 && (
+        <VerifiedPaymentsCumulativeTable allPaymentMethodsAudit={m.allPaymentMethodsAudit} />
+      )}
 
       {/* ── 2. RESUMO ANUAL SIMPLIFICADO: PEGOU × DEVERIA PAGAR × PAGOU × COBROU A MAIS ── */}
       {m.annualSummaryRows && m.annualSummaryRows.length > 0 && (

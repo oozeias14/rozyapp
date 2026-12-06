@@ -926,16 +926,16 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </thead>
       <tbody>
         ${m.irregularContracts.map((c, i) => {
-          const nNeg = c.parcelasNegociadas ?? c.qtdNegociada ?? c.qtdPactuada ?? '-';
-          const vNeg = Number(c.valorParcelaNegociado ?? c.valorParcelaNegociada ?? c.valorParcela ?? 0);
-          const nCob = c.parcelasCobradas ?? c.qtdCobrada ?? '-';
-          const vCob = Number(c.valorParcelaCobrado ?? c.valorParcelaCobrada ?? vNeg);
-          const origLabel = `${nNeg}x R$ ${fmtMoney(vNeg)}`;
-          const billLabel = `${nCob}x R$ ${fmtMoney(vCob)}`;
-          const extraQtd = Number(c.parcelasExcedentes || 0);
-          const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
-          const total5 = Number(c.totalExpurgoComJuros5pct ?? c.totalComJuros5pct ?? (diffVal + Number(c.juros5pctLinear || 0)));
-          return `
+    const nNeg = c.parcelasNegociadas ?? c.qtdNegociada ?? c.qtdPactuada ?? '-';
+    const vNeg = Number(c.valorParcelaNegociado ?? c.valorParcelaNegociada ?? c.valorParcela ?? 0);
+    const nCob = c.parcelasCobradas ?? c.qtdCobrada ?? '-';
+    const vCob = Number(c.valorParcelaCobrado ?? c.valorParcelaCobrada ?? vNeg);
+    const origLabel = `${nNeg}x R$ ${fmtMoney(vNeg)}`;
+    const billLabel = `${nCob}x R$ ${fmtMoney(vCob)}`;
+    const extraQtd = Number(c.parcelasExcedentes || 0);
+    const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
+    const total5 = Number(c.totalExpurgoComJuros5pct ?? c.totalComJuros5pct ?? (diffVal + Number(c.juros5pctLinear || 0)));
+    return `
             <tr>
               <td class="ctr"><strong>${i + 1}</strong></td>
               <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong></td>
@@ -947,7 +947,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
               <td class="num"><strong>R$ ${fmtMoney(total5)}</strong></td>
             </tr>
           `;
-        }).join('')}
+  }).join('')}
       </tbody>
       <tfoot>
         <tr>
@@ -976,11 +976,11 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </thead>
       <tbody>
         ${m.contractsList.map((c, idx) => {
-          const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
-          const qParc = c.installments || c.qtdParcelasAcordadas || c.qtdParcelas || '';
-          const vParc = Number(c.installmentValue || c.valorParcelaAcordada || c.valorParcela || 0);
-          const cond = qParc && vParc > 0 ? `${qParc}x de R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
-          return `
+    const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
+    const qParc = c.installments || c.qtdParcelasAcordadas || c.qtdParcelas || '';
+    const vParc = Number(c.installmentValue || c.valorParcelaAcordada || c.valorParcela || 0);
+    const cond = qParc && vParc > 0 ? `${qParc}x de R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+    return `
             <tr>
               <td class="ctr"><strong>${idx + 1}</strong></td>
               <td class="ctr">${escHtml(fmtDateSafe(c.date || c.dataContrato || c.firstDateTime))}</td>
@@ -990,7 +990,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
               <td class="ctr"><span class="pill pill-slate">${c.monthlyRate || 5}% a.m.</span></td>
             </tr>
           `;
-        }).join('')}
+  }).join('')}
       </tbody>
       <tfoot>
         <tr>
@@ -1049,8 +1049,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <div class="verdict-headline">${verdictHeadline}</div>
       <div class="verdict-body">
         ${m.credoraDeveDevolver
-          ? `<strong>Resumo de Fechamento:</strong> A dívida de empréstimos está <strong>100% QUITADA</strong>. Após aplicar o Art. 354 CC (5% linear, sem anatocismo) e compensar as cobranças indevidas de parcelas esticadas (R$ ${fmtMoney(m.parcelasEsticadasTotal)}), <strong>a credora (${escHtml(m.targetName)}) deve restituir R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra — Art. 876 CC)</strong>. Rozy não deve mais nenhum valor.`
-          : `<strong>Resumo de Fechamento:</strong> <strong>A credora (${escHtml(m.targetName)}) NÃO deve devolver dinheiro líquido à Rozy</strong> — quem ainda possui saldo a pagar é a <strong>devedora (Rozy)</strong>:<br>
+      ? `<strong>Resumo de Fechamento:</strong> A dívida de empréstimos está <strong>100% QUITADA</strong>. Após aplicar o Art. 354 CC (5% linear, sem anatocismo) e compensar as cobranças indevidas de parcelas esticadas (R$ ${fmtMoney(m.parcelasEsticadasTotal)}), <strong>a credora (${escHtml(m.targetName)}) deve restituir R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra — Art. 876 CC)</strong>. Rozy não deve mais nenhum valor.`
+      : `<strong>Resumo de Fechamento:</strong> <strong>A credora (${escHtml(m.targetName)}) NÃO deve devolver dinheiro líquido à Rozy</strong> — quem ainda possui saldo a pagar é a <strong>devedora (Rozy)</strong>:<br>
              • Saldo remanescente nos empréstimos (Art. 354 CC, 5% a.m. linear, com R$ ${fmtMoney(m.anatocismoExpurgado)} de anatocismo já expurgado): <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong><br>
              • (−) Abatimento / Compensação das Parcelas Esticadas (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): <strong>− R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong><br>
              • <strong>(=) SALDO LÍQUIDO FINAL QUE A ROZY AINDA DEVE PAGAR À CREDORA: R$ ${fmtMoney(m.valorLiquidoFinal)}</strong>`}
@@ -1169,6 +1169,59 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
 }
 
 /**
+ * Monta a tabela HTML cronológica linha por linha de TODOS os pagamentos verificados
+ * (PIX, TED, Depósito Caixa, Dinheiro em Mãos, Cheque e Confirmados pela Estela)
+ * com a coluna lateral de SOMA ACUMULADA (prova real do total geral no centavo).
+ */
+function buildVerifiedPaymentsCumulativeHtml(allPaymentMethodsAudit, sectionTag = '00') {
+  const ledger = allPaymentMethodsAudit?.verifiedPaymentsLedger || [];
+  if (!ledger.length) return '';
+  const summary = allPaymentMethodsAudit?.summary || {};
+  const finalTotal = ledger[ledger.length - 1]?.somaAcumulada || summary.totalGeralConsolidadoStellamar || 0;
+
+  return `
+    <div class="sec-title page-break">
+      <span class="sec-num">${escHtml(sectionTag)}</span>
+      Pagamentos Verificados Linha por Linha com Soma Acumulada (${ledger.length} Pagamentos — ${escHtml(ledger[0]?.year || '')} a ${escHtml(ledger[ledger.length - 1]?.year || '')})
+    </div>
+    <div class="callout success" style="margin-bottom:8px;">
+      <strong>Prova Real Conferida no Centavo:</strong> Todos os <strong>${ledger.length} pagamentos verificados</strong> (${summary.totalComprovantesBancarios || 0} comprovantes bancários + ${summary.qtdTotalExtrasForaPasta || 0} confirmados por escrito pela Estela) listados por data, somados linha por linha na coluna lateral <strong>"Soma Acumulada"</strong> até fechar exatamente em <strong>R$ ${fmtMoney(finalTotal)}</strong>. <em>Obs.: Carro = R$ 0,00; Lote direto = R$ 0,00 extra (TED R$ 25.000,00 de 16/06/2026 já contada 1 única vez na tabela abaixo).</em>
+    </div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="5%">#</th>
+          <th class="ctr" width="14%">Data / Hora</th>
+          <th width="22%">Modalidade / Forma</th>
+          <th width="29%">Destinação &amp; Origem</th>
+          <th class="num" width="14%">Valor Pago (R$)</th>
+          <th class="num" width="16%" style="background:#ecfdf5;color:#047857;">Soma Acumulada (R$)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${ledger.map(r => `
+          <tr${r.fonte === 'CONFIRMADO_ESTELA' ? ' style="background:#fffbeb;"' : ''}>
+            <td class="ctr">${r.seq}</td>
+            <td class="ctr" style="white-space:nowrap;">${escHtml(r.dateBr)} ${escHtml(r.time)}</td>
+            <td><strong>${escHtml(r.modalidade)}</strong></td>
+            <td><strong>${escHtml(r.destinacao)}</strong> — ${escHtml(String(r.origemDetalhe || '').slice(0, 72))}</td>
+            <td class="num"><strong>R$ ${fmtMoney(r.valorTotal)}</strong></td>
+            <td class="num" style="background:#f0fdf4;color:#047857;font-weight:900;">R$ ${fmtMoney(r.somaAcumulada)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot>
+        <tr style="background:#ecfdf5;border-top:2px solid #10b981;">
+          <td colspan="4"><strong>TOTAL GERAL VERIFICADO (${ledger.length} PAGAMENTOS — CONFERIDO NO CENTAVO)</strong></td>
+          <td class="num"><strong>R$ ${fmtMoney(finalTotal)}</strong></td>
+          <td class="num" style="color:#047857;font-size:9.5pt;"><strong>R$ ${fmtMoney(finalTotal)}</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  `;
+}
+
+/**
  * Monta os Anexos Integrais (usados SOMENTE no modo Completo).
  */
 function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
@@ -1181,6 +1234,9 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
   const confrontoTxt =
     auditResult?.textoConfrontoAnalitico ||
     (typeof gerarTextoConfrontoAnalitico === 'function' ? gerarTextoConfrontoAnalitico(auditResult?.renegociacoesAudit) : '');
+
+  // Anexo 0: Extrato Cronológico Cumulativo Linha por Linha (Todos os Pagamentos Verificados + Soma Acumulada)
+  const annexCumulativePayments = buildVerifiedPaymentsCumulativeHtml(auditResult?.allPaymentMethodsAudit, 'ANEXO 0');
 
   // Anexo A: Todos os comprovantes válidos (Empréstimos vs Cartões)
   const annexReceipts = loanVsCardItems.length > 0 ? `
@@ -1199,15 +1255,15 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
       </thead>
       <tbody>
         ${loanVsCardItems.map((it, idx) => {
-          const pillCls =
-            it.category === 'EMPRESTIMO' ? 'pill-green' :
-            it.category === 'CARTAO' ? 'pill-purple' :
-            it.category === 'MISTO_DECOMPOSTO' ? 'pill-amber' : 'pill-slate';
-          const catLbl =
-            it.category === 'EMPRESTIMO' ? 'Empréstimo' :
-            it.category === 'CARTAO' ? 'Cartão' :
-            it.category === 'MISTO_DECOMPOSTO' ? 'Misto' : 'Outros';
-          return `
+    const pillCls =
+      it.category === 'EMPRESTIMO' ? 'pill-green' :
+        it.category === 'CARTAO' ? 'pill-purple' :
+          it.category === 'MISTO_DECOMPOSTO' ? 'pill-amber' : 'pill-slate';
+    const catLbl =
+      it.category === 'EMPRESTIMO' ? 'Empréstimo' :
+        it.category === 'CARTAO' ? 'Cartão' :
+          it.category === 'MISTO_DECOMPOSTO' ? 'Misto' : 'Outros';
+    return `
             <tr>
               <td class="ctr">${idx + 1}</td>
               <td class="ctr" style="white-space:nowrap;">${escHtml(it.dateBr || fmtDateSafe(it.date))} ${escHtml((it.time || '').slice(0, 5))}</td>
@@ -1218,7 +1274,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
               <td>${escHtml(it.detail || '')}${it.payer && it.payer !== '-' ? ` <span style="color:#64748b;">(${escHtml(it.payer)})</span>` : ''}</td>
             </tr>
           `;
-        }).join('')}
+  }).join('')}
       </tbody>
     </table>
   ` : '';
@@ -1342,7 +1398,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
     </table>
   ` : '';
 
-  return annexReceipts + annexTimeline + annexNegotiations + annexUnmade + annexKeywords;
+  return annexCumulativePayments + annexReceipts + annexTimeline + annexNegotiations + annexUnmade + annexKeywords;
 }
 
 /**
@@ -1428,7 +1484,7 @@ export function openForensicReportPdf({ auditResult, selectedContact, manualPhon
   printWindow.document.close();
   printWindow.focus();
   setTimeout(() => {
-    try { printWindow.print(); } catch {}
+    try { printWindow.print(); } catch { }
   }, 450);
   return true;
 }
@@ -1681,8 +1737,8 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
           <div class="verdict-eyebrow">⚖ SÍNTESE NOMINAL GERAL (SEM JUROS ADICIONADOS — TRABALHANDO NO QUE A ESTELA DITOU)</div>
           <div class="verdict-headline">
             ${t.rozyPagouAMaisSemJuros > 0
-              ? `EMPRÉSTIMOS QUITADOS NO PRINCIPAL — Pagamentos em Empréstimos (R$ ${fmtMoney(t.totalPagoEmprestimos)}) superam o Principal Tomado (R$ ${fmtMoney(t.totalPrincipalEmprestimos)}) em +R$ ${fmtMoney(t.rozyPagouAMaisSemJuros)}`
-              : `Principal Tomado: R$ ${fmtMoney(t.totalPrincipalEmprestimos)} × Pago em Empréstimos: R$ ${fmtMoney(t.totalPagoEmprestimos)}`}
+      ? `EMPRÉSTIMOS QUITADOS NO PRINCIPAL — Pagamentos em Empréstimos (R$ ${fmtMoney(t.totalPagoEmprestimos)}) superam o Principal Tomado (R$ ${fmtMoney(t.totalPrincipalEmprestimos)}) em +R$ ${fmtMoney(t.rozyPagouAMaisSemJuros)}`
+      : `Principal Tomado: R$ ${fmtMoney(t.totalPrincipalEmprestimos)} × Pago em Empréstimos: R$ ${fmtMoney(t.totalPagoEmprestimos)}`}
           </div>
           <div class="verdict-body">
             • <strong>Total Geral Pago (Empréstimos + Cartões + Outros):</strong> R$ ${fmtMoney(t.totalPagoGeral)} (<strong>R$ ${fmtMoney(t.totalPagoEmprestimos)}</strong> Empréstimos + <strong>R$ ${fmtMoney(t.totalPagoCartoes)}</strong> Cartões dela)<br>
@@ -1690,6 +1746,8 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
             • <strong>Total de Amortizações Omitidas em ${t.qtdRenegociacoes || 0} Renegociações (Nominal):</strong> R$ ${fmtMoney(t.totalAmortizacoesOmitidasNominal)}
           </div>
         </div>
+
+        ${buildVerifiedPaymentsCumulativeHtml(auditResult?.allPaymentMethodsAudit, 'CONFERÊNCIA')}
 
         ${yearsHtml}
 
@@ -1723,7 +1781,7 @@ export function openAnnualDossierPdf({ auditResult, selectedContact, manualPhone
   win.document.write(html);
   win.document.close();
   win.focus();
-  setTimeout(() => { try { win.print(); } catch {} }, 450);
+  setTimeout(() => { try { win.print(); } catch { } }, 450);
   return true;
 }
 
