@@ -725,6 +725,184 @@ html, body, .app-shell, .screen {
   text-shadow: 0 0 10px rgba(255, 160, 0, 0.4) !important;
 }
 
+/* ==============================================================================
+   MODO DESKTOP WIDESCREEN EXCLUSIVO — 3 - PERÍCIA FINANCEIRA & AMORTIZAÇÕES (IA)
+   Ativado SOMENTE quando o usuário abre a Perícia Financeira (não altera o resto do app)
+   ============================================================================== */
+body.forensic-desktop-active {
+  overflow: hidden !important;
+}
+
+.forensic-desktop-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 65% 45% at 10% 0%, rgba(16, 185, 129, 0.13), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 92% 4%, rgba(56, 189, 248, 0.12), transparent 60%),
+    radial-gradient(ellipse 50% 45% at 50% 100%, rgba(124, 58, 237, 0.08), transparent 65%),
+    #040711;
+  color: #F8FAFC;
+  overflow: hidden;
+  animation: forensicFadeIn 0.22s ease-out;
+}
+
+@keyframes forensicFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.forensic-desktop-topbar {
+  flex-shrink: 0;
+  width: 100%;
+  background: rgba(8, 13, 25, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.42);
+  z-index: 20;
+}
+
+.forensic-desktop-topbar-inner {
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: 12px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.forensic-desktop-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: #F8FAFC;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.forensic-desktop-back-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(56, 189, 248, 0.55);
+  transform: translateX(-2px);
+}
+
+.forensic-desktop-divider {
+  width: 1px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.forensic-desktop-logo-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(2, 132, 199, 0.28));
+  border: 1.5px solid rgba(0, 229, 155, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 0 18px rgba(0, 229, 155, 0.22);
+  flex-shrink: 0;
+}
+
+.forensic-desktop-env-pill {
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  background: linear-gradient(135deg, rgba(0, 229, 155, 0.22), rgba(56, 189, 248, 0.22));
+  border: 1px solid rgba(0, 229, 155, 0.45);
+  color: #6EE7B7;
+}
+
+.forensic-desktop-fs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7DD3FC;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.forensic-desktop-fs-btn:hover {
+  background: rgba(56, 189, 248, 0.26);
+  color: #ffffff;
+}
+
+.forensic-desktop-main {
+  flex: 1;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 26px 28px 64px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56, 189, 248, 0.45) rgba(15, 23, 42, 0.6);
+}
+
+.forensic-desktop-main::-webkit-scrollbar {
+  width: 9px;
+}
+.forensic-desktop-main::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.65);
+}
+.forensic-desktop-main::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.55), rgba(56, 189, 248, 0.55));
+  border-radius: 99px;
+}
+
+.forensic-desktop-stage {
+  max-width: 1480px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Melhorias visuais exclusivas de desktop dentro da estação pericial */
+.forensic-desktop-stage input:not([type="checkbox"]):not([type="radio"]),
+.forensic-desktop-stage select,
+.forensic-desktop-stage textarea {
+  margin-bottom: 0;
+}
+
+.forensic-desktop-stage table tr {
+  transition: background 0.12s ease;
+}
+
+.forensic-desktop-stage table tbody tr:hover {
+  background: rgba(56, 189, 248, 0.08) !important;
+}
+
+@media (max-width: 768px) {
+  .forensic-desktop-topbar-inner {
+    padding: 10px 14px;
+  }
+  .forensic-desktop-divider {
+    display: none;
+  }
+  .forensic-desktop-main {
+    padding: 14px 12px 48px 12px;
+  }
+}
+
 
 
 

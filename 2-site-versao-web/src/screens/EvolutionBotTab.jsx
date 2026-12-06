@@ -30,6 +30,7 @@ import {
 } from '../lib/evolutionApi';
 import { supabase } from '../lib/supabase';
 import { FinancialDebtAuditTab } from './FinancialDebtAuditTab';
+import DesktopForensicWorkspace from '../components/DesktopForensicWorkspace';
 
 function initials(name) {
   return (name || '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -2813,8 +2814,8 @@ export function EvolutionBotTab({ users, reload, subMode, onSubModeChange }) {
         </div>
       )}
 
-      {/* BOTÃO DE VOLTAR NO TOPO QUANDO QUALQUER OPÇÃO ESTIVER ABERTA */}
-      {mainMode !== null && (
+      {/* BOTÃO DE VOLTAR NO TOPO QUANDO QUALQUER OPÇÃO ESTIVER ABERTA (EXCETO PERÍCIA QUE ABRE EM MODO DESKTOP TELA CHEIA) */}
+      {mainMode !== null && mainMode !== 'financial_audit' && (
         <div style={{
           display: 'flex',
           alignItems: 'center',
@@ -2849,9 +2850,7 @@ export function EvolutionBotTab({ users, reload, subMode, onSubModeChange }) {
           <div style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--teal)' }}>
             {mainMode === 'saved_numbers'
               ? '📌 1 - Descobrir Número Salvo'
-              : mainMode === 'mass_dispatch'
-              ? '🚀 2 - Envio de Mensagem em Massa'
-              : '⚖️ 3 - Perícia Financeira & Amortizações (IA)'}
+              : '🚀 2 - Envio de Mensagem em Massa'}
           </div>
         </div>
       )}
@@ -2868,11 +2867,16 @@ export function EvolutionBotTab({ users, reload, subMode, onSubModeChange }) {
       )}
 
       {mainMode === 'financial_audit' && (
-        <FinancialDebtAuditTab 
-          status={status} 
-          setShowConnectModal={setShowConnectModal} 
-          config={config} 
-        />
+        <DesktopForensicWorkspace
+          onBack={() => setMainMode(null)}
+          status={status}
+        >
+          <FinancialDebtAuditTab
+            status={status}
+            setShowConnectModal={setShowConnectModal}
+            config={config}
+          />
+        </DesktopForensicWorkspace>
       )}
 
       {mainMode === 'saved_numbers' && (
