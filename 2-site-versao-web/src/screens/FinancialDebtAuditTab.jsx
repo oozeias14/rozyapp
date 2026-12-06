@@ -10,11 +10,15 @@ import {
 import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliationPanel';
 import NegotiatedVsBilledPanel from '../components/NegotiatedVsBilledPanel';
 import ExecutiveSummaryView from '../components/ExecutiveSummaryView';
+import AnnualDossierPanel from '../components/AnnualDossierPanel';
 import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
 import { auditAllPaymentMethods } from '../utils/allPaymentMethodsEngine';
+import { buildAnnualForensicDossier } from '../utils/annualForensicDossierEngine';
 import {
   openForensicReportPdf,
-  downloadForensicReportWord
+  downloadForensicReportWord,
+  openAnnualDossierPdf,
+  downloadAnnualDossierWord
 } from '../utils/forensicReportGenerator';
 import {
   buildRealDeduplicatedLoans,
@@ -5318,6 +5322,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         excludeFivePercentInterest,
         appliedMonthlyRatePct: effectiveMonthlyRatePct,
         combinedDialogForRecalc: combinedDialogForLoanVsCard,
+        annualForensicDossier: buildAnnualForensicDossier({
+          fullDialog: combinedDialogForLoanVsCard,
+          realLoans: activeDebts,
+          negotiatedVsBilledAudit,
+          loanVsCardAudit,
+          allPaymentMethodsAudit
+        }),
         totalJurosDevidos: totalInterestDue,
         totalJurosCobrados: totalInterestChargedByCreditor,
         totalAmortizado: totalPrincipalAmortized,
@@ -6204,14 +6215,104 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         XLSX.utils.book_append_sheet(wb, wsPm, 'Todas Formas Pagamento');
       }
 
+      // ABAS SEPARADAS ANO A ANO (2021..2026 — EMPRÉSTIMOS, RENEGOCIAÇÕES, AMORTIZAÇÕES OMITIDAS, PAGAMENTOS MÊS A MÊS)
+      if (auditResult.annualForensicDossier?.years?.length > 0) {
+        appendAnnualDossierSheetsToWorkbook(wb, auditResult.annualForensicDossier);
+      }
+
       const safePhone = (selectedContact?.phone || manualPhone || 'credor').replace(/\D/g, '');
       const filename = `pericia_financeira_${auditResult.executionMode}_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
       XLSX.writeFile(wb, filename);
-      addLog(`📥 Planilha Excel oficial "${filename}" baixada com sucesso!`, 'success');
+      addLog(`📥 Planilha Excel oficial "${filename}" baixada com sucesso (incluindo 1 aba por ano)!`, 'success');
 
     } catch (exportErr) {
       alert('Erro ao exportar planilha Excel: ' + exportErr.message);
     }
+  }
+
+  function appendAnnualDossierSheetsToWorkbook(wb, dossier) {
+    if (!dossier?.years?.length) return;
+    for (const y of dossier.years) {
+      const rows = [
+        [`DOSSIÊ PERICIAL DETALHADO — ANO ${y.year} (VALORES NOMINAIS SEM JUROS ADICIONADOS)`],
+        [`Empréstimos (${y.summary.qtdEmprestimos}): R$ ${y.summary.totalPrincipalEmprestimos.toFixed(2)}`, `Excesso Parcelas: R$ ${y.summary.totalExcessoParcelasNominal.toFixed(2)}`, `Amortiz. Omitidas: R$ ${y.summary.totalAmortizacaoOmitidaNominal.toFixed(2)}`, `Pago Empr.: R$ ${y.summary.totalPagoEmprestimos.toFixed(2)}`, `Pago Cartões: R$ ${y.summary.totalPagoCartoes.toFixed(2)}`, `Total Ano: R$ ${y.summary.totalPagoGeral.toFixed(2)}`],
+        [],
+        [`A) EMPRÉSTIMOS DE ${y.year} (CONTRATADO × COBRADO — SEM JUROS EXTRAS)`],
+        ['Data', 'Empréstimo / Operação', 'Principal (R$)', 'Parcela Mensal (R$)', 'Qtd. Contratada', 'Qtd. Cobrada', 'Parcelas Extras', 'Cobrado a Mais Nominal (R$)', 'Irregularidade / Prova'],
+        ...(y.loans.length > 0
+          ? y.loans.map(l => [l.dateBr, l.nome, l.principal, l.valorParcela, l.parcelasContratadas, l.parcelasCobradas, l.parcelasExtras, l.diferencaNominal, l.tituloIrregularidade])
+          : [['-', `Nenhum novo empréstimo principal registrado na origem em ${y.year}`, 0, 0, 0, 0, 0, 0, '-']]),
+        [],
+        [`B) RENEGOCIAÇÕES DE ${y.year} (DE ONDE PARTIU, COMO OCORREU E VALORES MENSAIS)`],
+        ['Data', 'Hora', 'Renegociação', 'De Onde Partiu', 'Como Ocorreu', 'Antes (Parcelas)', 'Depois (Parcelas)', 'Mensal Depois (R$)', 'Diferença Nominal (R$)', 'Prova Literal'],
+        ...(y.renegotiations.length > 0
+          ? y.renegotiations.map(r => [r.dateBr, r.time, r.titulo, r.deOndePartiu, r.comoOcorreu, r.parcelasAntes, r.parcelasDepois, r.valorMensalDepois, r.diferencaNominal, r.evidenciaLiteral])
+          : [['-', '-', `Nenhuma renegociação registrada em ${y.year}`, '-', '-', '-', '-', 0, 0, '-']]),
+        [],
+        [`C) AMORTIZAÇÕES OMITIDAS EM CADA RENEGOCIAÇÃO DE ${y.year}`],
+        ['Data', 'Renegociação', 'Já Pago Antes (R$)', 'Saldo Correto (R$)', 'Cobrado pela Estela (R$)', 'Amortização Omitida (R$)', 'Explicação Detalhada', 'Prova Literal'],
+        ...(y.omittedAmortizations.length > 0
+          ? y.omittedAmortizations.map(a => [a.dateBr, a.renegociacaoTitulo, a.valorJaPagoAntes, a.saldoNominalCorreto, a.saldoCobradoEstela, a.amortizacaoOmitidaNominal, a.explicacaoDetalhada, a.evidenciaLiteral])
+          : [['-', `Nenhuma amortização omitida em renegociação em ${y.year}`, 0, 0, 0, 0, '-', '-']]),
+        [],
+        [`D) PAGAMENTOS MENSAIS ESPECIFICADOS DE ${y.year} (MÊS A MÊS — EMPRÉSTIMOS × CARTÕES SEPARADOS)`],
+        ['Mês', 'Data / Hora', 'Modalidade', 'Empréstimos (R$)', 'Cartões Dela (R$)', 'Outros (R$)', 'Total (R$)', 'Especificação / Comprovante']
+      ];
+
+      for (const mo of y.months) {
+        rows.push([`RESUMO ${mo.monthLabel.toUpperCase()} (${mo.qtdPagamentos} pagtos)`, '', 'SUBTOTAL MÊS', mo.totalEmprestimos, mo.totalCartoes, mo.totalOutros, mo.totalMes, '']);
+        for (const p of mo.payments) {
+          rows.push([mo.monthLabel, `${p.dateBr} ${p.time}`, p.modalidade, p.valorEmprestimo, p.valorCartao, p.valorOutros, p.valorTotal, p.detalhe]);
+        }
+      }
+      rows.push([`TOTAL ${y.year}`, '', `${y.summary.qtdPagamentos} pagtos`, y.summary.totalPagoEmprestimos, y.summary.totalPagoCartoes, y.summary.totalPagoOutros, y.summary.totalPagoGeral, '']);
+
+      const wsY = XLSX.utils.aoa_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, wsY, `Ano ${y.year}`);
+    }
+  }
+
+  function exportAnnualDossierToExcel() {
+    if (!auditResult?.annualForensicDossier?.years?.length) {
+      alert('Execute a perícia primeiro para gerar o Excel separado por ano.');
+      return;
+    }
+    try {
+      const wb = XLSX.utils.book_new();
+      const d = auditResult.annualForensicDossier;
+      const t = d.totals;
+      const resumoRows = [
+        ['DOSSIÊ ANUAL DETALHADO (2021–2026) — SEM JUROS ADICIONADOS (NO QUE A ESTELA DITOU)'],
+        [`Emitido em: ${new Date().toLocaleString('pt-BR')}`],
+        [],
+        ['Ano', 'Qtd. Empr.', 'Principal Empr. (R$)', 'Excesso Parc. Nominal (R$)', 'Renegociações', 'Amortiz. Omitidas (R$)', 'Qtd. Pagtos', 'Pago Empréstimos (R$)', 'Pago Cartões (R$)', 'Pago Outros (R$)', 'Total Pago Ano (R$)'],
+        ...d.years.map(y => [
+          y.year, y.summary.qtdEmprestimos, y.summary.totalPrincipalEmprestimos, y.summary.totalExcessoParcelasNominal,
+          y.summary.qtdRenegociacoes, y.summary.totalAmortizacaoOmitidaNominal, y.summary.qtdPagamentos,
+          y.summary.totalPagoEmprestimos, y.summary.totalPagoCartoes, y.summary.totalPagoOutros, y.summary.totalPagoGeral
+        ]),
+        ['TOTAL GERAL', t.qtdEmprestimos, t.totalPrincipalEmprestimos, t.totalExcessoParcelasNominal, t.qtdRenegociacoes, t.totalAmortizacoesOmitidasNominal, t.qtdPagamentos, t.totalPagoEmprestimos, t.totalPagoCartoes, t.totalPagoOutros, t.totalPagoGeral]
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumoRows), 'Resumo 2021-2026');
+      appendAnnualDossierSheetsToWorkbook(wb, d);
+
+      const safePhone = (selectedContact?.phone || manualPhone || 'credor').replace(/\D/g, '');
+      const filename = `Dossie_Anual_Separado_2021_2026_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      XLSX.writeFile(wb, filename);
+      addLog(`📊 Excel Dossiê Ano a Ano "${filename}" baixado (1 aba separada para cada ano)!`, 'success');
+    } catch (e) {
+      alert('Erro ao gerar Excel Ano a Ano: ' + e.message);
+    }
+  }
+
+  function exportAnnualDossierToPdf() {
+    const ok = openAnnualDossierPdf({ auditResult, selectedContact, manualPhone });
+    if (ok) addLog('📑 PDF do Dossiê Anual Detalhado (2021–2026 — Sem Juros Extras) aberto para salvar!', 'success');
+  }
+
+  function exportAnnualDossierToWord() {
+    const fn = downloadAnnualDossierWord({ auditResult, selectedContact, manualPhone });
+    if (fn) addLog(`📄 Word do Dossiê Anual Detalhado "${fn}" baixado com sucesso!`, 'success');
   }
 
   // ── GERADOR DE LAUDO OFICIAL EM WORD (.DOC) — RESUMIDO (ATÉ 5 PÁGS) OU COMPLETO ──
@@ -9785,6 +9886,26 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 >
                   📚 Modo Completo (Perícia Integral)
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setResultViewMode('dossie_anual')}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: 9,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 900,
+                    fontSize: 13,
+                    background: resultViewMode === 'dossie_anual'
+                      ? 'linear-gradient(135deg, #7C3AED, #6D28D9)'
+                      : 'transparent',
+                    color: resultViewMode === 'dossie_anual' ? '#ffffff' : '#C4B5FD',
+                    boxShadow: resultViewMode === 'dossie_anual' ? '0 4px 14px rgba(124, 58, 237, 0.45)' : 'none',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  📂 Dossiê Ano a Ano (Sem Juros)
+                </button>
               </div>
             </div>
 
@@ -9968,6 +10089,47 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
                 <button
                   type="button"
+                  onClick={exportAnnualDossierToPdf}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 14px',
+                    borderRadius: 9,
+                    background: 'linear-gradient(135deg, #7C3AED, #6D28D9)',
+                    color: '#ffffff',
+                    fontSize: 12,
+                    fontWeight: 900,
+                    border: 'none',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(124, 58, 237, 0.35)'
+                  }}
+                >
+                  <span>📂</span> PDF Dossiê Ano a Ano (Sem Juros)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={exportAnnualDossierToExcel}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '10px 14px',
+                    borderRadius: 9,
+                    background: 'rgba(124, 58, 237, 0.16)',
+                    border: '1px solid rgba(167, 139, 250, 0.5)',
+                    color: '#DDD6FE',
+                    fontSize: 12,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>📊</span> Excel Ano a Ano (1 Aba/Ano)
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => {
                     setShowAuditProgressModal(true);
                     setLiveModalTab('dialogue');
@@ -9993,7 +10155,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </div>
           </div>
 
-          {resultViewMode === 'resumida' ? (
+          {resultViewMode === 'dossie_anual' ? (
+            <AnnualDossierPanel
+              dossier={auditResult.annualForensicDossier}
+              onDownloadPdfDossier={exportAnnualDossierToPdf}
+              onDownloadWordDossier={exportAnnualDossierToWord}
+              onDownloadExcelDossier={exportAnnualDossierToExcel}
+            />
+          ) : resultViewMode === 'resumida' ? (
             <ExecutiveSummaryView
               auditResult={auditResult}
               selectedContact={selectedContact}

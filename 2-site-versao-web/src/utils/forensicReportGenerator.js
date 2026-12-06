@@ -1461,3 +1461,289 @@ export function downloadForensicReportWord({ auditResult, selectedContact, manua
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   return filename;
 }
+
+/**
+ * Monta o HTML editorial do DOSSIÊ ANUAL DETALHADO (ANO A ANO: 2021–2026, SEM JUROS EXTRAS)
+ * contendo para CADA ANO separado:
+ *   A) Empréstimos (data, valor, parcela, qtd. contratada × qtd. cobrada)
+ *   B) Renegociações (como e de onde partiu cada uma, datas e valores mensais)
+ *   C) Amortizações omitidas em cada renegociação (datas e valores detalhados)
+ *   D) Pagamentos mensais especificados mês a mês (Empréstimos × Cartões separados)
+ */
+export function buildAnnualDossierReportHtml({ auditResult, selectedContact, manualPhone, forWord = false }) {
+  const dossier = auditResult?.annualForensicDossier;
+  const m = extractExecutiveMetrics(auditResult, selectedContact, manualPhone);
+  const nowStr = new Date().toLocaleString('pt-BR');
+  const t = dossier?.totals || {};
+  const years = dossier?.years || [];
+
+  const yearsHtml = years.map((y, yIdx) => `
+    <div class="sec-title ${yIdx > 0 ? 'page-break' : ''}">
+      <span class="sec-num">ANO ${escHtml(y.year)}</span>
+      Dossiê Integral de ${escHtml(y.year)} — Empréstimos, Renegociações, Amortizações Omitidas &amp; Pagamentos Mês a Mês
+    </div>
+
+    <div class="kpi-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 9px;">
+      <div class="kpi-card sky">
+        <div class="kpi-label">Empréstimos (${y.summary.qtdEmprestimos})</div>
+        <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(y.summary.totalPrincipalEmprestimos)}</div>
+        <div class="kpi-sub">Excesso parc.: +R$ ${fmtMoney(y.summary.totalExcessoParcelasNominal)}</div>
+      </div>
+      <div class="kpi-card rose">
+        <div class="kpi-label">Amortiz. Omitidas (${y.summary.qtdAmortizacoesOmitidas})</div>
+        <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(y.summary.totalAmortizacaoOmitidaNominal)}</div>
+        <div class="kpi-sub">${y.summary.qtdRenegociacoes} renegociação(ões)</div>
+      </div>
+      <div class="kpi-card emerald">
+        <div class="kpi-label">Pago Empréstimos</div>
+        <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(y.summary.totalPagoEmprestimos)}</div>
+        <div class="kpi-sub">${y.summary.qtdMesesComPagamento} mês(es) ativos</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">Pago Cartões Dela</div>
+        <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(y.summary.totalPagoCartoes)}</div>
+        <div class="kpi-sub">Total ano: R$ ${fmtMoney(y.summary.totalPagoGeral)}</div>
+      </div>
+    </div>
+
+    <div style="font-weight:900;font-size:8.6pt;color:#0369a1;margin:8px 0 4px 0;">
+      A) Empréstimos de ${escHtml(y.year)} (Datas, Valores, Qtd. Contratada × Qtd. Cobrada — Sem Juros Extras)
+    </div>
+    ${y.loans.length === 0 ? `<div class="callout">Nenhum novo empréstimo principal registrado na origem em ${escHtml(y.year)}.</div>` : `
+      <table class="compact">
+        <thead>
+          <tr>
+            <th class="ctr">Data</th>
+            <th>Empréstimo / Operação</th>
+            <th class="num">Principal</th>
+            <th class="num">Parcela</th>
+            <th class="ctr">Contratada</th>
+            <th class="ctr">Cobrada</th>
+            <th class="num">Excesso Nominal</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${y.loans.map(l => `
+            <tr>
+              <td class="ctr" style="white-space:nowrap;">${escHtml(l.dateBr)}</td>
+              <td><strong>${escHtml(l.nome)}</strong>${l.irregular ? `<br><span style="color:#be123c;font-size:7pt;">${escHtml(l.tituloIrregularidade)}</span>` : ''}</td>
+              <td class="num"><strong>R$ ${fmtMoney(l.principal)}</strong></td>
+              <td class="num">${l.valorParcela > 0 ? `R$ ${fmtMoney(l.valorParcela)}` : '-'}</td>
+              <td class="ctr">${l.parcelasContratadas > 0 ? `${l.parcelasContratadas}x` : '-'}</td>
+              <td class="ctr" style="color:${l.parcelasExtras > 0 ? '#be123c' : '#334155'};font-weight:700;">${l.parcelasCobradas > 0 ? `${l.parcelasCobradas}x` : '-'}${l.parcelasExtras > 0 ? ` (+${l.parcelasExtras}x)` : ''}</td>
+              <td class="num" style="color:${l.diferencaNominal > 0 ? '#be123c' : '#64748b'};font-weight:700;">R$ ${fmtMoney(l.diferencaNominal)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `}
+
+    ${y.renegotiations.length > 0 ? `
+      <div style="font-weight:900;font-size:8.6pt;color:#b45309;margin:10px 0 4px 0;">
+        B) Renegociações de ${escHtml(y.year)} — Como e De Onde Partiu Cada Uma (Datas e Valores Mensais)
+      </div>
+      ${y.renegotiations.map(r => `
+        <div class="callout warn" style="margin-bottom:6px;">
+          <strong>${escHtml(r.dateBr)} (${escHtml(r.time)}) — ${escHtml(r.titulo)}</strong><br>
+          <strong>De onde partiu:</strong> ${escHtml(r.deOndePartiu)}<br>
+          <strong>Como ocorreu:</strong> ${escHtml(r.comoOcorreu)}<br>
+          <strong>Valores mensais:</strong> Antes: ${escHtml(r.parcelasAntes)} | Depois: ${escHtml(r.parcelasDepois)} (Mensal: R$ ${fmtMoney(r.valorMensalDepois)}/mês${r.diferencaNominal > 0 ? ` | Diferença nominal: +R$ ${fmtMoney(r.diferencaNominal)}` : ''})<br>
+          <span style="font-size:7.2pt;color:#475569;"><em>Prova literal: ${escHtml(r.evidenciaLiteral)}</em></span>
+        </div>
+      `).join('')}
+    ` : ''}
+
+    ${y.omittedAmortizations.length > 0 ? `
+      <div style="font-weight:900;font-size:8.6pt;color:#be123c;margin:10px 0 4px 0;">
+        C) Amortizações que Deveriam Ter Sido Feitas e Foram Omitidas em ${escHtml(y.year)}
+      </div>
+      <table class="compact">
+        <thead>
+          <tr>
+            <th class="ctr">Data</th>
+            <th>Renegociação &amp; Detalhamento da Omissão</th>
+            <th class="num">Já Pago Antes</th>
+            <th class="num">Saldo Correto</th>
+            <th class="num">Cobrado Estela</th>
+            <th class="num">Amortiz. Omitida</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${y.omittedAmortizations.map(a => `
+            <tr>
+              <td class="ctr" style="white-space:nowrap;">${escHtml(a.dateBr)}</td>
+              <td>
+                <strong>${escHtml(a.renegociacaoTitulo)}</strong><br>
+                ${escHtml(a.explicacaoDetalhada)}<br>
+                <span style="font-size:7pt;color:#475569;"><em>${escHtml(a.evidenciaLiteral)}</em></span>
+              </td>
+              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(a.valorJaPagoAntes)}</td>
+              <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(a.saldoNominalCorreto)}</td>
+              <td class="num" style="color:#b45309;font-weight:700;">R$ ${fmtMoney(a.saldoCobradoEstela)}</td>
+              <td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(a.amortizacaoOmitidaNominal)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    ` : ''}
+
+    <div style="font-weight:900;font-size:8.6pt;color:#047857;margin:10px 0 4px 0;">
+      D) Pagamentos Mensais Especificados de ${escHtml(y.year)} — Empréstimos × Cartões Separados Mês a Mês
+    </div>
+    ${y.months.length === 0 ? `<div class="callout">Nenhum pagamento registrado em ${escHtml(y.year)}.</div>` : `
+      <table class="compact">
+        <thead>
+          <tr>
+            <th>Mês (${escHtml(y.year)})</th>
+            <th class="ctr">Qtd.</th>
+            <th class="num">Empréstimos (R$)</th>
+            <th class="num">Cartões Dela (R$)</th>
+            <th class="num">Outros (R$)</th>
+            <th class="num">Total do Mês (R$)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${y.months.map(mo => `
+            <tr style="background:#f8fafc;">
+              <td><strong>${escHtml(mo.monthLabel)}</strong></td>
+              <td class="ctr">${mo.qtdPagamentos}</td>
+              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(mo.totalEmprestimos)}</td>
+              <td class="num" style="color:#6d28d9;font-weight:700;">R$ ${fmtMoney(mo.totalCartoes)}</td>
+              <td class="num">R$ ${fmtMoney(mo.totalOutros)}</td>
+              <td class="num"><strong>R$ ${fmtMoney(mo.totalMes)}</strong></td>
+            </tr>
+            ${mo.payments.map(p => `
+              <tr>
+                <td style="padding-left:14px;font-size:7.2pt;color:#475569;">↳ ${escHtml(p.dateBr)} ${escHtml(p.time)} • ${escHtml(p.modalidade)}</td>
+                <td class="ctr" style="font-size:7pt;color:#64748b;">1</td>
+                <td class="num" style="font-size:7.3pt;color:#047857;">R$ ${fmtMoney(p.valorEmprestimo)}</td>
+                <td class="num" style="font-size:7.3pt;color:#6d28d9;">R$ ${fmtMoney(p.valorCartao)}</td>
+                <td class="num" style="font-size:7.3pt;">R$ ${fmtMoney(p.valorOutros)}</td>
+                <td class="num" style="font-size:7.3pt;">R$ ${fmtMoney(p.valorTotal)}</td>
+              </tr>
+            `).join('')}
+          `).join('')}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td>TOTAL DE ${escHtml(y.year)}</td>
+            <td class="ctr">${y.summary.qtdPagamentos}</td>
+            <td class="num" style="color:#047857;">R$ ${fmtMoney(y.summary.totalPagoEmprestimos)}</td>
+            <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(y.summary.totalPagoCartoes)}</td>
+            <td class="num">R$ ${fmtMoney(y.summary.totalPagoOutros)}</td>
+            <td class="num">R$ ${fmtMoney(y.summary.totalPagoGeral)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    `}
+  `).join('');
+
+  const htmlOpen = forWord
+    ? `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>`
+    : `<!DOCTYPE html><html lang="pt-BR">`;
+
+  return `
+    ${htmlOpen}
+    <head>
+      <meta charset="utf-8">
+      <title>Dossie Anual Detalhado (Sem Juros Extras) - ${escHtml(m.targetDisplay)}</title>
+      <style>${buildEditorialCss(false)}</style>
+    </head>
+    <body>
+      ${!forWord ? `
+        <div class="no-print-bar">
+          <div class="hint">
+            <span class="pill-mode">Dossiê Anual • Sem Juros Extras</span>
+            <strong>Salvar em PDF:</strong> clique no botão ao lado, selecione <strong>"Salvar como PDF"</strong> e marque <strong>"Gráficos de segundo plano"</strong>.
+          </div>
+          <button class="btn-print" onclick="window.print()">🖨️ Salvar Dossiê em PDF</button>
+        </div>
+      ` : ''}
+      <div class="sheet-container">
+        <div class="report-banner">
+          <div class="banner-top">
+            <div>
+              <div class="brand-eyebrow">ÓRBITA FORENSE • DOSSIÊ PERICIAL SEPARADO POR ANO (SEM JUROS ADICIONADOS)</div>
+              <h1 class="report-title">DOSSIÊ ANUAL DETALHADO (2021–2026)</h1>
+              <div class="report-subtitle">Empréstimos (Contratado × Cobrado), Origem das Renegociações, Amortizações Omitidas e Pagamentos Mês a Mês (Empréstimos × Cartões)</div>
+            </div>
+            <div class="mode-badge">SEM JUROS EXTRAS<br>NO QUE ESTELA DITOU</div>
+          </div>
+          <div class="banner-meta">
+            <div><strong>Credor:</strong> ${escHtml(m.targetName)} (${escHtml(m.targetDisplay)})</div>
+            <div><strong>Emissão:</strong> ${escHtml(nowStr)}</div>
+            <div><strong>Anos:</strong> ${years.map(y => y.year).join(', ')}</div>
+            <div><strong>Pagamentos:</strong> ${t.qtdPagamentos || 0} (R$ ${fmtMoney(t.totalPagoGeral)})</div>
+          </div>
+        </div>
+
+        <div class="verdict-card ${t.rozyPagouAMaisSemJuros > 0 ? 'paid' : 'balance'}">
+          <div class="verdict-eyebrow">⚖ SÍNTESE NOMINAL GERAL (SEM JUROS ADICIONADOS — TRABALHANDO NO QUE A ESTELA DITOU)</div>
+          <div class="verdict-headline">
+            ${t.rozyPagouAMaisSemJuros > 0
+              ? `EMPRÉSTIMOS QUITADOS NO PRINCIPAL — Pagamentos em Empréstimos (R$ ${fmtMoney(t.totalPagoEmprestimos)}) superam o Principal Tomado (R$ ${fmtMoney(t.totalPrincipalEmprestimos)}) em +R$ ${fmtMoney(t.rozyPagouAMaisSemJuros)}`
+              : `Principal Tomado: R$ ${fmtMoney(t.totalPrincipalEmprestimos)} × Pago em Empréstimos: R$ ${fmtMoney(t.totalPagoEmprestimos)}`}
+          </div>
+          <div class="verdict-body">
+            • <strong>Total Geral Pago (Empréstimos + Cartões + Outros):</strong> R$ ${fmtMoney(t.totalPagoGeral)} (<strong>R$ ${fmtMoney(t.totalPagoEmprestimos)}</strong> Empréstimos + <strong>R$ ${fmtMoney(t.totalPagoCartoes)}</strong> Cartões dela)<br>
+            • <strong>Parcelas Esticadas / Cobradas Além do Contratado (Nominal, sem juros):</strong> R$ ${fmtMoney(t.totalExcessoParcelasNominal)}<br>
+            • <strong>Total de Amortizações Omitidas em ${t.qtdRenegociacoes || 0} Renegociações (Nominal):</strong> R$ ${fmtMoney(t.totalAmortizacoesOmitidasNominal)}
+          </div>
+        </div>
+
+        ${yearsHtml}
+
+        <div class="footer-sign">
+          <div>
+            <strong>ÓRBITA FORENSE • DOSSIÊ PERICIAL ANO A ANO</strong><br>
+            Trabalhando exclusivamente nos valores nominais ditados pela credora (sem juros extras adicionados).
+          </div>
+          <div style="text-align:right;">
+            <strong>Emitido em:</strong> ${escHtml(nowStr)}
+          </div>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+}
+
+export function openAnnualDossierPdf({ auditResult, selectedContact, manualPhone }) {
+  if (!auditResult?.annualForensicDossier) {
+    alert('Execute a perícia primeiro para gerar o Dossiê Anual.');
+    return false;
+  }
+  const win = window.open('', '_blank');
+  if (!win) {
+    alert('Permita popups no navegador para abrir o PDF do Dossiê Anual.');
+    return false;
+  }
+  const html = buildAnnualDossierReportHtml({ auditResult, selectedContact, manualPhone, forWord: false });
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { try { win.print(); } catch {} }, 450);
+  return true;
+}
+
+export function downloadAnnualDossierWord({ auditResult, selectedContact, manualPhone }) {
+  if (!auditResult?.annualForensicDossier) {
+    alert('Execute a perícia primeiro para baixar o Word do Dossiê Anual.');
+    return null;
+  }
+  const targetPhone = selectedContact?.phone || manualPhone || 'credor';
+  const safePhone = String(targetPhone).replace(/\D/g, '') || 'credor';
+  const html = buildAnnualDossierReportHtml({ auditResult, selectedContact, manualPhone, forWord: true });
+  const blob = new Blob(['\uFEFF', html], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const filename = `Dossie_Anual_Detalhado_2021_2026_${safePhone}_${new Date().toISOString().slice(0, 10)}.doc`;
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return filename;
+}
