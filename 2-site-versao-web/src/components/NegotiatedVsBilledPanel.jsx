@@ -12,6 +12,8 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
 
   const summary = negotiatedVsBilledAudit?.summary || {};
   const contracts = negotiatedVsBilledAudit?.contracts || [];
+  const isZeroRate = Number(summary.monthlyRatePct ?? 5) === 0;
+  const refDateBr = summary.dataReferenciaBr || '06/12/2026';
 
   const q = searchTerm.trim().toLowerCase();
 
@@ -70,7 +72,10 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
             <span>🎯</span> O Pulo do Gato: Confronto de Empréstimos Negociados na Origem × Lançados nas Cobranças
           </div>
           <div style={{ fontSize: 12.5, color: '#E2E8F0', marginTop: 6, lineHeight: 1.5 }}>
-            Varredura cronológica de todas as mensagens de texto e áudios transcritos comparando a <strong>palavra negociada na contratação</strong> (ex.: 9x, 10x) contra o <strong>número de parcelas e valores efetivamente lançados pela credora nas tabelas mensais de cobrança</strong> (ex.: esticados para 12x/13x, contador k/N travado em meses seguidos ou valor da parcela inflado sem acordo). Cálculo com <strong>5% a.m. simples linear</strong>, sem anatocismo e sem dobra.
+            Varredura cronológica de todas as mensagens de texto e áudios transcritos comparando a <strong>palavra negociada na contratação</strong> (ex.: 9x, 10x) contra o <strong>número de parcelas e valores efetivamente lançados pela credora nas tabelas mensais de cobrança</strong> (ex.: esticados para 12x/13x, contador k/N travado em meses seguidos ou valor da parcela inflado sem acordo).{' '}
+            {isZeroRate
+              ? <>Modo <strong>SEM OS 5% (0% a.m.)</strong> ativo: exibe apenas o valor nominal cobrado a mais.</>
+              : <>Cálculo atualizado com <strong>JUROS COMPOSTOS (juro sobre juro — 5% a.m. capitalizados mês a mês: M = P × 1,05^(dias/30))</strong> desde a alteração até <strong>{refDateBr}</strong>, sem dobra.</>}
           </div>
         </div>
 
@@ -122,10 +127,14 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
         </div>
 
         <div style={{ background: 'rgba(16, 185, 129, 0.13)', border: '1px solid rgba(16, 185, 129, 0.42)', borderRadius: 12, padding: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#34D399' }}>⚖️ TOTAL EXPURGADO (C/ 5% A.M. LINEAR)</div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 4 }}>{fmtBRL(summary.totalExpurgoComJuros5pct)}</div>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#34D399' }}>
+            {isZeroRate ? '⚖️ TOTAL INDEVIDO (SEM JUROS — 0%)' : `📈 TOTAL C/ JUROS COMPOSTOS 5% (ATÉ ${refDateBr})`}
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 4 }}>{fmtBRL(summary.totalComJurosCompostos ?? summary.totalExpurgoComJuros5pct)}</div>
           <div style={{ fontSize: 11, color: '#A7F3D0', marginTop: 3 }}>
-            Inclui +{fmtBRL(summary.totalJuros5pctLinear)} juros simples 5% a.m.
+            {isZeroRate
+              ? 'Modo 0% a.m. — somente nominal cobrado a mais'
+              : `Inclui +${fmtBRL(summary.totalJurosCompostos5pct ?? summary.totalJuros5pctLinear)} de juro sobre juro (5% a.m.)`}
           </div>
         </div>
       </div>
@@ -188,7 +197,10 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
               <th style={{ padding: 10 }}>Data Origem</th>
               <th style={{ padding: 10, color: '#34D399' }}>Negociado na Origem</th>
               <th style={{ padding: 10, color: '#F87171' }}>Lançado nas Cobranças</th>
-              <th style={{ padding: 10, textAlign: 'right', color: '#FBBF24' }}>A Mais (+Parc. / +R$)</th>
+              <th style={{ padding: 10, textAlign: 'right', color: '#FBBF24' }}>Nominal Indevido</th>
+              <th style={{ padding: 10, textAlign: 'right', color: '#34D399' }}>
+                {isZeroRate ? 'Total (0%)' : `Juros Compostos 5% (até ${refDateBr})`}
+              </th>
               <th style={{ padding: 10 }}>Status Pericial</th>
               <th style={{ padding: 10, textAlign: 'center' }}>Provas</th>
             </tr>
@@ -196,7 +208,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
           <tbody>
             {filteredContracts.length === 0 ? (
               <tr>
-                <td colSpan={8} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
+                <td colSpan={9} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
                   Nenhum contrato encontrado com este filtro. Rode a perícia completa com o histórico do WhatsApp e transcrições carregados.
                 </td>
               </tr>
@@ -248,11 +260,28 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
                           <div style={{ fontWeight: 900, color: '#FBBF24' }}>+{fmtBRL(c.diferencaIndevida)}</div>
                           <div style={{ fontSize: 10.5, color: '#FDE68A' }}>
                             {c.parcelasExcedentes > 0 ? `+${c.parcelasExcedentes} parcela${c.parcelasExcedentes > 1 ? 's' : ''}` : 'Valor inflado'}
-                            {c.juros5pctLinear > 0 ? ` (+${fmtBRL(c.juros5pctLinear)} 5% lin.)` : ''}
                           </div>
                         </>
                       ) : (
                         <span style={{ color: '#34D399', fontWeight: 800 }}>R$ 0,00</span>
+                      )}
+                    </td>
+                    <td style={{ padding: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {c.diferencaIndevida > 0 ? (
+                        isZeroRate ? (
+                          <span style={{ color: '#34D399', fontWeight: 900 }}>{fmtBRL(c.diferencaIndevida)}</span>
+                        ) : (
+                          <>
+                            <div style={{ fontWeight: 900, color: '#34D399', fontSize: 13 }}>
+                              {fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}
+                            </div>
+                            <div style={{ fontSize: 10.5, color: '#A7F3D0' }}>
+                              +{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} juros • {Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}m ({c.diasCorridosAteHoje || 0}d)
+                            </div>
+                          </>
+                        )
+                      ) : (
+                        <span style={{ color: 'var(--ink2)', fontSize: 11 }}>—</span>
                       )}
                     </td>
                     <td style={{ padding: 10, whiteSpace: 'nowrap' }}>
@@ -294,7 +323,15 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
 
                   {isOpen && (
                     <tr style={{ background: 'rgba(15, 23, 42, 0.85)' }}>
-                      <td colSpan={8} style={{ padding: 16 }}>
+                      <td colSpan={9} style={{ padding: 16 }}>
+                        {c.diferencaIndevida > 0 && !isZeroRate && (
+                          <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.4)', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: 12, color: '#D1FAE5', lineHeight: 1.5 }}>
+                            <strong>📈 Memória de Cálculo — Juros Compostos 5% a.m. (Juro sobre Juro até {refDateBr}):</strong>{' '}
+                            Nominal cobrado a mais <strong>{fmtBRL(c.diferencaIndevida)}</strong> × (1,05)^({c.diasCorridosAteHoje || 0} dias / 30 = {Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} meses, de {c.dataAlteracaoBr || c.dataNegociacaoBr} até {refDateBr}) ={' '}
+                            <strong style={{ color: '#34D399' }}>{fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}</strong>{' '}
+                            (juros compostos: +{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} | referência simples sem capitalização: {fmtBRL(c.totalSimplesRef)}).
+                          </div>
+                        )}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 12, marginBottom: 12 }}>
                           <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: 10, padding: 12 }}>
                             <div style={{ fontSize: 11, fontWeight: 900, color: '#34D399', marginBottom: 4 }}>

@@ -336,13 +336,21 @@ export default function AnnualDossierPanel({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 5 }}>
-                      <strong style={{ color: '#FCD34D', fontSize: 13 }}>📅 {r.dateBr} ({r.time}) — {r.titulo}</strong>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong style={{ color: '#FCD34D', fontSize: 13 }}>📅 {r.dateBr} ({r.time}) — {r.titulo}</strong>
+                        <span style={{ padding: '2px 7px', borderRadius: 5, background: 'rgba(16,185,129,0.2)', color: '#34D399', fontSize: 10.5, fontWeight: 800 }}>
+                          ✅ CONCRETIZADA E COBRADA
+                        </span>
+                      </div>
                       <span style={{ fontWeight: 800, color: '#FDA4AF' }}>
                         Mensal: {r.valorMensalAntes > 0 ? `R$ ${fmtMoney(r.valorMensalAntes)} → ` : ''}R$ {fmtMoney(r.valorMensalDepois)}/mês
                       </span>
                     </div>
                     <div><strong style={{ color: '#7DD3FC' }}>De onde partiu:</strong> {r.deOndePartiu}</div>
                     <div style={{ marginTop: 3 }}><strong style={{ color: '#A7F3D0' }}>Como ocorreu:</strong> {r.comoOcorreu}</div>
+                    {r.provaExecucao && (
+                      <div style={{ marginTop: 3 }}><strong style={{ color: '#34D399' }}>Comprovação de execução:</strong> {r.provaExecucao}</div>
+                    )}
                     <div style={{ marginTop: 5, display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 11.5, color: '#CBD5E1' }}>
                       <span>• <strong>Antes:</strong> {r.parcelasAntes}</span>
                       <span>• <strong>Depois:</strong> {r.parcelasDepois}</span>

@@ -552,13 +552,43 @@ function detectVerifiedClassicStretchCases(dialog = []) {
  */
 export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDateIso = '', options = {}) {
   const appliedRatePct = Number(options?.monthlyRatePct) === 0 ? 0 : Number(options?.monthlyRatePct ?? 5.0);
-  const dailyRate = (appliedRatePct / 100) / 30;
+  const monthlyRateFrac = appliedRatePct / 100;
+  const dailyRate = monthlyRateFrac / 30;
   const mentions = extractInstallmentMentions(fullDialog);
   const clusters = buildDynamicContractsFromMentions(mentions);
   const verifiedCases = detectVerifiedClassicStretchCases(fullDialog);
 
-  const refIso = normalizeIsoDate(referenceDateIso) ||
-    (mentions.length ? mentions[mentions.length - 1].iso : new Date().toISOString().slice(0, 10));
+  // Data de referência: SEMPRE até a data de hoje (ex.: 06/12/2026) salvo override explícito
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const refIso = normalizeIsoDate(referenceDateIso) || todayIso;
+  const refBr = formatIsoToBr(refIso);
+
+  function computeCompoundOverpayment(principalOverpaid, startIso) {
+    const dias = Math.max(0, diffDaysIso(startIso, refIso) || 0);
+    const meses = round2(dias / 30);
+    if (principalOverpaid <= 0 || appliedRatePct <= 0 || dias <= 0) {
+      return {
+        diasCorridosAteHoje: dias,
+        mesesCorridosAteHoje: meses,
+        jurosCompostos: 0,
+        totalComJurosCompostos: round2(principalOverpaid),
+        jurosSimplesRef: 0,
+        totalSimplesRef: round2(principalOverpaid)
+      };
+    }
+    const fatorComposto = Math.pow(1 + monthlyRateFrac, dias / 30);
+    const totalComposto = round2(principalOverpaid * fatorComposto);
+    const jurosCompostos = round2(totalComposto - principalOverpaid);
+    const jurosSimplesRef = round2(principalOverpaid * dailyRate * dias);
+    return {
+      diasCorridosAteHoje: dias,
+      mesesCorridosAteHoje: meses,
+      jurosCompostos,
+      totalComJurosCompostos: totalComposto,
+      jurosSimplesRef,
+      totalSimplesRef: round2(principalOverpaid + jurosSimplesRef)
+    };
+  }
 
   const contracts = [];
   const coveredSignatures = new Set();
@@ -566,8 +596,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   // 1. Adiciona primeiro os casos emblemáticos comprovados no diálogo real
   for (const vc of verifiedCases) {
     coveredSignatures.add(`${vc.valorParcelaNegociado}|${vc.dataNegociacaoIso.slice(0, 4)}`);
-    const dias = Math.max(0, diffDaysIso(vc.dataAlteracaoIso || vc.dataNegociacaoIso, refIso) || 0);
-    const juros5Linear = appliedRatePct === 0 ? 0 : round2(vc.diferencaIndevida * dailyRate * Math.min(dias, 365));
+    const calc = computeCompoundOverpayment(vc.diferencaIndevida, vc.dataAlteracaoIso || vc.dataNegociacaoIso);
     const totalNegociado = round2(vc.parcelasNegociadas * vc.valorParcelaNegociado);
     const totalCobrado = round2(totalNegociado + vc.diferencaIndevida);
 
@@ -587,6 +616,10 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       horaNegociacao: vc.horaNegociacao,
       dataAlteracaoIso: vc.dataAlteracaoIso,
       dataAlteracaoBr: vc.dataAlteracaoBr,
+      dataReferenciaIso: refIso,
+      dataReferenciaBr: refBr,
+      diasCorridosAteHoje: calc.diasCorridosAteHoje,
+      mesesCorridosAteHoje: calc.mesesCorridosAteHoje,
       parcelasNegociadas: vc.parcelasNegociadas,
       valorParcelaNegociado: vc.valorParcelaNegociado,
       totalNegociado,
@@ -595,8 +628,13 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       totalCobrado,
       parcelasExcedentes: vc.parcelasExcedentes,
       diferencaIndevida: vc.diferencaIndevida,
-      juros5pctLinear: juros5Linear,
-      totalExpurgoComJuros5pct: round2(vc.diferencaIndevida + juros5Linear),
+      jurosCompostos5pct: calc.jurosCompostos,
+      totalComJurosCompostos: calc.totalComJurosCompostos,
+      jurosSimplesRef: calc.jurosSimplesRef,
+      totalSimplesRef: calc.totalSimplesRef,
+      juros5pctLinear: calc.jurosCompostos,
+      totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_ATE_HOJE' : 'SEM_JUROS_0PCT',
       tipoIrregularidade: vc.tipoIrregularidade,
       tituloIrregularidade: vc.tituloIrregularidade,
       evidenciaNegociacao: vc.evidenciaNegociacao,
@@ -705,8 +743,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
 
     const totalNegociado = round2(nNegociado * valNegociado);
     const totalCobrado = round2(totalNegociado + diferencaIndevida);
-    const dias = Math.max(0, diffDaysIso(alterEvt.iso, refIso) || 0);
-    const juros5Linear = (diferencaIndevida > 0 && appliedRatePct > 0) ? round2(diferencaIndevida * dailyRate * Math.min(dias, 365)) : 0;
+    const calc = computeCompoundOverpayment(diferencaIndevida, alterEvt.iso || originEvt.iso);
 
     const principalLabel = cl.principal > 0 ? ` R$ ${cl.principal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
     contracts.push({
@@ -719,6 +756,10 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       horaNegociacao: originEvt.time,
       dataAlteracaoIso: alterEvt.iso,
       dataAlteracaoBr: alterEvt.dateBr,
+      dataReferenciaIso: refIso,
+      dataReferenciaBr: refBr,
+      diasCorridosAteHoje: calc.diasCorridosAteHoje,
+      mesesCorridosAteHoje: calc.mesesCorridosAteHoje,
       parcelasNegociadas: nNegociado,
       valorParcelaNegociado: valNegociado,
       totalNegociado,
@@ -727,8 +768,13 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       totalCobrado,
       parcelasExcedentes,
       diferencaIndevida,
-      juros5pctLinear: juros5Linear,
-      totalExpurgoComJuros5pct: round2(diferencaIndevida + juros5Linear),
+      jurosCompostos5pct: calc.jurosCompostos,
+      totalComJurosCompostos: calc.totalComJurosCompostos,
+      jurosSimplesRef: calc.jurosSimplesRef,
+      totalSimplesRef: calc.totalSimplesRef,
+      juros5pctLinear: calc.jurosCompostos,
+      totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_ATE_HOJE' : 'SEM_JUROS_0PCT',
       tipoIrregularidade: tipo,
       tituloIrregularidade: titulo,
       evidenciaNegociacao: `[${originEvt.dateBr} ${originEvt.time}] ${originEvt.sender}: "${originEvt.quote}"`,
@@ -746,12 +792,12 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
     });
   }
 
-  // Ordena: irregularidades primeiro (maior prejuízo primeiro), depois conformes por data
+  // Ordena: irregularidades primeiro (maior prejuízo atualizado primeiro), depois conformes por data
   contracts.sort((a, b) => {
     const aIrr = a.tipoIrregularidade !== 'CONFORME_NEGOCIADO' ? 1 : 0;
     const bIrr = b.tipoIrregularidade !== 'CONFORME_NEGOCIADO' ? 1 : 0;
     if (aIrr !== bIrr) return bIrr - aIrr;
-    if (aIrr === 1) return b.diferencaIndevida - a.diferencaIndevida;
+    if (aIrr === 1) return b.totalComJurosCompostos - a.totalComJurosCompostos;
     return (a.dataNegociacaoIso || '').localeCompare(b.dataNegociacaoIso || '');
   });
 
@@ -762,11 +808,16 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   const totalCobradoGeral = round2(contracts.reduce((s, c) => s + c.totalCobrado, 0));
   const totalParcelasExcedentes = irregularContracts.reduce((s, c) => s + c.parcelasExcedentes, 0);
   const totalDiferencaIndevida = round2(irregularContracts.reduce((s, c) => s + c.diferencaIndevida, 0));
-  const totalJuros5pctLinear = round2(irregularContracts.reduce((s, c) => s + c.juros5pctLinear, 0));
-  const totalExpurgoComJuros5pct = round2(totalDiferencaIndevida + totalJuros5pctLinear);
+  const totalJurosCompostos5pct = round2(irregularContracts.reduce((s, c) => s + c.jurosCompostos5pct, 0));
+  const totalComJurosCompostos = round2(totalDiferencaIndevida + totalJurosCompostos5pct);
+  const totalJurosSimplesRef = round2(irregularContracts.reduce((s, c) => s + c.jurosSimplesRef, 0));
 
   return {
     summary: {
+      dataReferenciaIso: refIso,
+      dataReferenciaBr: refBr,
+      monthlyRatePct: appliedRatePct,
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_ATE_HOJE' : 'SEM_JUROS_0PCT',
       totalContratosAuditados: contracts.length,
       qtdComIrregularidade: irregularContracts.length,
       qtdConformes: conformContracts.length,
@@ -777,8 +828,11 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       totalNegociadoGeral,
       totalCobradoGeral,
       totalDiferencaIndevida,
-      totalJuros5pctLinear,
-      totalExpurgoComJuros5pct,
+      totalJurosCompostos5pct,
+      totalComJurosCompostos,
+      totalJurosSimplesRef,
+      totalJuros5pctLinear: totalJurosCompostos5pct,
+      totalExpurgoComJuros5pct: totalComJurosCompostos,
       totalMencoesAnalisadas: mentions.length
     },
     contracts

@@ -4945,7 +4945,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         addLog(
           excludeFivePercentInterest
             ? `🎯 PULO DO GATO (SEM JUROS 0%): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal sem juros).`
-            : `🎯 PULO DO GATO (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} cobrados indevidamente; c/ 5% a.m. linear = R$ ${ns.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
+            : `🎯 PULO DO GATO (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal; c/ JUROS COMPOSTOS 5% a.m. até ${ns.dataReferenciaBr || '06/12/2026'} = R$ ${(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
           ns.qtdComIrregularidade > 0 ? 'warn' : 'success'
         );
       }

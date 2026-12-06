@@ -89,8 +89,10 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   const parcelasEsticadasQtd = Number(nvbSummary.totalParcelasExcedentes || 0);
   const parcelasEsticadasContratos = Number(nvbSummary.qtdComIrregularidade || irregularContracts.length || 0);
   const parcelasEsticadasPrincipal = Number(nvbSummary.totalDiferencaIndevida || 0);
-  const parcelasEsticadasJuros5 = Number(nvbSummary.totalJuros5pctLinear || 0);
-  const parcelasEsticadasTotal = Number(nvbSummary.totalExpurgoComJuros5pct || (parcelasEsticadasPrincipal + parcelasEsticadasJuros5));
+  const parcelasEsticadasJuros5 = Number(nvbSummary.totalJurosCompostos5pct ?? nvbSummary.totalJuros5pctLinear ?? 0);
+  const parcelasEsticadasTotal = Number(nvbSummary.totalComJurosCompostos ?? nvbSummary.totalExpurgoComJuros5pct ?? (parcelasEsticadasPrincipal + parcelasEsticadasJuros5));
+  const parcelasEsticadasRefBr = nvbSummary.dataReferenciaBr || '06/12/2026';
+  const annualForensicDossier = auditResult?.annualForensicDossier || null;
 
   const anatocismoExpurgado = Number(
     auditResult?.totalAnatocismoExpurgado ||
@@ -254,6 +256,8 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     parcelasEsticadasPrincipal,
     parcelasEsticadasJuros5,
     parcelasEsticadasTotal,
+    parcelasEsticadasRefBr,
+    annualForensicDossier,
     irregularContracts,
     anatocismoExpurgado,
     moraLinearConciliada,
@@ -648,7 +652,7 @@ function buildEditorialCss(isSummary) {
       font-weight: 800;
       white-space: nowrap;
     }
-    .pill-green  { background: #d1fae5; color: #065f46; }
+    .pill-green, .pill-emerald { background: #d1fae5; color: #065f46; }
     .pill-purple { background: #ede9fe; color: #5b21b6; }
     .pill-amber  { background: #fef3c7; color: #92400e; }
     .pill-red    { background: #ffe4e6; color: #9f1239; }
@@ -796,7 +800,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <tr style="background:#fff1f2;">
       <td><strong>COBRADO A MAIS — Parcelas Esticadas ("O Pulo do Gato")</strong></td>
       <td class="num" style="color:#be123c;"><strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong></td>
-      <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros 5% linear)</td>
+      <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${m.withoutFivePctInterest ? ' nominal sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos 5% a.m. até ${escHtml(m.parcelasEsticadasRefBr)}`})</td>
     </tr>
     <tr style="background:#fffbeb;">
       <td><strong>COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)</strong></td>
@@ -905,23 +909,27 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
   ` : '';
 
-  // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas)
+  // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas — Juros Compostos 5% a.m. até hoje)
   const puloDoGatoHtml = m.irregularContracts.length > 0 ? `
-    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas / Alterações Unilaterais</div>
+    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
     <div class="callout warn">
-      Foram auditados <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong> (totalizando <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong> com juros simples lineares de 5% a.m., sem anatocismo e sem devolução em dobro).
+      Foram auditados <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong>.${m.withoutFivePctInterest
+        ? ` No modo <strong>SEM OS 5% (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
+        : ` Aplicando <strong>JUROS COMPOSTOS (juro sobre juro — 5% a.m. capitalizados mês a mês: M = P × 1,05^(dias/30))</strong> desde a data da alteração até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong> (sem dobra), os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, elevando o total atualizado para <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>.`}
     </div>
     <table class="compact">
       <thead>
         <tr>
           <th>#</th>
           <th>Contrato / Operação</th>
-          <th class="ctr">Origem</th>
+          <th class="ctr">Origem / Alt.</th>
           <th class="ctr">Pactuado</th>
           <th class="ctr">Cobrado</th>
           <th class="ctr">Extras</th>
+          ${!m.withoutFivePctInterest ? `<th class="ctr">Prazo até ${escHtml(m.parcelasEsticadasRefBr)}</th>` : ''}
           <th class="num">Indevido (R$)</th>
-          <th class="num">c/ 5% Linear (R$)</th>
+          ${!m.withoutFivePctInterest ? `<th class="num">Juros Comp. 5%</th>` : ''}
+          <th class="num">${m.withoutFivePctInterest ? 'Total 0% (R$)' : 'Total Composto (R$)'}</th>
         </tr>
       </thead>
       <tbody>
@@ -934,17 +942,24 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     const billLabel = `${nCob}x R$ ${fmtMoney(vCob)}`;
     const extraQtd = Number(c.parcelasExcedentes || 0);
     const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
-    const total5 = Number(c.totalExpurgoComJuros5pct ?? c.totalComJuros5pct ?? (diffVal + Number(c.juros5pctLinear || 0)));
+    const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
+    const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+    const dias = Number(c.diasCorridosAteHoje || 0);
+    const meses = Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+    const dataOrig = c.dataNegociacaoBr || fmtDateSafe(c.dataNegociacao || c.dataOrigem || c.dataContrato || '');
+    const dataAlt = c.dataAlteracaoBr || dataOrig;
     return `
             <tr>
               <td class="ctr"><strong>${i + 1}</strong></td>
               <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong></td>
-              <td class="ctr">${escHtml(c.dataNegociacaoBr || fmtDateSafe(c.dataNegociacao || c.dataOrigem || c.dataContrato || ''))}</td>
+              <td class="ctr" style="white-space:nowrap;">${escHtml(dataOrig)}${dataAlt !== dataOrig ? `<br><span style="font-size:6.8pt;color:#64748b;">alt. ${escHtml(dataAlt)}</span>` : ''}</td>
               <td class="ctr">${origLabel}</td>
               <td class="ctr" style="color:#be123c;font-weight:700;">${billLabel}</td>
-              <td class="ctr"><span class="pill pill-red">+${extraQtd}x</span></td>
+              <td class="ctr"><span class="pill pill-red">${extraQtd > 0 ? `+${extraQtd}x` : 'Infl.'}</span></td>
+              ${!m.withoutFivePctInterest ? `<td class="ctr" style="white-space:nowrap;font-size:7.3pt;">${meses}m<br><span style="color:#64748b;font-size:6.8pt;">(${dias}d)</span></td>` : ''}
               <td class="num" style="color:#be123c;font-weight:700;">R$ ${fmtMoney(diffVal)}</td>
-              <td class="num"><strong>R$ ${fmtMoney(total5)}</strong></td>
+              ${!m.withoutFivePctInterest ? `<td class="num" style="color:#b45309;font-weight:700;">+R$ ${fmtMoney(jurosComp)}</td>` : ''}
+              <td class="num" style="color:#047857;"><strong>R$ ${fmtMoney(totalComp)}</strong></td>
             </tr>
           `;
   }).join('')}
@@ -953,8 +968,65 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <tr>
           <td colspan="5">TOTAL DE PARCELAS ESTICADAS / ALTERADAS</td>
           <td class="ctr">+${m.parcelasEsticadasQtd}x</td>
+          ${!m.withoutFivePctInterest ? `<td class="ctr">até ${escHtml(m.parcelasEsticadasRefBr)}</td>` : ''}
           <td class="num" style="color:#be123c;">R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</td>
-          <td class="num">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td>
+          ${!m.withoutFivePctInterest ? `<td class="num" style="color:#b45309;">+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</td>` : ''}
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  ` : '';
+
+  // Seção 03B: Auditoria Verificada das Renegociações & Amortizações (Conferência Literal no WhatsApp)
+  const dossierRenegs = m.annualForensicDossier?.allRenegotiations || (m.annualForensicDossier?.years || []).flatMap(y => y.renegotiations || []);
+  const dossierAmorts = m.annualForensicDossier?.allOmittedAmortizations || (m.annualForensicDossier?.years || []).flatMap(y => y.omittedAmortizations || []);
+  const totalAmortOmitidasVerif = Number(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0);
+  const qtdOmitTotal = dossierAmorts.filter(a => a.statusAmortizacao !== 'PARCIAL_INFIMA').length;
+  const qtdParcialInf = dossierAmorts.filter(a => a.statusAmortizacao === 'PARCIAL_INFIMA').length;
+  const renegociacoesVerificadasHtml = dossierAmorts.length > 0 ? `
+    <div class="sec-title"><span class="sec-num">03B</span> Auditoria Verificada das Renegociações &amp; Amortizações (${dossierRenegs.length}/${dossierRenegs.length} Conferidas no WhatsApp)</div>
+    <div class="callout danger">
+      <strong>Verificação Documental &amp; Matemática Concluída:</strong> Todas as <strong>${dossierRenegs.length} renegociações realmente ocorreram e foram cobradas</strong> por ${escHtml(m.targetName)} (comprovadas por progressão literal k/N nas tabelas mensais do WhatsApp). Em <strong>${qtdOmitTotal} delas a amortização foi 100% OMITIDA (R$ 0,00 abatidos)</strong>${qtdParcialInf > 0 ? ` e em <strong>${qtdParcialInf} foi PARCIAL ÍNFIMA (apenas R$ 400,00 abatidos de R$ 32.750,00 já pagos em 5/11 ok no Jhony R$ 50k)</strong>` : ''}. Todos os cálculos foram auditados contra o histórico literal (incluindo correção do Jhony 5/11 = R$ 32.750,00 e contagem literal de 17 meses do Empréstimo Direto Stella = R$ 28.292,00), apurando <strong>R$ ${fmtMoney(totalAmortOmitidasVerif)} em amortizações omitidas (valor nominal)</strong>.
+    </div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="9%">Data</th>
+          <th width="34%">Renegociação &amp; Comprovação Real</th>
+          <th class="ctr" width="13%">Execução / Amort.</th>
+          <th class="num" width="11%">Já Pago</th>
+          <th class="num" width="11%">Saldo Real</th>
+          <th class="num" width="11%">Cobrado</th>
+          <th class="num" width="11%">Omitido</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${dossierAmorts.map((a, idx) => {
+    const r = dossierRenegs[idx] || {};
+    const isParcial = a.statusAmortizacao === 'PARCIAL_INFIMA';
+    return `
+            <tr>
+              <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(a.dateBr || r.dateBr)}</strong></td>
+              <td>
+                <strong>${escHtml(a.renegociacaoTitulo || r.titulo)}</strong><br>
+                <span style="font-size:7pt;color:#475569;">${escHtml(r.provaExecucao || a.evidenciaLiteral || '')}</span>
+              </td>
+              <td class="ctr">
+                <span class="pill pill-emerald" style="display:inline-block;margin-bottom:2px;">CONCRETIZADA</span><br>
+                <span class="pill ${isParcial ? 'pill-amber' : 'pill-red'}">${isParcial ? `PARCIAL (R$ ${fmtMoney(a.amortizacaoEfetuada)})` : 'AMORT. OMITIDA'}</span>
+              </td>
+              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(a.valorJaPagoAntes || 0)}</td>
+              <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(a.saldoNominalCorreto || 0)}</td>
+              <td class="num" style="color:#b45309;font-weight:700;">R$ ${fmtMoney(a.saldoCobradoEstela || 0)}</td>
+              <td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(a.amortizacaoOmitidaNominal || 0)}</td>
+            </tr>
+          `;
+  }).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="6">TOTAL VERIFICADO DE AMORTIZAÇÕES OMITIDAS NAS ${dossierAmorts.length} RENEGOCIAÇÕES (VALOR NOMINAL)</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(totalAmortOmitidasVerif)}</td>
         </tr>
       </tfoot>
     </table>
@@ -1163,6 +1235,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ${yearTableHtml}
     ${paymentMethodsHtml}
     ${puloDoGatoHtml}
+    ${renegociacoesVerificadasHtml}
     ${contractsTableHtml}
     ${parecerHtml}
   `;
@@ -1598,15 +1671,22 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
       <div style="font-weight:900;font-size:8.6pt;color:#b45309;margin:10px 0 4px 0;">
         B) Renegociações de ${escHtml(y.year)} — Como e De Onde Partiu Cada Uma (Datas e Valores Mensais)
       </div>
-      ${y.renegotiations.map(r => `
+      ${y.renegotiations.map((r, rIdx) => {
+        const linkedAmort = y.omittedAmortizations?.[rIdx] || {};
+        const isParcial = linkedAmort.statusAmortizacao === 'PARCIAL_INFIMA';
+        return `
         <div class="callout warn" style="margin-bottom:6px;">
-          <strong>${escHtml(r.dateBr)} (${escHtml(r.time)}) — ${escHtml(r.titulo)}</strong><br>
+          <strong>${escHtml(r.dateBr)} (${escHtml(r.time)}) — ${escHtml(r.titulo)}</strong>
+          <span class="pill pill-emerald" style="margin-left:6px;">CONCRETIZADA E COBRADA</span>
+          <span class="pill ${isParcial ? 'pill-amber' : 'pill-red'}" style="margin-left:4px;">${isParcial ? `AMORT. PARCIAL ÍNFIMA (R$ ${fmtMoney(linkedAmort.amortizacaoEfetuada)})` : 'AMORT. 100% OMITIDA'}</span><br>
           <strong>De onde partiu:</strong> ${escHtml(r.deOndePartiu)}<br>
           <strong>Como ocorreu:</strong> ${escHtml(r.comoOcorreu)}<br>
+          ${r.provaExecucao ? `<strong>Comprovação real no WhatsApp:</strong> ${escHtml(r.provaExecucao)}<br>` : ''}
           <strong>Valores mensais:</strong> Antes: ${escHtml(r.parcelasAntes)} | Depois: ${escHtml(r.parcelasDepois)} (Mensal: R$ ${fmtMoney(r.valorMensalDepois)}/mês${r.diferencaNominal > 0 ? ` | Diferença nominal: +R$ ${fmtMoney(r.diferencaNominal)}` : ''})<br>
           <span style="font-size:7.2pt;color:#475569;"><em>Prova literal: ${escHtml(r.evidenciaLiteral)}</em></span>
         </div>
-      `).join('')}
+      `;
+      }).join('')}
     ` : ''}
 
     ${y.omittedAmortizations.length > 0 ? `

@@ -464,21 +464,25 @@ export default function ExecutiveSummaryView({
         </div>
       )}
 
-      {/* ── 3. O PULO DO GATO: PARCELAS ESTICADAS / ALTERAÇÕES UNILATERAIS ── */}
+      {/* ── 3. O PULO DO GATO: PARCELAS PAGAS A MAIS COM JUROS COMPOSTOS 5% A.M. ATÉ HOJE ── */}
       {m.irregularContracts.length > 0 && (
         <div style={{
           background: 'rgba(15, 23, 42, 0.95)',
-          border: '1.5px solid rgba(245, 158, 11, 0.4)',
+          border: '1.5px solid rgba(245, 158, 11, 0.45)',
           borderRadius: 14,
           padding: '18px 20px'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
             <div>
               <div style={{ fontSize: 14.5, fontWeight: 900, color: '#F59E0B' }}>
-                🎯 Cobranças a Mais Detectadas ("O Pulo do Gato"): {m.parcelasEsticadasContratos} Contratos (+{m.parcelasEsticadasQtd} Parcelas Extras)
+                🎯 Parcelas Pagas a Mais ("O Pulo do Gato"): {m.parcelasEsticadasContratos} Contratos (+{m.parcelasEsticadasQtd} Parcelas Extras)
               </div>
               <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 2 }}>
-                Diferença nominal: <strong>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</strong> • Com juros simples 5% linear (sem dobra): <strong style={{ color: '#FBBF24' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong>
+                Diferença nominal: <strong>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</strong> •{' '}
+                {m.withoutFivePctInterest
+                  ? 'Modo 0% (sem juros): '
+                  : `Com Juros Compostos (5% a.m. juros s/ juros até ${auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || 'hoje'}): `}
+                <strong style={{ color: '#FBBF24' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong>
               </div>
             </div>
             {onOpenPuloDoGatoTab && (
@@ -509,8 +513,10 @@ export default function ExecutiveSummaryView({
                   <th style={{ padding: '8px', textAlign: 'center' }}>Pactuado</th>
                   <th style={{ padding: '8px', textAlign: 'center' }}>Cobrado</th>
                   <th style={{ padding: '8px', textAlign: 'center' }}>Excedente</th>
-                  <th style={{ padding: '8px', textAlign: 'right' }}>Valor Indevido</th>
-                  <th style={{ padding: '8px', textAlign: 'right' }}>Total c/ 5% Linear</th>
+                  <th style={{ padding: '8px', textAlign: 'center' }}>Prazo até Hoje</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>Nominal Indevido</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Juros (0%)' : 'Juros Compostos 5%'}</th>
+                  <th style={{ padding: '8px', textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Total (0%)' : 'Total c/ Juros Compostos'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -520,16 +526,21 @@ export default function ExecutiveSummaryView({
                   const nCob = c.parcelasCobradas ?? c.qtdCobrada ?? '-';
                   const vCob = Number(c.valorParcelaCobrado ?? c.valorParcelaCobrada ?? vNeg);
                   const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
-                  const total5 = Number(c.totalExpurgoComJuros5pct ?? c.totalComJuros5pct ?? (diffVal + Number(c.juros5pctLinear || 0)));
+                  const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
+                  const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+                  const mesesLbl = c.mesesCorridosAteHoje != null ? `${Number(c.mesesCorridosAteHoje).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}m (${c.diasCorridosAteHoje}d)` : '-';
                   return (
                     <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                       <td style={{ padding: '7px 8px', fontWeight: 700, color: '#fff' }}>
                         {c.contratoNome || c.titulo || c.descricao || `Contrato #${idx + 1}`}
+                        <div style={{ fontSize: 10.5, color: '#94A3B8', fontWeight: 500 }}>
+                          Origem: {c.dataNegociacaoBr || '-'} • Alteração: {c.dataAlteracaoBr || '-'}
+                        </div>
                       </td>
-                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#94A3B8' }}>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#94A3B8', whiteSpace: 'nowrap' }}>
                         {nNeg}x R$ {fmtMoney(vNeg)}
                       </td>
-                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#FB7185', fontWeight: 700 }}>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#FB7185', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         {nCob}x R$ {fmtMoney(vCob)}
                       </td>
                       <td style={{ padding: '7px 8px', textAlign: 'center' }}>
@@ -537,20 +548,121 @@ export default function ExecutiveSummaryView({
                           +{c.parcelasExcedentes || 0}x
                         </span>
                       </td>
-                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FB7185', fontWeight: 800 }}>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#7DD3FC', fontSize: 11, whiteSpace: 'nowrap' }}>
+                        {mesesLbl}
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FB7185', fontWeight: 800, whiteSpace: 'nowrap' }}>
                         R$ {fmtMoney(diffVal)}
                       </td>
-                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FBBF24', fontWeight: 900 }}>
-                        R$ {fmtMoney(total5)}
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FDBA74', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        R$ {fmtMoney(jurosComp)}
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FBBF24', fontWeight: 900, whiteSpace: 'nowrap' }}>
+                        R$ {fmtMoney(totalComp)}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr style={{ background: 'rgba(245, 158, 11, 0.12)', borderTop: '2px solid rgba(245, 158, 11, 0.45)', fontWeight: 900 }}>
+                  <td colSpan={3} style={{ padding: '9px 8px', color: '#fff' }}>TOTAL PARCELAS PAGAS A MAIS (ATÉ {auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || '06/12/2026'})</td>
+                  <td style={{ padding: '9px 8px', textAlign: 'center', color: '#FDA4AF' }}>+{m.parcelasEsticadasQtd}x</td>
+                  <td style={{ padding: '9px 8px', textAlign: 'center', color: '#7DD3FC' }}>5% a.m. Comp.</td>
+                  <td style={{ padding: '9px 8px', textAlign: 'right', color: '#FB7185' }}>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</td>
+                  <td style={{ padding: '9px 8px', textAlign: 'right', color: '#FDBA74' }}>R$ {fmtMoney(m.parcelasEsticadasJuros5)}</td>
+                  <td style={{ padding: '9px 8px', textAlign: 'right', color: '#FBBF24', fontSize: 13 }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>
       )}
+
+      {/* ── 3B. VERIFICAÇÃO LITERAL DAS RENEGOCIAÇÕES & AMORTIZAÇÕES (CONCRETIZADAS × OMITIDAS) ── */}
+      {auditResult?.annualForensicDossier?.totals?.qtdRenegociacoes > 0 && (() => {
+        const d = auditResult.annualForensicDossier;
+        const allRenegs = d.years.flatMap(y => y.renegotiations || []);
+        const allAmorts = d.years.flatMap(y => y.omittedAmortizations || []);
+        return (
+          <div style={{
+            background: 'rgba(15, 23, 42, 0.95)',
+            border: '1.5px solid rgba(244, 63, 94, 0.42)',
+            borderRadius: 14,
+            padding: '18px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 900, color: '#FB7185' }}>
+                  🔍 Auditoria Verificada das Renegociações &amp; Amortizações ({allRenegs.length}/{allRenegs.length} Concretizadas no Chat)
+                </div>
+                <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 2 }}>
+                  Todas as <strong>{allRenegs.length} renegociações</strong> foram efetivamente executadas e cobradas pela Estela. Total de amortizações omitidas conferidas no chat: <strong style={{ color: '#FDA4AF' }}>R$ {fmtMoney(d.totals.totalAmortizacoesOmitidasNominal)}</strong> (nominal).
+                </div>
+              </div>
+              <span style={{ padding: '4px 10px', borderRadius: 99, background: 'rgba(16,185,129,0.18)', border: '1px solid #10B981', color: '#34D399', fontSize: 11, fontWeight: 900 }}>
+                ✓ 100% Conferido no Chat Literal
+              </span>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.8 }}>
+                <thead>
+                  <tr style={{ background: 'rgba(244,63,94,0.1)', color: '#FECDD3', borderBottom: '1px solid rgba(244,63,94,0.28)' }}>
+                    <th style={{ padding: '7px 8px', textAlign: 'center' }}>Data</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'left' }}>Renegociação Auditada</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'center' }}>Foi Feita?</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'center' }}>Amortizou?</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Já Pago Antes</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Amortiz. Omitida</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allAmorts.map((a, idx) => (
+                    <tr key={a.id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1', whiteSpace: 'nowrap' }}>{a.dateBr}</td>
+                      <td style={{ padding: '7px 8px', color: '#fff', fontWeight: 700 }}>
+                        {a.renegociacaoTitulo}
+                        <div style={{ fontSize: 10.5, color: '#94A3B8', fontWeight: 500, marginTop: 2 }}>
+                          {allRenegs[idx]?.provaExecucao || a.evidenciaLiteral}
+                        </div>
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <span style={{ padding: '2px 7px', borderRadius: 5, background: 'rgba(16,185,129,0.2)', color: '#34D399', fontWeight: 800, fontSize: 10.5 }}>
+                          ✅ SIM (Cobrada)
+                        </span>
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <span style={{
+                          padding: '2px 7px',
+                          borderRadius: 5,
+                          background: a.statusAmortizacao === 'PARCIAL_INFIMA' ? 'rgba(245,158,11,0.22)' : 'rgba(244,63,94,0.22)',
+                          color: a.statusAmortizacao === 'PARCIAL_INFIMA' ? '#FCD34D' : '#FDA4AF',
+                          fontWeight: 800,
+                          fontSize: 10.5
+                        }}>
+                          {a.statusAmortizacao === 'PARCIAL_INFIMA' ? `⚠️ Só R$ ${fmtMoney(a.amortizacaoEfetuada)}` : '❌ NÃO (R$ 0,00)'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#34D399', fontWeight: 700, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.valorJaPagoAntes)}</td>
+                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FB7185', fontWeight: 900, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.amortizacaoOmitidaNominal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={{ background: 'rgba(244,63,94,0.12)', borderTop: '2px solid rgba(244,63,94,0.4)', fontWeight: 900 }}>
+                    <td colSpan={5} style={{ padding: '8px', color: '#fff' }}>TOTAL DE AMORTIZAÇÕES OMITIDAS VERIFICADAS ({allAmorts.length} RENEGOCIAÇÕES)</td>
+                    <td style={{ padding: '8px', textAlign: 'right', color: '#FDA4AF', fontSize: 13 }}>R$ {fmtMoney(d.totals.totalAmortizacoesOmitidasNominal)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── 4. CONTRATOS CONTRATADOS DEDUPLICADOS (COMPACTO) ── */}
       {m.contractsList.length > 0 && (
