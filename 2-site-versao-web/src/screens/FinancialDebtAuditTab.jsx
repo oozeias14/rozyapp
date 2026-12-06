@@ -1484,7 +1484,21 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   // ── SISTEMA DE NAVEGAÇÃO EM ETAPAS (WIZARD STEPPER) ──
   // 1: Credor | 2: Empréstimos & Juros | 3: Comprovantes & Mídia | 4: Executar & Laudo
-  const [wizardStep, setWizardStep] = useState(1);
+  // Fluxo unificado em 1 etapa automática (etapas manuais 1–3 ficam ocultas sob demanda)
+  const [wizardStep, setWizardStep] = useState(4);
+  const [showManualSteps, setShowManualSteps] = useState(false);
+  const [localAutoLoad, setLocalAutoLoad] = useState({
+    status: 'checking', // 'checking' | 'loading' | 'ready' | 'unavailable' | 'error'
+    chatFound: false,
+    chatName: '',
+    chatCount: 0,
+    groqFound: false,
+    groqCount: 0,
+    receiptsFound: false,
+    receiptsCount: 0,
+    receiptsTotal: 0,
+    errorMsg: ''
+  });
 
   // Contato padrão da Etapa 1: Estela 22 (61) 99320-9444
   const DEFAULT_AUDIT_CONTACT = {
@@ -3073,6 +3087,162 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     localStorage.removeItem('wa_audit_vault_receipts_v1');
     addLog('🗑️ Cofre de comprovantes limpo pelo usuário.', 'info');
   }
+
+  // ── AUTODETECÇÃO AUTOMÁTICA DA PASTA LOCAL (Conversa Estela 22 + transcricoes_groq.json + comprovantes_analisados.json) ──
+  const autoLoadLocalForensicFiles = useCallback(async (forceReload = false) => {
+    setLocalAutoLoad(prev => ({ ...prev, status: 'loading', errorMsg: '' }));
+    try {
+      const statusResp = await fetch('/api/local-forensic/status');
+      const contentType = statusResp.headers.get('content-type') || '';
+      if (!statusResp.ok || !contentType.includes('application/json')) {
+        setLocalAutoLoad(prev => ({
+          ...prev,
+          status: 'unavailable',
+          errorMsg: 'Servidor local de autodetecção indisponível (use "Ajustes Manuais" se estiver na nuvem).'
+        }));
+        return;
+      }
+
+      const info = await statusResp.json();
+      if (!info?.available) {
+        setLocalAutoLoad(prev => ({ ...prev, status: 'unavailable' }));
+        return;
+      }
+
+      // Garante modo automático selecionado por padrão (1 etapa sem passos manuais)
+      setStep2Mode('auto');
+
+      let chatCount = 0;
+      let chatName = info.chat?.folderName || 'Conversa do WhatsApp com Estela 22';
+      let groqCount = 0;
+      let receiptsCount = 0;
+      let receiptsTotal = 0;
+
+      // 1) Carrega automaticamente a conversa do WhatsApp
+      if (info.chat?.found) {
+        const chatResp = await fetch('/api/local-forensic/chat');
+        if (chatResp.ok) {
+          const content = await chatResp.text();
+          const parsed = parseWhatsAppExportedText(content);
+          chatCount = parsed.length;
+          const otherSender = parsed.find(m => !m.key?.fromMe && m.senderName && !/^(você|you)$/i.test(m.senderName))?.senderName || 'Estela 22';
+          setSelectedContact({
+            jid: DEFAULT_AUDIT_CONTACT.jid,
+            phone: DEFAULT_AUDIT_CONTACT.phone,
+            displayPhone: DEFAULT_AUDIT_CONTACT.displayPhone,
+            name: otherSender,
+            isFromBackup: true
+          });
+          setUploadedChatFile({
+            name: info.chat.txtFileName || `${chatName}.txt`,
+            folderName: chatName,
+            content,
+            count: parsed.length,
+            isZip: false,
+            isAutoDetectedLocal: true,
+            parsedMessages: parsed
+          });
+        }
+      }
+
+      // 2) Carrega automaticamente transcricoes_groq.json para o IndexedDB
+      if (info.groq?.found) {
+        const groqResp = await fetch('/api/local-forensic/groq');
+        if (groqResp.ok) {
+          const rawGroq = await groqResp.json();
+          const map = rawGroq?.transcriptions || rawGroq?.audios || rawGroq;
+          if (map && typeof map === 'object' && !Array.isArray(map)) {
+            const entries = Object.entries(map);
+            const uniqueKeys = new Set();
+            let firstDate = null;
+            let lastDate = null;
+            let financialCount = 0;
+            for (const [key, val] of entries) {
+              if (val && typeof val === 'object') {
+                const baseKey = normalizeAudioCacheKey(val.filename || key);
+                if (baseKey && !uniqueKeys.has(baseKey)) {
+                  uniqueKeys.add(baseKey);
+                  const d = val.dateBr || val.date;
+                  if (d) {
+                    if (!firstDate) firstDate = d;
+                    lastDate = d;
+                  }
+                  if (val.valores_mencionados?.length > 0 || val.amortizacao_mencionada || val.taxa_juros_mencionada) {
+                    financialCount++;
+                  }
+                }
+              }
+            }
+            groqCount = uniqueKeys.size;
+            const cachedMetaRaw = localStorage.getItem('wa_audit_imported_transcripts_meta');
+            const cachedMeta = cachedMetaRaw ? JSON.parse(cachedMetaRaw) : null;
+            if (forceReload || !cachedMeta || Number(cachedMeta.count) !== groqCount) {
+              await saveCachedAudioBatch(entries);
+            }
+            const meta = {
+              fileName: 'transcricoes_groq.json (Auto)',
+              count: groqCount,
+              firstDate: firstDate || '2020',
+              lastDate: lastDate || '2026',
+              financialCount,
+              importedAt: Date.now(),
+              importedAtFormatted: new Date().toLocaleString('pt-BR')
+            };
+            localStorage.setItem('wa_audit_imported_transcripts_meta', JSON.stringify(meta));
+            setImportedTranscriptsMeta(meta);
+          }
+        }
+      }
+
+      // 3) Carrega automaticamente comprovantes_analisados.json no Cofre Pericial (sem duplicar!)
+      if (info.receipts?.found) {
+        const recResp = await fetch('/api/local-forensic/receipts');
+        if (recResp.ok) {
+          const parsedRec = await recResp.json();
+          const list = Array.isArray(parsedRec)
+            ? parsedRec
+            : (parsedRec.allRecords || [...(parsedRec.comprovantesValidos || []), ...(parsedRec.comprovantesDuplicados || [])]);
+          if (Array.isArray(list) && list.length > 0) {
+            const normalizedList = list.map((it, idx) => ({
+              ...it,
+              id: it.id || `auto-rec-${idx}`
+            }));
+            setVaultRawReceipts(normalizedList);
+            const dedupPreview = deduplicatePaymentReceipts(normalizedList);
+            receiptsCount = dedupPreview.summary.totalValidos;
+            receiptsTotal = dedupPreview.summary.valorTotalValidos;
+          }
+        }
+      }
+
+      setLocalAutoLoad({
+        status: 'ready',
+        chatFound: Boolean(info.chat?.found && chatCount > 0),
+        chatName,
+        chatCount,
+        groqFound: Boolean(info.groq?.found && groqCount > 0),
+        groqCount,
+        receiptsFound: Boolean(info.receipts?.found && receiptsCount > 0),
+        receiptsCount,
+        receiptsTotal,
+        errorMsg: ''
+      });
+    } catch (err) {
+      console.warn('Autodetecção local indisponível:', err);
+      setLocalAutoLoad(prev => ({
+        ...prev,
+        status: 'unavailable',
+        errorMsg: err.message || 'Ambiente sem acesso à pasta local'
+      }));
+    }
+  }, []);
+
+  const autoLoadTriggeredRef = useRef(false);
+  useEffect(() => {
+    if (autoLoadTriggeredRef.current) return;
+    autoLoadTriggeredRef.current = true;
+    autoLoadLocalForensicFiles(false);
+  }, [autoLoadLocalForensicFiles]);
 
   function readFileAsBase64(file) {
     return new Promise((resolve, reject) => {
@@ -8091,8 +8261,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       )}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {/* 🧭 SELETOR DE ETAPAS INTERATIVO (WIZARD STEPPER)                 */}
+      {/* 🧭 SELETOR DE ETAPAS (OCULTO POR PADRÃO — MODO 1 ETAPA AUTOMÁTICA) */}
       {/* ══════════════════════════════════════════════════════════════════ */}
+      {showManualSteps && (
       <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
@@ -8155,6 +8326,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           );
         })}
       </div>
+      )}
 
       {/* Banner de atalho caso já exista laudo gerado e usuário esteja em etapas anteriores */}
       {auditResult && wizardStep !== 4 && (
@@ -9285,164 +9457,153 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
 
 
-          {/* RESUMO DAS ETAPAS ANTERIORES E AÇÕES DE RETORNO */}
+          {/* ── PAINEL ÚNICO AUTOMÁTICO (1 ETAPA): ARQUIVOS DETECTADOS AUTOMATICAMENTE ── */}
           <div style={{
-            background: 'rgba(15, 23, 42, 0.9)',
-            border: '1px solid var(--line)',
-            borderRadius: 16,
-            padding: 20,
+            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(10, 17, 32, 0.98))',
+            border: '1.5px solid rgba(0, 229, 155, 0.35)',
+            borderRadius: 14,
+            padding: '14px 18px',
             display: 'flex',
             flexDirection: 'column',
-            gap: 12
+            gap: 10
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>🚀</span> Etapa 4: Executar Perícia Forense & Gerar Laudo
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 15, fontWeight: 900, color: '#00E59B' }}>
+                  ⚡ Etapa Única Automática (IA)
+                </span>
+                <span style={{
+                  padding: '2px 9px',
+                  borderRadius: 99,
+                  fontSize: 10.5,
+                  fontWeight: 900,
+                  background: 'rgba(56, 189, 248, 0.18)',
+                  border: '1px solid rgba(56, 189, 248, 0.45)',
+                  color: '#7DD3FC'
+                }}>
+                  🤖 {step2Mode === 'auto' ? 'Automático Selecionado' : 'Manual'}
+                </span>
+                {localAutoLoad.status === 'loading' && (
+                  <span style={{ fontSize: 11.5, color: '#FCD34D', fontWeight: 700 }}>
+                    ⏳ Carregando pasta local automaticamente...
+                  </span>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setWizardStep(1)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '6px 14px',
-                  borderRadius: 8,
-                  background: 'rgba(255,255,255,0.06)',
-                  border: '1px solid var(--line)',
-                  color: 'var(--teal)',
-                  fontSize: 12,
-                  fontWeight: 800,
-                  cursor: 'pointer'
-                }}
-              >
-                ⚙️ Ajustar Configurações
-              </button>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => autoLoadLocalForensicFiles(true)}
+                  disabled={localAutoLoad.status === 'loading' || isAuditing}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: 8,
+                    background: 'rgba(16, 185, 129, 0.14)',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    color: '#34D399',
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  🔄 Recarregar Pasta Local
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showManualSteps;
+                    setShowManualSteps(next);
+                    if (next) setWizardStep(1);
+                  }}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: 8,
+                    background: 'rgba(255,255,255,0.06)',
+                    border: '1px solid var(--line)',
+                    color: '#CBD5E1',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {showManualSteps ? '✕ Ocultar Etapas Manuais' : '⚙️ Ajustes Manuais'}
+                </button>
+              </div>
             </div>
 
+            {/* 3 SELADORES COMPACTOS DOS ARQUIVOS CARREGADOS AUTOMATICAMENTE */}
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-              gap: 10,
-              padding: 12,
-              borderRadius: 10,
-              background: 'rgba(0,0,0,0.3)',
-              border: '1px solid rgba(255,255,255,0.05)'
+              gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+              gap: 8
             }}>
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>👤 CREDOR / ALVO:</div>
-                <div style={{ fontSize: 13.5, fontWeight: 900, color: '#fff', marginTop: 2 }}>
-                  {selectedContact?.name || 'Credor'}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--teal)', fontWeight: 800, fontFamily: 'monospace', marginTop: 2 }}>
-                  📞 {selectedContact?.displayPhone || (selectedContact?.phone ? formatPhoneBR(selectedContact.phone) : '') || manualPhone || (uploadedChatFile ? uploadedChatFile.name : 'Não selecionado')}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>⚙️ MODO DE EMPRÉSTIMO:</div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#38BDF8', marginTop: 2 }}>
-                  {step2Mode === 'auto' ? '🤖 Automático (Robô & IA)' : '📝 Manual'}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
-                  {step2Mode === 'auto'
-                    ? `${autoDetectedDebts.length} débito(s) pré-escaneado(s)`
-                    : `${debtConditions.length} empréstimo(s) cadastrado(s)`}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>🧾 COMPROVANTES:</div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#10B981', marginTop: 2 }}>
-                  {manualTotalPaidSaved > 0
-                    ? `R$ ${manualTotalPaidSaved.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
-                    : `${uploadedReceipts.length} anexo(s) + WhatsApp`}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
-                  {manualTotalPaidSaved > 0 ? 'Total pago fixado manualmente' : 'Leitura de OCR e histórico'}
+              <div style={{
+                padding: '8px 12px',
+                borderRadius: 9,
+                background: uploadedChatFile ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.08)',
+                border: `1px solid ${uploadedChatFile ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.3)'}`,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8
+              }}>
+                <span style={{ fontSize: 16 }}>{uploadedChatFile ? '✅' : '📂'}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11, fontWeight: 900, color: uploadedChatFile ? '#34D399' : '#FCD34D' }}>
+                    Conversa WhatsApp ({selectedContact?.name || 'Estela 22'})
+                  </div>
+                  <div style={{ fontSize: 11, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {uploadedChatFile
+                      ? `${Number(uploadedChatFile.count || 0).toLocaleString('pt-BR')} msgs • ${uploadedChatFile.folderName || uploadedChatFile.name}`
+                      : 'Aguardando pasta local (ou Ajustes Manuais)'}
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 700 }}>🎙️ TRANSCRIÇÃO DE ÁUDIOS:</div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#F59E0B', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {audioTranscriptionMode === 'financial_priority' ? '🎯 Filtro Financeiro' : audioTranscriptionMode === 'skip' ? '⚡ Rápido (Sem Áudio)' : '🎙️ Todos os Áudios'}
-                  <button
-                    type="button"
-                    onClick={() => setShowApiKeyModal(true)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#38BDF8',
-                      fontSize: 11,
-                      cursor: 'pointer',
-                      textDecoration: 'underline',
-                      padding: 0
-                    }}
-                  >
-                    [Configurar]
-                  </button>
+              <div style={{
+                padding: '8px 12px',
+                borderRadius: 9,
+                background: importedTranscriptsMeta ? 'rgba(56, 189, 248, 0.1)' : 'rgba(245, 158, 11, 0.08)',
+                border: `1px solid ${importedTranscriptsMeta ? 'rgba(56, 189, 248, 0.35)' : 'rgba(245, 158, 11, 0.3)'}`,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8
+              }}>
+                <span style={{ fontSize: 16 }}>{importedTranscriptsMeta ? '✅' : '🎙️'}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11, fontWeight: 900, color: importedTranscriptsMeta ? '#7DD3FC' : '#FCD34D' }}>
+                    transcricoes_groq.json
+                  </div>
+                  <div style={{ fontSize: 11, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {importedTranscriptsMeta
+                      ? `${Number(importedTranscriptsMeta.count || 0).toLocaleString('pt-BR')} áudios prontos (0ms espera)`
+                      : 'Não carregado ainda'}
+                  </div>
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--ink2)' }}>
-                  {audioTranscriptionMode === 'financial_priority'
-                    ? 'Foca em áudios de empréstimos, juros e acordos'
-                    : audioTranscriptionMode === 'skip'
-                    ? '100% dos textos/planilhas em segundos (0 cota)'
-                    : 'Transcreve todos os áudios sequencialmente'}
+              </div>
+
+              <div style={{
+                padding: '8px 12px',
+                borderRadius: 9,
+                background: vaultRawReceipts.length > 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.08)',
+                border: `1px solid ${vaultRawReceipts.length > 0 ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.3)'}`,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8
+              }}>
+                <span style={{ fontSize: 16 }}>{vaultRawReceipts.length > 0 ? '✅' : '🧾'}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11, fontWeight: 900, color: vaultRawReceipts.length > 0 ? '#34D399' : '#FCD34D' }}>
+                    comprovantes_analisados.json
+                  </div>
+                  <div style={{ fontSize: 11, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {vaultRawReceipts.length > 0
+                      ? `${localAutoLoad.receiptsCount || vaultDedup?.summary?.totalValidos || vaultRawReceipts.length} comprovantes válidos prontos`
+                      : 'Não carregado ainda'}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-
-          {/* STATUS DE TRANSCRIÇÕES PRÉ-PROCESSADAS IMPORTADAS */}
-          {importedTranscriptsMeta && (
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.12), rgba(15, 23, 42, 0.95))',
-              border: '1.5px solid rgba(56, 189, 248, 0.4)',
-              borderRadius: 14,
-              padding: '14px 18px',
-              marginBottom: 16,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 24 }}>⚡</span>
-                <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {importedTranscriptsMeta.count} Áudios de Voz Vinculados
-                    <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(0, 229, 155, 0.2)', color: 'var(--teal)', fontWeight: 800 }}>
-                      0ms Espera / Sem Cota
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
-                    Período histórico: <strong style={{ color: '#fff' }}>{importedTranscriptsMeta.firstDate}</strong> até <strong style={{ color: '#fff' }}>{importedTranscriptsMeta.lastDate}</strong> ({importedTranscriptsMeta.fileName})
-                  </div>
-                </div>
-              </div>
-
-              <label style={{
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                color: '#fff',
-                borderRadius: 8,
-                padding: '6px 12px',
-                fontSize: 11,
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}>
-                🔄 Atualizar JSON
-                <input
-                  type="file"
-                  accept=".json"
-                  style={{ display: 'none' }}
-                  onChange={handleImportTranscriptsJson}
-                />
-              </label>
-            </div>
-          )}
 
           {/* CARD DE RECUPERAÇÃO DE BACKUP AUTOMÁTICO CASO EXISTA */}
           {checkpointMeta && !isAuditing && (
@@ -9582,176 +9743,99 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             </div>
           )}
 
-          {/* SELEÇÃO PRÉVIA DA CADÊNCIA DA PERÍCIA */}
+          {/* BARRA COMPACTA DE EXECUÇÃO (VELOCIDADE + SEM 5% JUROS + BOTÃO INICIAR PERÍCIA EM 1 LINHA) */}
           <div style={{
-            maxWidth: 580,
-            margin: '0 auto 18px auto',
-            background: 'rgba(255,255,255,0.03)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 12,
-            padding: '12px 18px',
+            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(8, 15, 29, 0.98))',
+            border: '1.5px solid rgba(56, 189, 248, 0.3)',
+            borderRadius: 14,
+            padding: '14px 18px',
             display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            alignItems: 'center'
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 14,
+            flexWrap: 'wrap'
           }}>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--ink1)', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>⏱️ Cadência e Velocidade de Leitura da Perícia:</span>
+            {/* Seletor compacto de Velocidade */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', marginRight: 2 }}>⏱️ Velocidade:</span>
+              {[
+                { id: 'fast', label: '⚡ Rápida (~35s)', color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.22)' },
+                { id: 'normal', label: '🔬 Padrão (~2m)', color: '#00E59B', bg: 'rgba(0, 229, 155, 0.2)' },
+                { id: 'detailed', label: '🐢 Minuciosa (~5m)', color: '#FBBF24', bg: 'rgba(245, 158, 11, 0.2)' }
+              ].map(sp => {
+                const active = auditSpeedMode === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setAuditSpeedMode(sp.id)}
+                    style={{
+                      padding: '7px 11px',
+                      borderRadius: 8,
+                      fontSize: 11.5,
+                      fontWeight: active ? 900 : 600,
+                      background: active ? sp.bg : 'rgba(255,255,255,0.04)',
+                      border: `1px solid ${active ? sp.color : 'rgba(255,255,255,0.1)'}`,
+                      color: active ? sp.color : '#94A3B8',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {sp.label}
+                  </button>
+                );
+              })}
             </div>
-            <div style={{ fontSize: 11, color: 'var(--ink2)', textAlign: 'center' }}>
-              Escolha a velocidade da auditoria. No modo padrão, você pode assistir à conferência linha por linha em tempo real:
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
-              <button
-                type="button"
-                onClick={() => setAuditSpeedMode('fast')}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  fontWeight: auditSpeedMode === 'fast' ? 800 : 500,
-                  background: auditSpeedMode === 'fast' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255,255,255,0.04)',
-                  border: `1px solid ${auditSpeedMode === 'fast' ? '#38BDF8' : 'rgba(255,255,255,0.1)'}`,
-                  color: auditSpeedMode === 'fast' ? '#38BDF8' : 'var(--ink2)',
-                  cursor: 'pointer'
-                }}
-              >
-                ⚡ Rápida (~35s)
-              </button>
 
-              <button
-                type="button"
-                onClick={() => setAuditSpeedMode('normal')}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  fontWeight: auditSpeedMode === 'normal' ? 800 : 500,
-                  background: auditSpeedMode === 'normal' ? 'rgba(0, 229, 155, 0.2)' : 'rgba(255,255,255,0.04)',
-                  border: `1px solid ${auditSpeedMode === 'normal' ? 'var(--teal)' : 'rgba(255,255,255,0.1)'}`,
-                  color: auditSpeedMode === 'normal' ? 'var(--teal)' : 'var(--ink2)',
-                  cursor: 'pointer'
-                }}
-              >
-                🔬 Pericial Padrão (~2m - Recomendada)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAuditSpeedMode('detailed')}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  fontWeight: auditSpeedMode === 'detailed' ? 800 : 500,
-                  background: auditSpeedMode === 'detailed' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255,255,255,0.04)',
-                  border: `1px solid ${auditSpeedMode === 'detailed' ? '#F59E0B' : 'rgba(255,255,255,0.1)'}`,
-                  color: auditSpeedMode === 'detailed' ? '#FBBF24' : 'var(--ink2)',
-                  cursor: 'pointer'
-                }}
-              >
-                🐢 Minuciosa (~5m)
-              </button>
-            </div>
-          </div>
-
-          {/* CONDIÇÃO OPCIONAL: RETIRAR OS 5% DE JUROS COBRADOS PELA ESTELA */}
-          <div
-            onClick={() => !isAuditing && handleToggleExcludeFivePercent(!excludeFivePercentInterest)}
-            style={{
-              background: excludeFivePercentInterest
-                ? 'linear-gradient(135deg, rgba(244, 63, 94, 0.18), rgba(15, 23, 42, 0.96))'
-                : 'rgba(15, 23, 42, 0.85)',
-              border: `1.5px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(255,255,255,0.14)'}`,
-              borderRadius: 12,
-              padding: '12px 16px',
-              display: 'flex',
+            {/* Checkbox compacto: Sem os 5% de juros */}
+            <label style={{
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-              cursor: isAuditing ? 'not-allowed' : 'pointer',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            <label
-              onClick={e => e.stopPropagation()}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                cursor: isAuditing ? 'not-allowed' : 'pointer',
-                flex: 1
-              }}
-            >
+              gap: 8,
+              padding: '7px 12px',
+              borderRadius: 9,
+              background: excludeFivePercentInterest ? 'rgba(244, 63, 94, 0.2)' : 'rgba(255,255,255,0.04)',
+              border: `1px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(255,255,255,0.12)'}`,
+              color: excludeFivePercentInterest ? '#FDA4AF' : '#E2E8F0',
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: isAuditing ? 'not-allowed' : 'pointer'
+            }}>
               <input
                 type="checkbox"
                 checked={excludeFivePercentInterest}
                 disabled={isAuditing}
                 onChange={e => handleToggleExcludeFivePercent(e.target.checked)}
-                style={{
-                  width: 19,
-                  height: 19,
-                  accentColor: '#FB7185',
-                  cursor: isAuditing ? 'not-allowed' : 'pointer',
-                  flexShrink: 0
-                }}
+                style={{ width: 16, height: 16, accentColor: '#FB7185', cursor: isAuditing ? 'not-allowed' : 'pointer' }}
               />
-              <div>
-                <div style={{
-                  fontSize: 13,
-                  fontWeight: 900,
-                  color: excludeFivePercentInterest ? '#FDA4AF' : '#E2E8F0'
-                }}>
-                  🚫 Analisar SEM os 5% de juros cobrados pela Estela (0% a.m. — Somente Capital Principal)
-                </div>
-                <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>
-                  {excludeFivePercentInterest
-                    ? 'MARCADO: A perícia retirará os 5% de juros no terminal e no resultado final (cálculo com 0% a.m., somente capital principal).'
-                    : 'Desmarcado (Padrão atual): A perícia permanece exatamente como está agora (com 5% a.m. de juros simples lineares, sem anatocismo).'}
-                </div>
-              </div>
+              <span>🚫 Sem os 5% de juros (0%)</span>
             </label>
-            <span style={{
-              padding: '4px 10px',
-              borderRadius: 99,
-              fontSize: 11,
-              fontWeight: 900,
-              background: excludeFivePercentInterest ? 'rgba(244, 63, 94, 0.25)' : 'rgba(16, 185, 129, 0.18)',
-              color: excludeFivePercentInterest ? '#FDA4AF' : '#34D399',
-              border: `1px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(16, 185, 129, 0.4)'}`,
-              whiteSpace: 'nowrap'
-            }}>
-              {excludeFivePercentInterest ? '🚫 SEM JUROS (0%)' : '⚖️ PADRÃO (5% LIN.)'}
-            </span>
-          </div>
 
-          {/* BOTÃO PRINCIPAL DE AÇÃO: EXECUTAR PERÍCIA */}
-          {(!checkpointMeta || isAuditing) && (
-            <div style={{ textAlign: 'center' }}>
+            {/* Botão Principal Compacto: Iniciar Perícia Automática */}
+            {(!checkpointMeta || isAuditing) && (
               <button
                 type="button"
                 onClick={() => runFullDebtForensicAudit(false)}
                 disabled={isAuditing || (!selectedContact && !uploadedChatFile)}
                 style={{
-                  padding: '18px 36px',
-                  borderRadius: 14,
+                  padding: '12px 24px',
+                  borderRadius: 11,
                   border: 'none',
                   background: isAuditing ? 'rgba(255,255,255,0.2)' : 'linear-gradient(135deg, #00E59B, #00B377)',
                   color: '#081018',
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: 900,
                   cursor: isAuditing ? 'not-allowed' : 'pointer',
-                  boxShadow: '0 4px 25px rgba(0, 229, 155, 0.4)',
-                  transition: 'all 0.25s ease'
+                  boxShadow: '0 4px 18px rgba(0, 229, 155, 0.38)',
+                  transition: 'all 0.2s ease',
+                  whiteSpace: 'nowrap'
                 }}
               >
                 {isAuditing
-                  ? '⏳ Executando Perícia Minuciosa...'
-                  : `🚀 Iniciar Perícia Completa (${excludeFivePercentInterest ? 'SEM 5% — 0% Juros' : 'Com 5% Linear'} • ${step2Mode === 'auto' ? 'Automático' : 'Manual'})`}
+                  ? '⏳ Executando Perícia...'
+                  : `🚀 Iniciar Perícia Automática${excludeFivePercentInterest ? ' (0% Juros)' : ''}`}
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
       {/* PAINEL DE PROGRESSO E LOGS AO VIVO */}
       {(isAuditing || auditLogs.length > 0) && (
