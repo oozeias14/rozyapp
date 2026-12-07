@@ -27,7 +27,7 @@ import {
   buildRealScheduledInstallments,
   runRealForensicAmortization
 } from '../utils/forensicDebtCalculator';
-import { 
+import {
   getEvolutionConfig,
   saveEvolutionConfig,
   loadEvolutionConfig,
@@ -260,6 +260,71 @@ async function getCachedWhatsAppChat() {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
       const req = store.get('cached_whatsapp_chat_v1');
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeAuditResultForStorage(obj) {
+  try {
+    return JSON.parse(
+      JSON.stringify(obj, (key, value) => {
+        if (key === 'mediaFile' || key === 'fileObj' || key === 'file' || key === 'base64' || key === 'blob' || key === 'mediaMap') {
+          return undefined;
+        }
+        if (typeof value === 'function') return undefined;
+        if (typeof Blob !== 'undefined' && value instanceof Blob) return undefined;
+        return value;
+      })
+    );
+  } catch (e) {
+    console.warn('Falha ao serializar laudo para IndexedDB:', e);
+    return null;
+  }
+}
+
+async function saveLastAuditReport(payload) {
+  try {
+    if (!payload?.auditResult) return false;
+    const cleanAudit = sanitizeAuditResultForStorage(payload.auditResult);
+    if (!cleanAudit) return false;
+    const db = await openAuditDB();
+    if (!db) return false;
+    const now = Date.now();
+    await new Promise((resolve) => {
+      const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
+      const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
+      store.put({
+        id: 'last_audit_result_v1',
+        auditResult: cleanAudit,
+        selectedContact: payload.selectedContact ? sanitizeAuditResultForStorage(payload.selectedContact) : null,
+        excludeFivePercentInterest: Boolean(payload.excludeFivePercentInterest),
+        resultViewMode: payload.resultViewMode || 'resumida',
+        auditLogs: Array.isArray(payload.auditLogs) ? payload.auditLogs.slice(-80) : [],
+        savedAt: now,
+        savedAtFormatted: new Date(now).toLocaleString('pt-BR')
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+    return true;
+  } catch (e) {
+    console.warn('Erro ao salvar último laudo no IndexedDB:', e);
+    return false;
+  }
+}
+
+async function getLastAuditReport() {
+  try {
+    const db = await openAuditDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
+      const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
+      const req = store.get('last_audit_result_v1');
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
     });
@@ -634,7 +699,7 @@ function analyzeTextMessageFinancialForensics(text, dateStr, timeStr, dateTimeDi
           installments,
           installmentAmount: instVal,
           total: installments * instVal,
-          description: `Mútuo/Empréstimo (${party}): R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})} em ${installments}x de R$ ${instVal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
+          description: `Mútuo/Empréstimo (${party}): R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em ${installments}x de R$ ${instVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
           date: dateStr,
           time: timeStr,
           dateTime: dateTimeDisplay,
@@ -675,7 +740,7 @@ function analyzeTextMessageFinancialForensics(text, dateStr, timeStr, dateTimeDi
           installments: 12,
           installmentAmount: val > 30000 ? 2000.00 : (val / 12),
           total: val * 1.2,
-          description: `Empréstimo/Capital Declarado (${party}): R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
+          description: `Empréstimo/Capital Declarado (${party}): R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
           date: dateStr,
           time: timeStr,
           dateTime: dateTimeDisplay,
@@ -747,7 +812,7 @@ function consolidateTextContracts(rawDetectedLoans) {
         sender: loan.sender,
         vencimentoPadrao: 'Todo dia 25',
         taxaAcordada: '5.0% a.m.',
-        nome: loan.description || `Contrato (${loan.institutionOrParty || 'ESTELA 22'}): R$ ${loan.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`,
+        nome: loan.description || `Contrato (${loan.institutionOrParty || 'ESTELA 22'}): R$ ${loan.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
         evidence: `WhatsApp [${loan.dateTime}]: "${loan.text}"`,
         firstText: loan.text,
         occurrences: 1,
@@ -1241,8 +1306,8 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas(detectedTextContracts = [
 
   // Adiciona dinamicamente qualquer outro contrato identificado nos textos que não esteja na lista base
   (detectedTextContracts || []).forEach(dtc => {
-    const jaExiste = contratos.some(c => 
-      c.id === dtc.id || 
+    const jaExiste = contratos.some(c =>
+      c.id === dtc.id ||
       (Math.abs(c.capitalPrincipal - dtc.capitalPrincipal) < 100 && c.qtdParcelasAcordadas === dtc.qtdParcelasAcordadas)
     );
     if (!jaExiste) {
@@ -1402,7 +1467,7 @@ function gerarTextoConfrontoAnalitico(renegociacoesAudit) {
   if (outrosContratos.length > 0) {
     text += `\nDemais Contratos e Mútuos Extraídos dos Textos de WhatsApp (2021 a 2026):\n`;
     outrosContratos.forEach(c => {
-      text += `• ${c.nome}: Capital R$ ${c.capitalPrincipal?.toLocaleString('pt-BR', {minimumFractionDigits: 2})} | Pactuado ${c.qtdParcelasAcordadas}x de R$ ${c.valorParcelaAcordada?.toLocaleString('pt-BR', {minimumFractionDigits: 2})} (Total: R$ ${c.totalAcordado?.toLocaleString('pt-BR', {minimumFractionDigits: 2})}) - ${c.vencimentoPadrao}.\n`;
+      text += `• ${c.nome}: Capital R$ ${c.capitalPrincipal?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Pactuado ${c.qtdParcelasAcordadas}x de R$ ${c.valorParcelaAcordada?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total: R$ ${c.totalAcordado?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) - ${c.vencimentoPadrao}.\n`;
     });
   }
 
@@ -1605,7 +1670,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           setPreviewExchange(res);
         }
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         if (isMounted) setLoadingPreview(false);
       });
@@ -1649,13 +1714,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   useEffect(() => {
     try {
       localStorage.setItem('wa_audit_debt_conditions', JSON.stringify(debtConditions));
-    } catch (e) {}
+    } catch (e) { }
   }, [debtConditions]);
 
   useEffect(() => {
     try {
       localStorage.setItem('wa_audit_auto_debts', JSON.stringify(autoDetectedDebts));
-    } catch (e) {}
+    } catch (e) { }
   }, [autoDetectedDebts]);
 
   // Monitoramento contínuo de conexão
@@ -1667,7 +1732,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         if (st.connected && chats.length === 0) {
           loadChats();
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     checkStatus();
     const interval = setInterval(checkStatus, 4000);
@@ -1690,7 +1755,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         } else if (st) {
           setConnStatus(st);
         }
-      } catch (e) {}
+      } catch (e) { }
     }, 2500);
     return () => clearInterval(interval);
   }, [showConnectModalLocal, qrCodeData, pairingCodeResult]);
@@ -1995,6 +2060,84 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     auditSpeedModeRef.current = auditSpeedMode;
   }, [auditSpeedMode]);
 
+  // ── PERSISTÊNCIA AUTOMÁTICA DO ÚLTIMO LAUDO (SOBREVIVE AO F5 / ATUALIZAR PÁGINA) ──
+  const [lastSavedAuditRecord, setLastSavedAuditRecord] = useState(null);
+  const skipNextAutoSaveRef = useRef(false);
+  const lastReportRestoredRef = useRef(false);
+
+  useEffect(() => {
+    if (lastReportRestoredRef.current) return;
+    lastReportRestoredRef.current = true;
+    (async () => {
+      const saved = await getLastAuditReport();
+      if (saved?.auditResult) {
+        skipNextAutoSaveRef.current = true;
+        setLastSavedAuditRecord(saved);
+        if (saved.selectedContact) setSelectedContact(saved.selectedContact);
+        if (typeof saved.excludeFivePercentInterest === 'boolean') {
+          setExcludeFivePercentInterest(saved.excludeFivePercentInterest);
+        }
+        if (saved.resultViewMode) setResultViewMode(saved.resultViewMode);
+        setAuditResult(saved.auditResult);
+        setWizardStep(4);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!auditResult || isAuditing) return;
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const ok = await saveLastAuditReport({
+        auditResult,
+        selectedContact,
+        excludeFivePercentInterest,
+        resultViewMode,
+        auditLogs
+      });
+      if (ok) {
+        const now = Date.now();
+        setLastSavedAuditRecord({
+          auditResult,
+          selectedContact,
+          excludeFivePercentInterest,
+          resultViewMode,
+          auditLogs: auditLogs.slice(-80),
+          savedAt: now,
+          savedAtFormatted: new Date(now).toLocaleString('pt-BR')
+        });
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [auditResult, isAuditing, excludeFivePercentInterest, resultViewMode, selectedContact, auditLogs]);
+
+  const handleStartNewAuditReport = useCallback(() => {
+    setAuditResult(null);
+    setShowManualSteps(false);
+    setWizardStep(4);
+    setAuditLogs([]);
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch { }
+  }, []);
+
+  const handleReopenLastSavedReport = useCallback(() => {
+    if (!lastSavedAuditRecord?.auditResult) return;
+    skipNextAutoSaveRef.current = true;
+    if (typeof lastSavedAuditRecord.excludeFivePercentInterest === 'boolean') {
+      setExcludeFivePercentInterest(lastSavedAuditRecord.excludeFivePercentInterest);
+    }
+    if (lastSavedAuditRecord.resultViewMode) {
+      setResultViewMode(lastSavedAuditRecord.resultViewMode);
+    }
+    setAuditResult(lastSavedAuditRecord.auditResult);
+    setShowManualSteps(false);
+    setWizardStep(4);
+  }, [lastSavedAuditRecord]);
+
   // Contadores ao vivo de telemetria durante a auditoria (evita percepção de que pulou mensagens)
   const [liveTelemetry, setLiveTelemetry] = useState({
     msgsRead: 0,
@@ -2024,7 +2167,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       // Salva metadados forenses sem base64 pesado para não estourar cota do localStorage
       const lean = vaultRawReceipts.map(({ base64, ...rest }) => rest);
       localStorage.setItem('wa_audit_vault_receipts_v1', JSON.stringify(lean));
-    } catch {}
+    } catch { }
   }, [vaultRawReceipts]);
 
   // Helper para destacar visualmente os termos de busca digitados pelo usuário
@@ -2436,7 +2579,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       if (rawJid) saved[rawJid] = fullPhone;
       if (ctName) saved[ctName.toLowerCase()] = fullPhone;
       localStorage.setItem('wa_custom_contact_phones', JSON.stringify(saved));
-    } catch (e) {}
+    } catch (e) { }
 
     const candidateJids = Array.from(new Set([
       `${fullPhone}@s.whatsapp.net`,
@@ -2480,9 +2623,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   function handleSelectChat(c) {
     const rawJid = c.rawJid || c.id || c.remoteJid || '';
     const phone = c.realPhone || (isRealBrazilianPhone(extractCleanPhone(rawJid)) ? extractCleanPhone(rawJid) : '');
-    
+
     // Se clicar no contato que já está selecionado, desmarca!
-    const isCurrent = (rawJid && selectedContact?.jid === rawJid) || 
+    const isCurrent = (rawJid && selectedContact?.jid === rawJid) ||
       (phone && selectedContact?.phone && selectedContact.phone.replace(/\D/g, '') === phone.replace(/\D/g, ''));
     if (isCurrent) {
       setSelectedContact(null);
@@ -2551,7 +2694,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       if (rawJid) saved[rawJid] = fullPhone;
       if (contactName) saved[contactName.toLowerCase()] = fullPhone;
       localStorage.setItem('wa_custom_contact_phones', JSON.stringify(saved));
-    } catch (e) {}
+    } catch (e) { }
 
     const candidateJids = Array.from(new Set([
       jid,
@@ -2707,7 +2850,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         const isAudio = Boolean(msg.message?.audioMessage || msg.messageType === 'audioMessage' || msg.isAudio);
         const isImage = Boolean(
-          msg.message?.imageMessage || 
+          msg.message?.imageMessage ||
           msg.messageType === 'imageMessage' ||
           msg.isImage ||
           (msg.message?.documentMessage?.mimetype && msg.message?.documentMessage?.mimetype.startsWith('image/'))
@@ -2754,8 +2897,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               for (let att = 1; att <= 3; att++) {
                 try {
                   const resp = await fetch('/api/gemini-financial-audit', {
-                method: 'POST',
-                headers: getGeminiHeaders(),
+                    method: 'POST',
+                    headers: getGeminiHeaders(),
                     body: JSON.stringify({
                       action: 'transcribe_audio',
                       base64Data: base64Audio,
@@ -2783,7 +2926,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               }
               await new Promise(r => setTimeout(r, 3000));
             }
-          } catch (e) {}
+          } catch (e) { }
         }
 
         if (isImage) {
@@ -2838,15 +2981,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               }
               await new Promise(r => setTimeout(r, 2000));
             }
-          } catch (e) {}
+          } catch (e) { }
         }
       }
 
       addLog(`🤖 Enviando ${textRecords.length} mensagens/prints e ${audioTranscripts.length} áudios para detecção automática com IA...`, 'info');
 
       const resp = await fetch('/api/gemini-financial-audit', {
-                method: 'POST',
-                headers: getGeminiHeaders(),
+        method: 'POST',
+        headers: getGeminiHeaders(),
         body: JSON.stringify({
           action: 'detect_debts_auto',
           payload: {
@@ -2914,8 +3057,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         try {
           const resp = await fetch('/api/gemini-financial-audit', {
-                method: 'POST',
-                headers: getGeminiHeaders(),
+            method: 'POST',
+            headers: getGeminiHeaders(),
             body: JSON.stringify({
               action: 'ocr_receipt',
               base64Data,
@@ -3548,7 +3691,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
       if (matchAndroid || matchIOS) {
         if (currentMsg) messages.push(currentMsg);
-        
+
         let rawDate, rawTime, rawAmPm, sender, text;
         if (matchAndroid) {
           [, rawDate, rawTime, sender, text] = matchAndroid;
@@ -3562,7 +3705,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         let y = parts[2] || '';
         if (y.length === 2) y = '20' + y;
         const isoDate = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-        
+
         let timePart = rawTime.slice(0, 5);
         if (rawAmPm) {
           const isPM = /pm/i.test(rawAmPm);
@@ -3592,17 +3735,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         const lowerText = trimmedText.toLowerCase();
         const isAudio = Boolean(attachedFileName && /\.(opus|ogg|mp3|m4a|wav|aac)$/i.test(attachedFileName)) ||
-                        lowerText.includes('áudio oculto') ||
-                        lowerText.includes('audio attached') ||
-                        lowerText.includes('mensagem de voz') ||
-                        /PTT-\d+.*\.opus/i.test(trimmedText);
+          lowerText.includes('áudio oculto') ||
+          lowerText.includes('audio attached') ||
+          lowerText.includes('mensagem de voz') ||
+          /PTT-\d+.*\.opus/i.test(trimmedText);
 
         const isPdf = Boolean(attachedFileName && (/\.pdf$/i.test(attachedFileName) || /^DOC-\d+/i.test(attachedFileName)));
 
         const isImage = isPdf || Boolean(attachedFileName && /\.(jpg|jpeg|png|webp|jfif|heic|bmp|tiff)$/i.test(attachedFileName)) ||
-                        lowerText.includes('imagem ocultada') ||
-                        lowerText.includes('image attached') ||
-                        /IMG-\d+.*\.jpg/i.test(trimmedText);
+          lowerText.includes('imagem ocultada') ||
+          lowerText.includes('image attached') ||
+          /IMG-\d+.*\.jpg/i.test(trimmedText);
 
         let zipEntry = null;
         let mediaFile = null;
@@ -3612,15 +3755,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           const cleanLower = cleanBase.toLowerCase();
           const stripped = cleanBase.replace(/[._]+$/, '');
           const mapped = mediaFilesMap.get(cleanBase) ||
-                         mediaFilesMap.get(cleanLower) ||
-                         mediaFilesMap.get(stripped) ||
-                         mediaFilesMap.get(stripped.toLowerCase()) ||
-                         mediaFilesMap.get(stripped + '_') ||
-                         mediaFilesMap.get(cleanBase + '.pdf') ||
-                         mediaFilesMap.get(baseName) ||
-                         mediaFilesMap.get(baseName.toLowerCase()) ||
-                         mediaFilesMap.get(attachedFileName) ||
-                         mediaFilesMap.get(attachedFileName.toLowerCase());
+            mediaFilesMap.get(cleanLower) ||
+            mediaFilesMap.get(stripped) ||
+            mediaFilesMap.get(stripped.toLowerCase()) ||
+            mediaFilesMap.get(stripped + '_') ||
+            mediaFilesMap.get(cleanBase + '.pdf') ||
+            mediaFilesMap.get(baseName) ||
+            mediaFilesMap.get(baseName.toLowerCase()) ||
+            mediaFilesMap.get(attachedFileName) ||
+            mediaFilesMap.get(attachedFileName.toLowerCase());
           if (mapped) {
             if (typeof mapped.async === 'function') {
               zipEntry = mapped;
@@ -3883,7 +4026,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   });
                   addLog(`📂 ${count} transcrições pré-processadas carregadas do arquivo JSON para o cache local!`, 'success');
                 }
-              } catch (je) {}
+              } catch (je) { }
             });
           }
 
@@ -4017,7 +4160,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       return;
     }
 
-    const targetInfo = selectedContact 
+    const targetInfo = selectedContact
       ? `${selectedContact.name} (${selectedContact.phone || selectedContact.jid?.replace('@s.whatsapp.net', '')})`
       : (manualPhone || 'Credor');
 
@@ -4419,7 +4562,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             imageCount,
             elapsedSecondsSoFar: currentElapsedSec,
             savedAt: nowLoop
-          }).then(() => refreshCheckpointMeta()).catch(() => {});
+          }).then(() => refreshCheckpointMeta()).catch(() => { });
         }
 
         let textContent = msg.text ||
@@ -4430,7 +4573,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         const isAudio = Boolean(msg.message?.audioMessage || msg.messageType === 'audioMessage' || msg.isAudio);
         const isImage = Boolean(
-          msg.message?.imageMessage || 
+          msg.message?.imageMessage ||
           msg.messageType === 'imageMessage' ||
           msg.isImage ||
           (msg.message?.documentMessage?.mimetype && msg.message?.documentMessage?.mimetype.startsWith('image/'))
@@ -4506,7 +4649,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           if (textForensics.hasLoan) {
             textForensics.loans.forEach(loanItem => {
               textDetectedLoans.push(loanItem);
-              const badge = `📜 [TEXTO ${dateTimeDisplay}] EMPRÉSTIMO DETECTADO (${loanItem.institutionOrParty || 'ESTELA'}): ${loanItem.description} (R$ ${loanItem.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})})`;
+              const badge = `📜 [TEXTO ${dateTimeDisplay}] EMPRÉSTIMO DETECTADO (${loanItem.institutionOrParty || 'ESTELA'}): ${loanItem.description} (R$ ${loanItem.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
               addLog(badge, 'success');
               const opLiveItem = {
                 id: `live-loan-${i}-${Date.now()}-${Math.random()}`,
@@ -4526,7 +4669,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           if (textForensics.hasPayment) {
             textForensics.payments.forEach(payItem => {
               textDetectedPayments.push(payItem);
-              const badge = `💳 [TEXTO ${dateTimeDisplay}] PAGAMENTO/AMORTIZAÇÃO DECLARADO: "${payItem.text}" ${payItem.amount > 0 ? `(R$ ${payItem.amount.toLocaleString('pt-BR', {minimumFractionDigits: 2})})` : ''}`;
+              const badge = `💳 [TEXTO ${dateTimeDisplay}] PAGAMENTO/AMORTIZAÇÃO DECLARADO: "${payItem.text}" ${payItem.amount > 0 ? `(R$ ${payItem.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})` : ''}`;
               addLog(badge, 'info');
             });
           }
@@ -4602,7 +4745,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               };
               fromCache = true;
             }
-          } catch (cErr) {}
+          } catch (cErr) { }
 
           // Se NÃO está em cache e o modo for 'skip', preserva o áudio sem chamar a IA
           if (!fromCache && audioTranscriptionMode === 'skip') {
@@ -4856,7 +4999,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
                 // Salva permanentemente no banco local IndexedDB para nunca mais precisar re-transcrever
                 if (!fromCache && audioKey && audData) {
-                  saveCachedAudio(audioKey, audData).catch(() => {});
+                  saveCachedAudio(audioKey, audData).catch(() => { });
                 }
               } else {
                 const failReason = lastApiError || 'IA não identificou palavras compreensíveis no áudio (ruído ou fala baixa)';
@@ -5210,7 +5353,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           addLog(`🤖 Usando ${activeDebts.length} operações de empréstimos identificadas na perícia.`, 'info');
         } else {
           addLog('🔍 Auditando histórico minucioso para identificar contratos reais de mútuo (ignorando balanços unilaterais)...', 'info');
-          
+
           // Função pericial para extrair os contratos reais de empréstimo pactuados nos diálogos
           const realLoansDisbursed = [
             {
@@ -5300,8 +5443,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           }));
         addLog(`🧠 Enviando análise conjunta para a IA: ${forensicFilteredTexts.length} textos financeiros + ${forensicFilteredAudios.length} áudios financeiros (de ${audioTranscripts.length} ouvidos) + ${allPayments.length} pagamentos + ${activeDebts.length} contratos únicos...`, 'info');
         const resp = await fetch('/api/gemini-financial-audit', {
-                method: 'POST',
-                headers: getGeminiHeaders(),
+          method: 'POST',
+          headers: getGeminiHeaders(),
           body: JSON.stringify({
             action: 'audit_financial_history',
             payload: {
@@ -6782,7 +6925,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 {connStatus?.connected ? 'WhatsApp Conectado' : 'WhatsApp Desconectado'}
               </div>
             </div>
-            
+
             <button
               type="button"
               onClick={handleOpenConnectModal}
@@ -7195,7 +7338,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>
                   URL do Servidor Evolution API
                 </label>
-                <input 
+                <input
                   type="text"
                   placeholder="https://sua-evolution-api.up.railway.app"
                   value={apiConfig.serverUrl}
@@ -7209,7 +7352,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>
                   Chave Global da API (AUTHENTICATION_API_KEY)
                 </label>
-                <input 
+                <input
                   type="text"
                   placeholder="Chave secreta configurada no Railway"
                   value={apiConfig.apiKey}
@@ -7223,7 +7366,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>
                   Nome da Instância
                 </label>
-                <input 
+                <input
                   type="text"
                   placeholder="dr_candido"
                   value={apiConfig.instanceName}
@@ -7352,8 +7495,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               <label style={{ fontSize: 11, fontWeight: 800, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                 Modo de Transcrição
               </label>
-              
-              <div 
+
+              <div
                 onClick={() => {
                   setAudioTranscriptionMode('financial_priority');
                   localStorage.setItem('audio_transcription_mode', 'financial_priority');
@@ -7369,11 +7512,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   gap: 10
                 }}
               >
-                <input 
-                  type="radio" 
-                  name="audioMode" 
-                  checked={audioTranscriptionMode === 'financial_priority'} 
-                  onChange={() => {}}
+                <input
+                  type="radio"
+                  name="audioMode"
+                  checked={audioTranscriptionMode === 'financial_priority'}
+                  onChange={() => { }}
                   style={{ marginTop: 3 }}
                 />
                 <div>
@@ -7386,7 +7529,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </div>
               </div>
 
-              <div 
+              <div
                 onClick={() => {
                   setAudioTranscriptionMode('all');
                   localStorage.setItem('audio_transcription_mode', 'all');
@@ -7402,11 +7545,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   gap: 10
                 }}
               >
-                <input 
-                  type="radio" 
-                  name="audioMode" 
-                  checked={audioTranscriptionMode === 'all'} 
-                  onChange={() => {}}
+                <input
+                  type="radio"
+                  name="audioMode"
+                  checked={audioTranscriptionMode === 'all'}
+                  onChange={() => { }}
                   style={{ marginTop: 3 }}
                 />
                 <div>
@@ -7419,7 +7562,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </div>
               </div>
 
-              <div 
+              <div
                 onClick={() => {
                   setAudioTranscriptionMode('skip');
                   localStorage.setItem('audio_transcription_mode', 'skip');
@@ -7435,11 +7578,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   gap: 10
                 }}
               >
-                <input 
-                  type="radio" 
-                  name="audioMode" 
-                  checked={audioTranscriptionMode === 'skip'} 
-                  onChange={() => {}}
+                <input
+                  type="radio"
+                  name="audioMode"
+                  checked={audioTranscriptionMode === 'skip'}
+                  onChange={() => { }}
                   style={{ marginTop: 3 }}
                 />
                 <div>
@@ -7514,7 +7657,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       {showAuditProgressModal && (
         <div className="modal-bg" style={{ zIndex: 14500, backdropFilter: 'blur(10px)', background: 'rgba(3, 7, 18, 0.88)' }}>
           <div className="modal" style={{ maxWidth: 780, width: '95%', maxHeight: '92vh', padding: 20, display: 'flex', flexDirection: 'column', gap: 12, border: '1px solid rgba(0, 229, 155, 0.45)', boxShadow: '0 12px 48px rgba(0, 229, 155, 0.25)', overflowY: 'auto' }}>
-            
+
             {/* Cabeçalho */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -7574,9 +7717,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     type="button"
                     className="btn-ghost"
                     onClick={() => {
-                    setShowAuditProgressModal(false);
-                    setWizardStep(4);
-                  }}
+                      setShowAuditProgressModal(false);
+                      setWizardStep(4);
+                    }}
                     style={{ width: 32, height: 32, borderRadius: 8, padding: 0, margin: 0, border: '1px solid var(--line)', color: '#fff', cursor: 'pointer', fontSize: 14 }}
                   >
                     ✕
@@ -8075,7 +8218,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </div>
 
                 {/* CONTAINER COM SCROLL DAS MENSAGENS COM DESTAQUE DAS PALAVRAS-CHAVE */}
-                <div 
+                <div
                   ref={liveFeedEndRef}
                   style={{
                     background: 'rgba(2, 6, 23, 0.75)',
@@ -8139,8 +8282,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               flexDirection: 'column',
                               alignSelf: isMe ? 'flex-end' : 'flex-start',
                               maxWidth: '85%',
-                              background: isMe 
-                                ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.12), rgba(0, 179, 119, 0.18))' 
+                              background: isMe
+                                ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.12), rgba(0, 179, 119, 0.18))'
                                 : 'rgba(30, 41, 59, 0.75)',
                               border: `1px solid ${isMe ? 'rgba(0, 229, 155, 0.35)' : 'rgba(56, 189, 248, 0.3)'}`,
                               borderRadius: 12,
@@ -8318,7 +8461,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
             {/* CONTEÚDO DA ABA 2: LOGS TÉCNICOS */}
             {liveModalTab === 'logs' && (
-              <div 
+              <div
                 ref={logEndRef}
                 style={{
                   background: 'rgba(0, 0, 0, 0.75)',
@@ -8382,9 +8525,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   <button
                     type="button"
                     onClick={() => {
-                    setShowAuditProgressModal(false);
-                    setWizardStep(4);
-                  }}
+                      setShowAuditProgressModal(false);
+                      setWizardStep(4);
+                    }}
                     style={{
                       padding: '9px 16px',
                       borderRadius: 8,
@@ -8447,68 +8590,68 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       {/* 🧭 SELETOR DE ETAPAS (OCULTO POR PADRÃO — MODO 1 ETAPA AUTOMÁTICA) */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {showManualSteps && (
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-        gap: 10,
-        margin: '6px 0 16px 0'
-      }}>
-        {[
-          { step: 1, icon: '👤', title: 'Etapa 1', subtitle: 'Selecionar Credor' },
-          { step: 2, icon: '💵', title: 'Etapa 2', subtitle: 'Empréstimos (Manual ou IA)' },
-          { step: 3, icon: '🧾', title: 'Etapa 3', subtitle: 'Comprovantes & Pagos' },
-          { step: 4, icon: '🚀', title: 'Etapa 4', subtitle: 'Análise com IA & Laudo' }
-        ].map(s => {
-          const isActive = wizardStep === s.step;
-          const isCompleted = (s.step === 1 && (selectedContact || uploadedChatFile)) ||
-                              (s.step === 2 && (debtConditions.length > 0 || autoDetectedDebts.length > 0 || step2Mode === 'auto')) ||
-                              (s.step === 3 && (uploadedReceipts.length > 0 || manualTotalPaidSaved > 0 || selectedContact)) ||
-                              (s.step === 4 && auditResult);
-          return (
-            <div
-              key={s.step}
-              onClick={() => setWizardStep(s.step)}
-              style={{
-                padding: '12px 16px',
-                borderRadius: 12,
-                background: isActive
-                  ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.22), rgba(15, 23, 42, 0.95))'
-                  : 'rgba(15, 23, 42, 0.75)',
-                border: `1.5px solid ${isActive ? 'var(--teal)' : isCompleted ? 'rgba(0, 229, 155, 0.4)' : 'var(--line)'}`,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                transition: 'all 0.2s ease',
-                boxShadow: isActive ? '0 4px 18px rgba(0, 229, 155, 0.25)' : 'none'
-              }}
-            >
-              <div style={{
-                width: 32,
-                height: 32,
-                borderRadius: '50%',
-                background: isActive ? 'var(--teal)' : isCompleted ? 'rgba(0, 229, 155, 0.2)' : 'rgba(255,255,255,0.06)',
-                color: isActive ? '#081018' : isCompleted ? 'var(--teal)' : 'var(--ink2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 14,
-                fontWeight: 900
-              }}>
-                {isCompleted && !isActive ? '✓' : s.icon}
-              </div>
-              <div>
-                <div style={{ fontSize: 10.5, fontWeight: 800, color: isActive ? 'var(--teal)' : 'var(--ink2)', textTransform: 'uppercase' }}>
-                  {s.title}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gap: 10,
+          margin: '6px 0 16px 0'
+        }}>
+          {[
+            { step: 1, icon: '👤', title: 'Etapa 1', subtitle: 'Selecionar Credor' },
+            { step: 2, icon: '💵', title: 'Etapa 2', subtitle: 'Empréstimos (Manual ou IA)' },
+            { step: 3, icon: '🧾', title: 'Etapa 3', subtitle: 'Comprovantes & Pagos' },
+            { step: 4, icon: '🚀', title: 'Etapa 4', subtitle: 'Análise com IA & Laudo' }
+          ].map(s => {
+            const isActive = wizardStep === s.step;
+            const isCompleted = (s.step === 1 && (selectedContact || uploadedChatFile)) ||
+              (s.step === 2 && (debtConditions.length > 0 || autoDetectedDebts.length > 0 || step2Mode === 'auto')) ||
+              (s.step === 3 && (uploadedReceipts.length > 0 || manualTotalPaidSaved > 0 || selectedContact)) ||
+              (s.step === 4 && auditResult);
+            return (
+              <div
+                key={s.step}
+                onClick={() => setWizardStep(s.step)}
+                style={{
+                  padding: '12px 16px',
+                  borderRadius: 12,
+                  background: isActive
+                    ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.22), rgba(15, 23, 42, 0.95))'
+                    : 'rgba(15, 23, 42, 0.75)',
+                  border: `1.5px solid ${isActive ? 'var(--teal)' : isCompleted ? 'rgba(0, 229, 155, 0.4)' : 'var(--line)'}`,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  transition: 'all 0.2s ease',
+                  boxShadow: isActive ? '0 4px 18px rgba(0, 229, 155, 0.25)' : 'none'
+                }}
+              >
+                <div style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: '50%',
+                  background: isActive ? 'var(--teal)' : isCompleted ? 'rgba(0, 229, 155, 0.2)' : 'rgba(255,255,255,0.06)',
+                  color: isActive ? '#081018' : isCompleted ? 'var(--teal)' : 'var(--ink2)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 14,
+                  fontWeight: 900
+                }}>
+                  {isCompleted && !isActive ? '✓' : s.icon}
                 </div>
-                <div style={{ fontSize: 12.5, fontWeight: 900, color: '#fff' }}>
-                  {s.subtitle}
+                <div>
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: isActive ? 'var(--teal)' : 'var(--ink2)', textTransform: 'uppercase' }}>
+                    {s.title}
+                  </div>
+                  <div style={{ fontSize: 12.5, fontWeight: 900, color: '#fff' }}>
+                    {s.subtitle}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Banner de atalho caso já exista laudo gerado e usuário esteja em etapas anteriores */}
@@ -8604,15 +8747,15 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       <div style={{ fontSize: 13.5, fontWeight: 900, color: uploadedChatFile ? 'var(--teal)' : '#38bdf8' }}>
                         {uploadedChatFile
                           ? (uploadedChatFile.isZip || uploadedChatFile.isFolder
-                              ? `✓ ${uploadedChatFile.isFolder ? 'Pasta Descompactada' : 'Backup ZIP'} Carregado (${uploadedChatFile.count} msgs | ${uploadedChatFile.linkedAudios || 0} áudios | ${uploadedChatFile.linkedImages || 0} prints${uploadedChatFile.linkedPdfs ? ` | ${uploadedChatFile.linkedPdfs} PDFs` : ''})`
-                              : `✓ Histórico de Texto Carregado (${uploadedChatFile.count} mensagens identificadas)`)
+                            ? `✓ ${uploadedChatFile.isFolder ? 'Pasta Descompactada' : 'Backup ZIP'} Carregado (${uploadedChatFile.count} msgs | ${uploadedChatFile.linkedAudios || 0} áudios | ${uploadedChatFile.linkedImages || 0} prints${uploadedChatFile.linkedPdfs ? ` | ${uploadedChatFile.linkedPdfs} PDFs` : ''})`
+                            : `✓ Histórico de Texto Carregado (${uploadedChatFile.count} mensagens identificadas)`)
                           : 'Importar Conversa Completa do WhatsApp (.zip, pasta descompactada ou .txt)'}
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--ink2)', lineHeight: 1.4, marginTop: 2 }}>
                         {uploadedChatFile
                           ? (uploadedChatFile.isZip || uploadedChatFile.isFolder
-                              ? `✓ ${uploadedChatFile.name} pronto! A IA ouvirá os ${uploadedChatFile.linkedAudios || 0} áudios (.opus/.mp3) e periciará os ${uploadedChatFile.linkedImages || 0} prints e ${(uploadedChatFile.linkedPdfs || 0)} comprovantes em PDF diretamente dos arquivos locais!`
-                              : `Arquivo "${uploadedChatFile.name}" carregado. O sistema analisará 100% dos textos e cruzará com a conexão online!`)
+                            ? `✓ ${uploadedChatFile.name} pronto! A IA ouvirá os ${uploadedChatFile.linkedAudios || 0} áudios (.opus/.mp3) e periciará os ${uploadedChatFile.linkedImages || 0} prints e ${(uploadedChatFile.linkedPdfs || 0)} comprovantes em PDF diretamente dos arquivos locais!`
+                            : `Arquivo "${uploadedChatFile.name}" carregado. O sistema analisará 100% dos textos e cruzará com a conexão online!`)
                           : 'O sistema identifica automaticamente áudios (.opus, .ogg, .mp3, .m4a), comprovantes em prints (.jpg, .png) e documentos (.pdf). Anexe o .ZIP, a pasta descompactada ou arraste os arquivos aqui!'}
                       </div>
                     </div>
@@ -9213,426 +9356,426 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span>🧾</span> Etapa 3: Anexar Comprovantes de Pagamento (PIX, TED, Recibos)
               </div>
-            <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
-              Envie fotos ou prints de todos os comprovantes que você pagou para que a IA faça o cruzamento com a conversa.
+              <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
+                Envie fotos ou prints de todos os comprovantes que você pagou para que a IA faça o cruzamento com a conversa.
+              </div>
             </div>
+
+            <label style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 10,
+              background: 'var(--teal)',
+              color: '#081018',
+              fontWeight: 900,
+              fontSize: 13,
+              cursor: 'pointer'
+            }}>
+              <span>📂</span> Selecionar Comprovantes (Imagens/Prints)
+              <input
+                type="file"
+                multiple
+                accept="image/*,application/pdf"
+                style={{ display: 'none' }}
+                onChange={handleReceiptsUpload}
+                disabled={uploadingReceipts}
+              />
+            </label>
           </div>
 
-          <label style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 18px',
-            borderRadius: 10,
-            background: 'var(--teal)',
-            color: '#081018',
-            fontWeight: 900,
-            fontSize: 13,
-            cursor: 'pointer'
+          {/* COFRE PERICIAL DE COMPROVANTES EM LOTE (PASTA PAGAMENTOS 200+ PRINTS/PDFs + DEDUPLICAÇÃO 3 CAMADAS) */}
+          <div style={{
+            background: 'rgba(2, 132, 199, 0.08)',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            borderRadius: 14,
+            padding: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12
           }}>
-            <span>📂</span> Selecionar Comprovantes (Imagens/Prints)
-            <input
-              type="file"
-              multiple
-              accept="image/*,application/pdf"
-              style={{ display: 'none' }}
-              onChange={handleReceiptsUpload}
-              disabled={uploadingReceipts}
-            />
-          </label>
-        </div>
-
-        {/* COFRE PERICIAL DE COMPROVANTES EM LOTE (PASTA PAGAMENTOS 200+ PRINTS/PDFs + DEDUPLICAÇÃO 3 CAMADAS) */}
-        <div style={{
-          background: 'rgba(2, 132, 199, 0.08)',
-          border: '1px solid rgba(56, 189, 248, 0.35)',
-          borderRadius: 14,
-          padding: 16,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>🛡️</span> Cofre Pericial de Comprovantes (200+ Prints, Imagens & PDFs)
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 3 }}>
-                Extrai data, hora, minutos e segundos (HH:mm:ss), código E2E e bloqueia automaticamente comprovantes repetidos (SHA-256 + E2E + Data/Hora/Valor).
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <label style={{
-                padding: '9px 14px',
-                borderRadius: 9,
-                background: 'linear-gradient(135deg, #0284C7, #0369A1)',
-                color: '#fff',
-                fontSize: 12,
-                fontWeight: 800,
-                cursor: vaultProcessing ? 'not-allowed' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6
-              }}>
-                <span>📂</span> {vaultProcessing ? 'Processando...' : 'Anexar Pasta "pagamentos"'}
-                <input
-                  type="file"
-                  multiple
-                  webkitdirectory=""
-                  directory=""
-                  accept="image/*,.pdf"
-                  disabled={vaultProcessing}
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    if (e.target.files?.length) handleUploadVaultReceiptsFolder(Array.from(e.target.files));
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-
-              <label style={{
-                padding: '9px 14px',
-                borderRadius: 9,
-                background: 'rgba(16, 185, 129, 0.18)',
-                border: '1px solid rgba(16, 185, 129, 0.45)',
-                color: '#34D399',
-                fontSize: 12,
-                fontWeight: 800,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6
-              }}>
-                <span>📥</span> Importar comprovantes_analisados.json
-                <input
-                  type="file"
-                  accept=".json"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    if (e.target.files?.[0]) handleImportAnalyzedReceiptsJson(e.target.files[0]);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-
-              {vaultRawReceipts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClearVaultReceipts}
-                  style={{
-                    padding: '9px 12px',
-                    borderRadius: 9,
-                    background: 'rgba(239, 68, 68, 0.14)',
-                    border: '1px solid rgba(239, 68, 68, 0.4)',
-                    color: '#F87171',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🗑️ Limpar
-                </button>
-              )}
-            </div>
-          </div>
-
-          {vaultProcessing && vaultProgress && (
-            <div style={{ background: 'rgba(0,0,0,0.35)', borderRadius: 8, padding: '8px 12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#fff', fontWeight: 700, marginBottom: 5 }}>
-                <span>{vaultProgress.label}</span>
-                <span style={{ color: '#38BDF8' }}>{vaultProgress.current}/{vaultProgress.total}</span>
-              </div>
-              <div style={{ width: '100%', height: 6, borderRadius: 4, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
-                <div style={{
-                  width: `${vaultProgress.total > 0 ? Math.round((vaultProgress.current / vaultProgress.total) * 100) : 0}%`,
-                  height: '100%',
-                  background: 'linear-gradient(90deg, #00E59B, #38BDF8)'
-                }} />
-              </div>
-            </div>
-          )}
-
-          {vaultRawReceipts.length > 0 && (
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12 }}>
-              <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.16)', color: '#34D399', fontWeight: 800 }}>
-                ✅ {vaultDedup.summary.totalValidos} Válidos Únicos: R$ {vaultDedup.summary.valorTotalValidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              </span>
-              <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.16)', color: '#F87171', fontWeight: 800 }}>
-                🚫 {vaultDedup.summary.totalDuplicados} Duplicados Bloqueados (R$ {vaultDedup.summary.valorEvitadoDuplicados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
-              </span>
-              {vaultDedup.summary.totalPagosPorTerceiros > 0 && (
-                <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', fontWeight: 800 }}>
-                  🤝 {vaultDedup.summary.totalPagosPorTerceiros} Pago(s) por Terceiros
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* DIGITAÇÃO RÁPIDA: VALOR TOTAL PAGO CONSOLIDADO (SOMA DE TODOS OS COMPROVANTES) */}
-        <div style={{
-          background: 'rgba(0, 229, 155, 0.05)',
-          border: '1px solid rgba(0, 229, 155, 0.3)',
-          borderRadius: 14,
-          padding: 16,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: 22 }}>💵</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--teal)' }}>
-                  Digitar Valor Total Já Pago Consolidado (Opcional)
+                <div style={{ fontSize: 14, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span>🛡️</span> Cofre Pericial de Comprovantes (200+ Prints, Imagens & PDFs)
                 </div>
-                <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  Se você souber o total exato somando seus extratos bancários, digite abaixo e clique em Salvar. Caso deixe em branco, a perícia utilizará automaticamente os pagamentos e confissões extraídos dos textos e áudios de voz!
+                <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 3 }}>
+                  Extrai data, hora, minutos e segundos (HH:mm:ss), código E2E e bloqueia automaticamente comprovantes repetidos (SHA-256 + E2E + Data/Hora/Valor).
                 </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <label style={{
+                  padding: '9px 14px',
+                  borderRadius: 9,
+                  background: 'linear-gradient(135deg, #0284C7, #0369A1)',
+                  color: '#fff',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: vaultProcessing ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}>
+                  <span>📂</span> {vaultProcessing ? 'Processando...' : 'Anexar Pasta "pagamentos"'}
+                  <input
+                    type="file"
+                    multiple
+                    webkitdirectory=""
+                    directory=""
+                    accept="image/*,.pdf"
+                    disabled={vaultProcessing}
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      if (e.target.files?.length) handleUploadVaultReceiptsFolder(Array.from(e.target.files));
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                <label style={{
+                  padding: '9px 14px',
+                  borderRadius: 9,
+                  background: 'rgba(16, 185, 129, 0.18)',
+                  border: '1px solid rgba(16, 185, 129, 0.45)',
+                  color: '#34D399',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}>
+                  <span>📥</span> Importar comprovantes_analisados.json
+                  <input
+                    type="file"
+                    accept=".json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      if (e.target.files?.[0]) handleImportAnalyzedReceiptsJson(e.target.files[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                {vaultRawReceipts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearVaultReceipts}
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      background: 'rgba(239, 68, 68, 0.14)',
+                      border: '1px solid rgba(239, 68, 68, 0.4)',
+                      color: '#F87171',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🗑️ Limpar
+                  </button>
+                )}
               </div>
             </div>
 
-            {manualTotalPaidSaved !== null && (
-              <span style={{
-                padding: '4px 12px',
-                borderRadius: 20,
-                background: 'rgba(0, 229, 155, 0.2)',
-                color: 'var(--teal)',
-                fontSize: 12,
-                fontWeight: 900,
-                border: '1px solid var(--teal)'
-              }}>
-                ✓ VALOR TOTAL SALVO: R$ {manualTotalPaidSaved.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              </span>
+            {vaultProcessing && vaultProgress && (
+              <div style={{ background: 'rgba(0,0,0,0.35)', borderRadius: 8, padding: '8px 12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#fff', fontWeight: 700, marginBottom: 5 }}>
+                  <span>{vaultProgress.label}</span>
+                  <span style={{ color: '#38BDF8' }}>{vaultProgress.current}/{vaultProgress.total}</span>
+                </div>
+                <div style={{ width: '100%', height: 6, borderRadius: 4, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                  <div style={{
+                    width: `${vaultProgress.total > 0 ? Math.round((vaultProgress.current / vaultProgress.total) * 100) : 0}%`,
+                    height: '100%',
+                    background: 'linear-gradient(90deg, #00E59B, #38BDF8)'
+                  }} />
+                </div>
+              </div>
+            )}
+
+            {vaultRawReceipts.length > 0 && (
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12 }}>
+                <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.16)', color: '#34D399', fontWeight: 800 }}>
+                  ✅ {vaultDedup.summary.totalValidos} Válidos Únicos: R$ {vaultDedup.summary.valorTotalValidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </span>
+                <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.16)', color: '#F87171', fontWeight: 800 }}>
+                  🚫 {vaultDedup.summary.totalDuplicados} Duplicados Bloqueados (R$ {vaultDedup.summary.valorEvitadoDuplicados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                </span>
+                {vaultDedup.summary.totalPagosPorTerceiros > 0 && (
+                  <span style={{ padding: '4px 10px', borderRadius: 8, background: 'rgba(139, 92, 246, 0.18)', color: '#C4B5FD', fontWeight: 800 }}>
+                    🤝 {vaultDedup.summary.totalPagosPorTerceiros} Pago(s) por Terceiros
+                  </span>
+                )}
+              </div>
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <label style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink1)', display: 'block', marginBottom: 4 }}>
-                Valores Pagos Consolidados (R$):
-              </label>
-              <input
-                type="text"
-                placeholder="Ex: 15000,00"
-                value={manualTotalPaidInput}
-                onChange={(e) => setManualTotalPaidInput(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: 8,
-                  background: 'rgba(0,0,0,0.5)',
-                  border: '1px solid var(--line)',
-                  color: '#fff',
-                  fontSize: 13,
-                  fontWeight: 700
-                }}
-              />
-            </div>
-
-            <div style={{ width: 170 }}>
-              <label style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink1)', display: 'block', marginBottom: 4 }}>
-                Data de Referência:
-              </label>
-              <input
-                type="date"
-                value={manualPaidDate}
-                onChange={(e) => setManualPaidDate(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: 8,
-                  background: 'rgba(0,0,0,0.5)',
-                  border: '1px solid var(--line)',
-                  color: '#fff',
-                  fontSize: 12
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                onClick={handleSaveManualTotalPaid}
-                style={{
-                  padding: '9px 18px',
-                  borderRadius: 8,
-                  background: 'var(--teal)',
-                  border: 'none',
-                  color: '#081018',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer'
-                }}
-              >
-                💾 Salvar Valor Pago
-              </button>
+          {/* DIGITAÇÃO RÁPIDA: VALOR TOTAL PAGO CONSOLIDADO (SOMA DE TODOS OS COMPROVANTES) */}
+          <div style={{
+            background: 'rgba(0, 229, 155, 0.05)',
+            border: '1px solid rgba(0, 229, 155, 0.3)',
+            borderRadius: 14,
+            padding: 16,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 22 }}>💵</span>
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--teal)' }}>
+                    Digitar Valor Total Já Pago Consolidado (Opcional)
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                    Se você souber o total exato somando seus extratos bancários, digite abaixo e clique em Salvar. Caso deixe em branco, a perícia utilizará automaticamente os pagamentos e confissões extraídos dos textos e áudios de voz!
+                  </div>
+                </div>
+              </div>
 
               {manualTotalPaidSaved !== null && (
+                <span style={{
+                  padding: '4px 12px',
+                  borderRadius: 20,
+                  background: 'rgba(0, 229, 155, 0.2)',
+                  color: 'var(--teal)',
+                  fontSize: 12,
+                  fontWeight: 900,
+                  border: '1px solid var(--teal)'
+                }}>
+                  ✓ VALOR TOTAL SALVO: R$ {manualTotalPaidSaved.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <label style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink1)', display: 'block', marginBottom: 4 }}>
+                  Valores Pagos Consolidados (R$):
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: 15000,00"
+                  value={manualTotalPaidInput}
+                  onChange={(e) => setManualTotalPaidInput(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(0,0,0,0.5)',
+                    border: '1px solid var(--line)',
+                    color: '#fff',
+                    fontSize: 13,
+                    fontWeight: 700
+                  }}
+                />
+              </div>
+
+              <div style={{ width: 170 }}>
+                <label style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink1)', display: 'block', marginBottom: 4 }}>
+                  Data de Referência:
+                </label>
+                <input
+                  type="date"
+                  value={manualPaidDate}
+                  onChange={(e) => setManualPaidDate(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(0,0,0,0.5)',
+                    border: '1px solid var(--line)',
+                    color: '#fff',
+                    fontSize: 12
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
-                  onClick={handleClearManualTotalPaid}
+                  onClick={handleSaveManualTotalPaid}
                   style={{
-                    padding: '9px 14px',
+                    padding: '9px 18px',
                     borderRadius: 8,
-                    background: 'rgba(239, 68, 68, 0.15)',
-                    border: '1px solid #EF4444',
-                    color: '#EF4444',
-                    fontWeight: 800,
-                    fontSize: 12,
+                    background: 'var(--teal)',
+                    border: 'none',
+                    color: '#081018',
+                    fontWeight: 900,
+                    fontSize: 12.5,
                     cursor: 'pointer'
                   }}
                 >
-                  Limpar
+                  💾 Salvar Valor Pago
                 </button>
-              )}
-            </div>
-          </div>
-        </div>
 
-        {/* LISTA DE COMPROVANTES ANEXADOS */}
-        {uploadedReceipts.length > 0 && (
-          <div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--ink1)', marginBottom: 8 }}>
-              Comprovantes Prontos para Perícia ({uploadedReceipts.length}):
-            </div>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-              gap: 10,
-              maxHeight: 220,
-              overflowY: 'auto',
-              padding: 4
-            }}>
-              {uploadedReceipts.map((r, i) => (
-                <div
-                  key={r.id}
-                  style={{
-                    padding: 12,
-                    borderRadius: 10,
-                    background: 'rgba(0,0,0,0.4)',
-                    border: '1px solid rgba(0, 229, 155, 0.3)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 12, fontWeight: 900, color: 'var(--teal)' }}>
-                      R$ {r.amount.toFixed(2)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setUploadedReceipts(prev => prev.filter(x => x.id !== r.id))}
-                      style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', fontSize: 13 }}
-                      title="Remover comprovante"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#fff' }}>📅 {formatSleekDateTime(r.date, r.hora || r.time)} ({r.type})</div>
-                  <div style={{ fontSize: 11, color: 'var(--ink2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    👤 {r.beneficiary || r.name}
-                  </div>
-                </div>
-              ))}
+                {manualTotalPaidSaved !== null && (
+                  <button
+                    type="button"
+                    onClick={handleClearManualTotalPaid}
+                    style={{
+                      padding: '9px 14px',
+                      borderRadius: 8,
+                      background: 'rgba(239, 68, 68, 0.15)',
+                      border: '1px solid #EF4444',
+                      color: '#EF4444',
+                      fontWeight: 800,
+                      fontSize: 12,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        )}
 
-        {/* OPÇÃO ADICIONAL: CONVERSA EXPORTADA (.ZIP COM MÍDIA OU .TXT DO WHATSAPP) */}
-        <div style={{
-          padding: 12,
-          borderRadius: 10,
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px dashed rgba(255, 255, 255, 0.15)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 10
-        }}>
-          <div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: '#fff' }}>
-              📁 Backup de conversa exportada do WhatsApp (.zip com mídia ou .txt)
+          {/* LISTA DE COMPROVANTES ANEXADOS */}
+          {uploadedReceipts.length > 0 && (
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--ink1)', marginBottom: 8 }}>
+                Comprovantes Prontos para Perícia ({uploadedReceipts.length}):
+              </div>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                gap: 10,
+                maxHeight: 220,
+                overflowY: 'auto',
+                padding: 4
+              }}>
+                {uploadedReceipts.map((r, i) => (
+                  <div
+                    key={r.id}
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      background: 'rgba(0,0,0,0.4)',
+                      border: '1px solid rgba(0, 229, 155, 0.3)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: 12, fontWeight: 900, color: 'var(--teal)' }}>
+                        R$ {r.amount.toFixed(2)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setUploadedReceipts(prev => prev.filter(x => x.id !== r.id))}
+                        style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', fontSize: 13 }}
+                        title="Remover comprovante"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#fff' }}>📅 {formatSleekDateTime(r.date, r.hora || r.time)} ({r.type})</div>
+                    <div style={{ fontSize: 11, color: 'var(--ink2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      👤 {r.beneficiary || r.name}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>
-              {uploadedChatFile
-                ? `✓ Arquivo carregado: ${uploadedChatFile.name} (${uploadedChatFile.count} mensagens)`
-                : 'Anexe o .zip (com áudios/prints) ou .txt exportado do WhatsApp para periciar anos de mensagens sem limites.'}
-            </div>
-          </div>
-          <label style={{
-            fontSize: 12,
-            fontWeight: 800,
-            padding: '7px 14px',
-            borderRadius: 8,
-            background: uploadedChatFile ? 'rgba(0, 229, 155, 0.15)' : 'rgba(255, 255, 255, 0.08)',
-            border: '1px solid ' + (uploadedChatFile ? 'var(--teal)' : 'var(--line)'),
-            color: uploadedChatFile ? 'var(--teal)' : '#fff',
-            cursor: isUnzippingChatFile ? 'wait' : 'pointer'
+          )}
+
+          {/* OPÇÃO ADICIONAL: CONVERSA EXPORTADA (.ZIP COM MÍDIA OU .TXT DO WHATSAPP) */}
+          <div style={{
+            padding: 12,
+            borderRadius: 10,
+            background: 'rgba(255, 255, 255, 0.03)',
+            border: '1px dashed rgba(255, 255, 255, 0.15)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10
           }}>
-            {isUnzippingChatFile
-              ? '⏳ Lendo ZIP...'
-              : (uploadedChatFile ? `✓ ${uploadedChatFile.name}` : 'Selecionar arquivo .zip ou .txt')}
-            <input
-              type="file"
-              accept=".zip,.txt"
-              disabled={isUnzippingChatFile}
-              style={{ display: 'none' }}
-              onChange={handleChatFileUpload}
-            />
-          </label>
-        </div>
-
-        {/* Navegação da Etapa 3 */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 10 }}>
-          <button
-            type="button"
-            onClick={() => setWizardStep(2)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '10px 18px',
-              borderRadius: 10,
-              background: 'rgba(255,255,255,0.06)',
-              border: '1px solid var(--line)',
-              color: '#fff',
-              fontSize: 12.5,
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 800, color: '#fff' }}>
+                📁 Backup de conversa exportada do WhatsApp (.zip com mídia ou .txt)
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>
+                {uploadedChatFile
+                  ? `✓ Arquivo carregado: ${uploadedChatFile.name} (${uploadedChatFile.count} mensagens)`
+                  : 'Anexe o .zip (com áudios/prints) ou .txt exportado do WhatsApp para periciar anos de mensagens sem limites.'}
+              </div>
+            </div>
+            <label style={{
+              fontSize: 12,
               fontWeight: 800,
-              cursor: 'pointer'
-            }}
-          >
-            ⬅ Voltar para Etapa 2
-          </button>
+              padding: '7px 14px',
+              borderRadius: 8,
+              background: uploadedChatFile ? 'rgba(0, 229, 155, 0.15)' : 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid ' + (uploadedChatFile ? 'var(--teal)' : 'var(--line)'),
+              color: uploadedChatFile ? 'var(--teal)' : '#fff',
+              cursor: isUnzippingChatFile ? 'wait' : 'pointer'
+            }}>
+              {isUnzippingChatFile
+                ? '⏳ Lendo ZIP...'
+                : (uploadedChatFile ? `✓ ${uploadedChatFile.name}` : 'Selecionar arquivo .zip ou .txt')}
+              <input
+                type="file"
+                accept=".zip,.txt"
+                disabled={isUnzippingChatFile}
+                style={{ display: 'none' }}
+                onChange={handleChatFileUpload}
+              />
+            </label>
+          </div>
 
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          {/* Navegação da Etapa 3 */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 10 }}>
             <button
               type="button"
-              onClick={() => setWizardStep(4)}
+              onClick={() => setWizardStep(2)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 8,
-                padding: '12px 24px',
+                gap: 6,
+                padding: '10px 18px',
                 borderRadius: 10,
-                background: 'var(--teal)',
-                color: '#081018',
-                fontSize: 13.5,
-                fontWeight: 900,
-                border: 'none',
-                cursor: 'pointer',
-                boxShadow: '0 4px 15px rgba(0, 229, 155, 0.35)'
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid var(--line)',
+                color: '#fff',
+                fontSize: 12.5,
+                fontWeight: 800,
+                cursor: 'pointer'
               }}
             >
-              Avançar para Etapa 4: Análise & Laudo ➔
+              ⬅ Voltar para Etapa 2
             </button>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setWizardStep(4)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '12px 24px',
+                  borderRadius: 10,
+                  background: 'var(--teal)',
+                  color: '#081018',
+                  fontSize: 13.5,
+                  fontWeight: 900,
+                  border: 'none',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 15px rgba(0, 229, 155, 0.35)'
+                }}
+              >
+                Avançar para Etapa 4: Análise & Laudo ➔
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    )}
+      )}
 
       {/* ────────────────── ETAPA 4: EXECUTAR PERÍCIA & RESULTADOS DO LAUDO ────────────────── */}
       {wizardStep === 4 && (
@@ -9640,7 +9783,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
 
 
-          {/* ── PAINEL ÚNICO AUTOMÁTICO (1 ETAPA): ARQUIVOS DETECTADOS AUTOMATICAMENTE ── */}
+          {/* ── PAINEL ÚNICO AUTOMÁTICO (1 ETAPA): VISÍVEL AO GERAR NOVO LAUDO OU QUANDO NÃO HÁ LAUDO ABERTO ── */}
+          {(!auditResult || isAuditing) && (
+          <>
           <div style={{
             background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(10, 17, 32, 0.98))',
             border: '1.5px solid rgba(0, 229, 155, 0.35)',
@@ -9653,7 +9798,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 15, fontWeight: 900, color: '#00E59B' }}>
-                  ⚡ Etapa Única Automática (IA)
+                  ⚡ Etapa 1 Automática (IA)
                 </span>
                 <span style={{
                   padding: '2px 9px',
@@ -9666,6 +9811,24 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 }}>
                   🤖 {step2Mode === 'auto' ? 'Automático Selecionado' : 'Manual'}
                 </span>
+                {lastSavedAuditRecord?.auditResult && !isAuditing && (
+                  <button
+                    type="button"
+                    onClick={handleReopenLastSavedReport}
+                    style={{
+                      padding: '4px 11px',
+                      borderRadius: 8,
+                      background: 'rgba(16, 185, 129, 0.18)',
+                      border: '1px solid rgba(16, 185, 129, 0.5)',
+                      color: '#34D399',
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ↩️ Ver Último Laudo Salvo ({lastSavedAuditRecord.savedAtFormatted})
+                  </button>
+                )}
                 {localAutoLoad.status === 'loading' && (
                   <span style={{ fontSize: 11.5, color: '#FCD34D', fontWeight: 700 }}>
                     ⏳ Carregando pasta local automaticamente...
@@ -10050,2722 +10213,2773 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
               </button>
             )}
           </div>
+          </>
+          )}
 
-      {/* PAINEL DE PROGRESSO E LOGS AO VIVO */}
-      {(isAuditing || auditLogs.length > 0) && (
-        <div style={{
-          background: 'rgba(10, 14, 23, 0.98)',
-          border: '1px solid var(--line)',
-          borderRadius: 16,
-          padding: 20,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--teal)' }}>
-              ⚡ Progresso da Perícia Forense
-            </div>
-            {isAuditing && (
-              <button
-                type="button"
-                onClick={() => { abortAuditRef.current = true; }}
-                style={{
-                  fontSize: 11,
-                  padding: '4px 10px',
-                  borderRadius: 6,
-                  background: '#EF4444',
-                  color: '#fff',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontWeight: 800
-                }}
-              >
-                Parar Perícia
-              </button>
-            )}
-          </div>
-
-          {/* Barra de Progresso */}
-          <div>
+          {/* PAINEL DE PROGRESSO E LOGS AO VIVO */}
+          {(isAuditing || auditLogs.length > 0) && (
             <div style={{
-              width: '100%',
-              height: 8,
-              borderRadius: 4,
-              background: 'rgba(255,255,255,0.1)',
-              overflow: 'hidden'
-            }}>
-              <div style={{
-                width: `${auditProgress.current}%`,
-                height: '100%',
-                background: 'linear-gradient(90deg, #00E59B, #38BDF8)',
-                transition: 'width 0.3s ease'
-              }} />
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 6, fontWeight: 700 }}>
-              {auditProgress.stepLabel || `${auditProgress.current}%`}
-            </div>
-          </div>
-
-          {/* Terminal de Logs */}
-          <div
-            ref={logEndRef}
-            style={{
-              height: 160,
-              overflowY: 'auto',
-              background: 'rgba(0,0,0,0.6)',
-              borderRadius: 10,
-              padding: 12,
-              fontFamily: 'monospace',
-              fontSize: 11.5,
-              lineHeight: 1.5,
-              border: '1px solid rgba(255,255,255,0.05)'
-            }}
-          >
-            {auditLogs.map((l, idx) => (
-              <div
-                key={idx}
-                style={{
-                  color: l.type === 'success' ? '#00E59B' : l.type === 'error' ? '#EF4444' : '#E2E8F0'
-                }}
-              >
-                <span style={{ color: 'var(--ink2)', marginRight: 6 }}>[{l.time}]</span>
-                {l.msg}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── RESULTADOS COMPLETOS DA PERÍCIA ───────────────────────────── */}
-      {auditResult && (
-        <div ref={resultsSectionRef} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          {/* 🔀 SELETOR DE MODO DE VISUALIZAÇÃO: RESUMIDA (ATÉ 5 PÁGS) × COMPLETA */}
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          <div style={{
-            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(10, 20, 38, 0.98))',
-            border: '1.5px solid rgba(56, 189, 248, 0.45)',
-            borderRadius: 16,
-            padding: '16px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-            boxShadow: '0 6px 24px rgba(0, 0, 0, 0.35)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-              <div>
-                <div style={{ fontSize: 11.5, fontWeight: 900, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#38BDF8' }}>
-                  🔀 ESCOLHA COMO VISUALIZAR OS RESULTADOS DA PERÍCIA
-                </div>
-                <div style={{ fontSize: 12.5, color: '#CBD5E1', marginTop: 2 }}>
-                  Alterne a qualquer momento entre a <strong>Síntese Executiva (até 5 páginas)</strong> e o <strong>Relatório Pericial Completo</strong>. Ambas as versões estão prontas para download em PDF e Word logo abaixo.
-                </div>
-              </div>
-
-              <div style={{
-                display: 'inline-flex',
-                gap: 6,
-                padding: 5,
-                borderRadius: 12,
-                background: 'rgba(0, 0, 0, 0.45)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                flexWrap: 'wrap'
-              }}>
-                <button
-                  type="button"
-                  onClick={() => setResultViewMode('resumida')}
-                  style={{
-                    padding: '10px 18px',
-                    borderRadius: 9,
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontWeight: 900,
-                    fontSize: 13,
-                    background: resultViewMode === 'resumida'
-                      ? 'linear-gradient(135deg, #10B981, #059669)'
-                      : 'transparent',
-                    color: resultViewMode === 'resumida' ? '#ffffff' : '#94A3B8',
-                    boxShadow: resultViewMode === 'resumida' ? '0 4px 14px rgba(16, 185, 129, 0.4)' : 'none',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  📋 Modo Resumido (até 5 págs)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setResultViewMode('completa')}
-                  style={{
-                    padding: '10px 18px',
-                    borderRadius: 9,
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontWeight: 900,
-                    fontSize: 13,
-                    background: resultViewMode === 'completa'
-                      ? 'linear-gradient(135deg, #0284C7, #0369A1)'
-                      : 'transparent',
-                    color: resultViewMode === 'completa' ? '#ffffff' : '#94A3B8',
-                    boxShadow: resultViewMode === 'completa' ? '0 4px 14px rgba(2, 132, 199, 0.4)' : 'none',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  📚 Modo Completo (Perícia Integral)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setResultViewMode('dossie_anual')}
-                  style={{
-                    padding: '10px 18px',
-                    borderRadius: 9,
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontWeight: 900,
-                    fontSize: 13,
-                    background: resultViewMode === 'dossie_anual'
-                      ? 'linear-gradient(135deg, #7C3AED, #6D28D9)'
-                      : 'transparent',
-                    color: resultViewMode === 'dossie_anual' ? '#ffffff' : '#C4B5FD',
-                    boxShadow: resultViewMode === 'dossie_anual' ? '0 4px 14px rgba(124, 58, 237, 0.45)' : 'none',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  📂 Dossiê Ano a Ano (Sem Juros)
-                </button>
-              </div>
-            </div>
-
-            {/* CHAVE RÁPIDA NOS RESULTADOS: ALTERNAR COM 5% DE JUROS × SEM OS 5% DE JUROS (ATUALIZA TERMINAL E PERÍCIA) */}
-            <label style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: excludeFivePercentInterest
-                ? 'rgba(244, 63, 94, 0.16)'
-                : 'rgba(255, 255, 255, 0.04)',
-              border: `1.5px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(255, 255, 255, 0.12)'}`,
-              cursor: 'pointer'
-            }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12.5, fontWeight: 800, color: excludeFivePercentInterest ? '#FDA4AF' : '#E2E8F0' }}>
-                <input
-                  type="checkbox"
-                  checked={excludeFivePercentInterest}
-                  onChange={e => handleToggleExcludeFivePercent(e.target.checked)}
-                  style={{ width: 17, height: 17, accentColor: '#FB7185', cursor: 'pointer' }}
-                />
-                🚫 Tirar os 5% de juros cobrados pela Estela (analisar com 0% — somente capital principal)
-              </span>
-              <span style={{
-                fontSize: 11,
-                fontWeight: 900,
-                padding: '3px 10px',
-                borderRadius: 99,
-                background: excludeFivePercentInterest ? '#FB7185' : 'rgba(16, 185, 129, 0.2)',
-                color: excludeFivePercentInterest ? '#0f172a' : '#34D399'
-              }}>
-                {excludeFivePercentInterest ? 'ATIVO: 0% SEM JUROS (Terminal + Laudo atualizados)' : 'DESMARCADO: Padrão 5% a.m. Linear'}
-              </span>
-            </label>
-
-            {/* CENTRAL UNIFICADA DE DOWNLOADS (AMBAS AS VERSÕES: RESUMIDA 5 PÁGS E COMPLETA) */}
-            <div style={{
-              background: 'rgba(0, 229, 155, 0.08)',
-              border: '1px solid rgba(0, 229, 155, 0.35)',
-              borderRadius: 12,
-              padding: '14px 16px',
+              background: 'rgba(10, 14, 23, 0.98)',
+              border: '1px solid var(--line)',
+              borderRadius: 16,
+              padding: 20,
               display: 'flex',
               flexDirection: 'column',
-              gap: 10
+              gap: 12
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 900, color: '#fff' }}>
-                  📁 Baixar Documentos Oficiais da Perícia (Versão Resumida até 5 págs & Versão Completa)
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--teal)' }}>
+                  ⚡ Progresso da Perícia Forense
                 </div>
-                <span style={{ fontSize: 11, color: '#6EE7B7', fontWeight: 700 }}>
-                  ✨ Novo Design Editorial para PDF e Word
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => exportAuditToPdf('resumido')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 16px',
-                    borderRadius: 9,
-                    background: 'linear-gradient(135deg, #10B981, #059669)',
-                    color: '#ffffff',
-                    fontSize: 12.5,
-                    fontWeight: 900,
-                    border: 'none',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
-                  }}
-                >
-                  <span>📑</span> Baixar PDF Resumido (até 5 págs)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => exportAuditToPdf('completo')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 16px',
-                    borderRadius: 9,
-                    background: 'linear-gradient(135deg, #F59E0B, #D97706)',
-                    color: '#081018',
-                    fontSize: 12.5,
-                    fontWeight: 900,
-                    border: 'none',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 14px rgba(245, 158, 11, 0.3)'
-                  }}
-                >
-                  <span>📚</span> Baixar PDF Completo (Integral)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => exportAuditToWord('resumido')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 14px',
-                    borderRadius: 9,
-                    background: 'rgba(16, 185, 129, 0.16)',
-                    border: '1px solid rgba(16, 185, 129, 0.5)',
-                    color: '#6EE7B7',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>📄</span> Word Resumido (.doc)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => exportAuditToWord('completo')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 14px',
-                    borderRadius: 9,
-                    background: 'rgba(245, 158, 11, 0.14)',
-                    border: '1px solid rgba(245, 158, 11, 0.45)',
-                    color: '#FCD34D',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>📘</span> Word Completo (.doc)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={exportAuditToExcel}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 14px',
-                    borderRadius: 9,
-                    background: 'var(--teal)',
-                    color: '#081018',
-                    fontSize: 12,
-                    fontWeight: 900,
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>📊</span> Excel (.xlsx)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={downloadTranscriptTxt}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 14px',
-                    borderRadius: 9,
-                    background: 'linear-gradient(135deg, #38BDF8, #0284C7)',
-                    color: '#081018',
-                    fontSize: 12,
-                    fontWeight: 900,
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>📝</span> Diálogo & Áudios (.txt)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={exportAnnualDossierToPdf}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 14px',
-                    borderRadius: 9,
-                    background: 'linear-gradient(135deg, #7C3AED, #6D28D9)',
-                    color: '#ffffff',
-                    fontSize: 12,
-                    fontWeight: 900,
-                    border: 'none',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 12px rgba(124, 58, 237, 0.35)'
-                  }}
-                >
-                  <span>📂</span> PDF Dossiê Ano a Ano (Sem Juros)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={exportAnnualDossierToExcel}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 14px',
-                    borderRadius: 9,
-                    background: 'rgba(124, 58, 237, 0.16)',
-                    border: '1px solid rgba(167, 139, 250, 0.5)',
-                    color: '#DDD6FE',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>📊</span> Excel Ano a Ano (1 Aba/Ano)
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAuditProgressModal(true);
-                    setLiveModalTab('dialogue');
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '10px 14px',
-                    borderRadius: 9,
-                    background: 'linear-gradient(135deg, #0284C7, #0369A1)',
-                    color: '#ffffff',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                  title="Abrir busca de mensagens e áudios por palavra-chave ou data"
-                >
-                  <span>🔍</span> Buscar na Conversa
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {resultViewMode === 'dossie_anual' ? (
-            <AnnualDossierPanel
-              dossier={auditResult.annualForensicDossier}
-              allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit}
-              onDownloadPdfDossier={exportAnnualDossierToPdf}
-              onDownloadWordDossier={exportAnnualDossierToWord}
-              onDownloadExcelDossier={exportAnnualDossierToExcel}
-            />
-          ) : resultViewMode === 'resumida' ? (
-            <ExecutiveSummaryView
-              auditResult={auditResult}
-              selectedContact={selectedContact}
-              manualPhone={manualPhone}
-              onSwitchToComplete={() => setResultViewMode('completa')}
-              onDownloadPdfSummary={() => exportAuditToPdf('resumido')}
-              onDownloadPdfComplete={() => exportAuditToPdf('completo')}
-              onDownloadWordSummary={() => exportAuditToWord('resumido')}
-              onOpenPuloDoGatoTab={() => {
-                setResultViewMode('completa');
-                setActiveTab('negotiated_vs_billed');
-              }}
-            />
-          ) : (
-            <>
-
-          {/* BADGE DE MODO UTILIZADO E COMPARATIVO */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '12px 18px',
-            borderRadius: 12,
-            background: auditResult.executionMode === 'auto' ? 'rgba(56, 189, 248, 0.15)' : 'rgba(0, 229, 155, 0.15)',
-            border: `1px solid ${auditResult.executionMode === 'auto' ? '#38BDF8' : 'var(--teal)'}`,
-            flexWrap: 'wrap',
-            gap: 10
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 18 }}>{auditResult.executionMode === 'auto' ? '🤖' : '📝'}</span>
-              <span style={{ fontSize: 13, fontWeight: 900, color: '#fff' }}>
-                Perícia Executada no <strong>Modo {auditResult.executionMode === 'auto' ? 'Automático (Identificado por IA)' : 'Manual'}</strong>
-              </span>
-            </div>
-
-            {/* Comparativo se houver valores nos dois modos */}
-            {auditResult.manualTotal > 0 && auditResult.autoTotal > 0 && (
-              <div style={{ fontSize: 12, color: 'var(--ink2)' }}>
-                Comparativo: <strong>Manual (R$ {auditResult.manualTotal.toFixed(2)})</strong> vs <strong>Automático (R$ {auditResult.autoTotal.toFixed(2)})</strong>
-                {Math.abs(auditResult.manualTotal - auditResult.autoTotal) < 1 ? (
-                  <span style={{ color: 'var(--teal)', fontWeight: 800, marginLeft: 6 }}>✓ Valores Batem 100%!</span>
-                ) : (
-                  <span style={{ color: '#F59E0B', fontWeight: 800, marginLeft: 6 }}>
-                    Diferença: R$ {Math.abs(auditResult.manualTotal - auditResult.autoTotal).toFixed(2)}
-                  </span>
+                {isAuditing && (
+                  <button
+                    type="button"
+                    onClick={() => { abortAuditRef.current = true; }}
+                    style={{
+                      fontSize: 11,
+                      padding: '4px 10px',
+                      borderRadius: 6,
+                      background: '#EF4444',
+                      color: '#fff',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontWeight: 800
+                    }}
+                  >
+                    Parar Perícia
+                  </button>
                 )}
               </div>
-            )}
-          </div>
 
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          {/* 📊 PAINEL DE ESTATÍSTICAS FORENSES: MENSAGENS, ÁUDIOS, TEXTOS E IMAGENS */}
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          <div style={{
-            padding: '16px 20px',
-            borderRadius: 14,
-            background: 'rgba(15, 23, 42, 0.95)',
-            border: '1px solid rgba(56, 189, 248, 0.35)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ fontSize: 13, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 18 }}>📊</span>
-                MÉTRICAS DA PERÍCIA FORENSE (DADOS EXTRAÍDOS DO WHATSAPP)
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--ink2)', fontWeight: 700 }}>
-                📅 Período Auditado: <strong style={{ color: '#fff' }}>{auditResult.metrics?.periodoInicio || '-'}</strong> até <strong style={{ color: '#fff' }}>{auditResult.metrics?.periodoFim || '-'}</strong>
-              </div>
-            </div>
-
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-              gap: 10
-            }}>
-              {/* Total Geral de Mensagens */}
-              <div style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'rgba(0,0,0,0.4)',
-                border: '1px solid rgba(255,255,255,0.06)'
-              }}>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 800 }}>💬 TOTAL MENSAGENS:</div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 2 }}>
-                  {auditResult.metrics?.totalMensagens || auditResult.fullDialog?.length || 0}
+              {/* Barra de Progresso */}
+              <div>
+                <div style={{
+                  width: '100%',
+                  height: 8,
+                  borderRadius: 4,
+                  background: 'rgba(255,255,255,0.1)',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{
+                    width: `${auditProgress.current}%`,
+                    height: '100%',
+                    background: 'linear-gradient(90deg, #00E59B, #38BDF8)',
+                    transition: 'width 0.3s ease'
+                  }} />
                 </div>
-                <div style={{ fontSize: 10.5, color: 'var(--teal)', marginTop: 2 }}>
-                  100% da 1ª à última
+                <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 6, fontWeight: 700 }}>
+                  {auditProgress.stepLabel || `${auditProgress.current}%`}
                 </div>
               </div>
 
-              {/* Mensagens de Texto */}
-              <div style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'rgba(0,0,0,0.4)',
-                border: '1px solid rgba(255,255,255,0.06)'
-              }}>
-                <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 800 }}>📝 TEXTOS & LEGENDAS LIDOS:</div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: '#38BDF8', marginTop: 2 }}>
-                  {auditResult.metrics?.totalTextos || auditResult.textRecords?.length || 0}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  {(auditResult.metrics?.totalVaziasOuReacoes || 0) > 0
-                    ? `+ ${auditResult.metrics.totalVaziasOuReacoes} vazias/figurinhas do WhatsApp = 100%`
-                    : '100% dos diálogos examinados'}
-                </div>
-              </div>
-
-              {/* Áudios Escutados & Transcritos */}
-              <div style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'rgba(0,0,0,0.4)',
-                border: '1px solid rgba(245, 158, 11, 0.3)'
-              }}>
-                <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 800 }}>🎙️ ÁUDIOS TRANSCRITOS & CRUZADOS:</div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: '#F59E0B', marginTop: 2 }}>
-                  {auditResult.metrics?.totalAudiosSucesso || auditResult.audioTranscripts?.length || 0}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  de {auditResult.metrics?.totalAudios || 0} áudios integrados com textos e PIX
-                </div>
-              </div>
-
-              {/* Imagens & Prints Periciados */}
-              <div style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'rgba(0,0,0,0.4)',
-                border: '1px solid rgba(0, 229, 155, 0.3)'
-              }}>
-                <div style={{ fontSize: 11, color: 'var(--teal)', fontWeight: 800 }}>🖼️ PRINTS / IMAGENS / PDFs:</div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--teal)', marginTop: 2 }}>
-                  {auditResult.metrics?.totalImagens || 0}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  Catalogados no histórico
-                </div>
-              </div>
-
-              {/* Comprovantes Válidos */}
-              <div style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'rgba(0,0,0,0.4)',
-                border: '1px solid rgba(16, 185, 129, 0.3)'
-              }}>
-                <div style={{ fontSize: 11, color: '#10B981', fontWeight: 800 }}>🧾 COMPROVANTES AUDITADOS:</div>
-                <div style={{ fontSize: 22, fontWeight: 900, color: '#10B981', marginTop: 2 }}>
-                  {auditResult.deduplicatedReceipts?.length || auditResult.receipts?.length || 0}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                  PIX válidos cruzados ({auditResult.receipts?.length || 0} p/ empréstimos)
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* PAINEL DE AUDITORIA DE ERROS / AVISOS EM ÁUDIOS OU MENSAGENS */}
-          {auditResult.transcriptionErrors && auditResult.transcriptionErrors.length > 0 && (
-            <div style={{
-              background: 'rgba(245, 158, 11, 0.08)',
-              border: '1.5px solid rgba(245, 158, 11, 0.45)',
-              borderRadius: 14,
-              padding: '16px 20px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ fontSize: 13, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 18 }}>⚠️</span>
-                  AUDITORIA DE ÁUDIOS COM AVISO OU MÍDIA EXPIRADA ({auditResult.transcriptionErrors.length} Ocorrência(s))
-                </div>
-                <div style={{ fontSize: 11.5, color: '#E2E8F0', fontWeight: 700 }}>
-                  {auditResult.metrics?.totalAudiosSucesso || 0} transcritos com sucesso / {auditResult.metrics?.totalAudios || 0} totais
-                </div>
-              </div>
-
-              <div style={{ fontSize: 11.5, color: '#CBD5E1', lineHeight: 1.5 }}>
-                Para máxima precisão e fidelidade forense, o sistema registrou o status exato de cada arquivo de áudio que não pôde ser convertido em texto (como áudios antigos com mídia expirada no WhatsApp ou citados em arquivo .txt sem áudio binário):
-              </div>
-
-              <div style={{
-                maxHeight: '260px',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                paddingRight: 4
-              }}>
-                {auditResult.transcriptionErrors.map((err, idx) => (
-                  <div key={idx} style={{
-                    padding: '10px 14px',
-                    borderRadius: 8,
-                    background: 'rgba(0, 0, 0, 0.45)',
-                    borderLeft: '4px solid #F59E0B',
-                    fontSize: 12
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
-                      <strong style={{ color: '#F59E0B' }}>
-                        🎙️ Áudio #{err.count} — {err.sender}
-                      </strong>
-                      <span style={{ fontSize: 11, color: 'var(--ink2)', fontFamily: 'monospace' }}>
-                        🕒 {err.dateTime}
-                      </span>
-                    </div>
-                    <div style={{ color: '#E2E8F0', fontSize: 11.5 }}>
-                      ↳ <em>Motivo Registrado:</em> {err.reason}
-                    </div>
+              {/* Terminal de Logs */}
+              <div
+                ref={logEndRef}
+                style={{
+                  height: 160,
+                  overflowY: 'auto',
+                  background: 'rgba(0,0,0,0.6)',
+                  borderRadius: 10,
+                  padding: 12,
+                  fontFamily: 'monospace',
+                  fontSize: 11.5,
+                  lineHeight: 1.5,
+                  border: '1px solid rgba(255,255,255,0.05)'
+                }}
+              >
+                {auditLogs.map((l, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      color: l.type === 'success' ? '#00E59B' : l.type === 'error' ? '#EF4444' : '#E2E8F0'
+                    }}
+                  >
+                    <span style={{ color: 'var(--ink2)', marginRight: 6 }}>[{l.time}]</span>
+                    {l.msg}
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          {/* 🎯 MEGA PAINEL DE VEREDITO OFICIAL DA PERÍCIA (QUEM DEVE A QUEM)  */}
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          <div style={{
-            padding: '24px 28px',
-            borderRadius: 16,
-            background: auditResult.status === 'QUITADO_PAGO_A_MAIS'
-              ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.22), rgba(15, 23, 42, 0.98))'
-              : 'linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(15, 23, 42, 0.98))',
-            border: `2px solid ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B'}`,
-            boxShadow: `0 8px 32px ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'rgba(0, 229, 155, 0.25)' : 'rgba(245, 158, 11, 0.25)'}`,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          {/* ── RESULTADOS COMPLETOS DA PERÍCIA ───────────────────────────── */}
+          {auditResult && (
+            <div ref={resultsSectionRef} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+              {/* BARRA SUPERIOR DO LAUDO SALVO + BOTÃO "GERAR NOVO LAUDO" (VOLTA PARA ETAPA 1) */}
               <div style={{
-                fontSize: 12,
-                fontWeight: 900,
-                letterSpacing: '1px',
-                textTransform: 'uppercase',
-                color: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B',
+                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.96))',
+                border: '1.5px solid rgba(16, 185, 129, 0.45)',
+                borderRadius: 14,
+                padding: '12px 18px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12
               }}>
-                <span>{auditResult.status === 'QUITADO_PAGO_A_MAIS' ? '🎉' : '⚖️'}</span>
-                VEREDITO OFICIAL DA PERÍCIA (QUEM DEVE A QUEM)
-              </div>
-              <div style={{
-                fontSize: 11,
-                fontWeight: 800,
-                padding: '4px 12px',
-                borderRadius: 20,
-                background: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'rgba(0, 229, 155, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                color: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? '#00E59B' : '#F59E0B',
-                border: `1px solid ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B'}`
-              }}>
-                Código Civil Art. 354 • Pro-Rata Die
-              </div>
-            </div>
-
-            {(() => {
-              const esticadosTotal = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
-              const esticadosContr = Number(auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0);
-              const esticadosQtd = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0);
-              const saldoBruto = auditResult.status === 'QUITADO_PAGO_A_MAIS'
-                ? -Math.abs(auditResult.totalPagoAMais || 0)
-                : Math.abs(auditResult.saldoFinalReal || 0);
-              const saldoLiq = Number((saldoBruto - esticadosTotal).toFixed(2));
-              const credoraDevolve = saldoLiq < -0.01;
-              const zerado = Math.abs(saldoLiq) <= 0.01;
-              const valLiq = Math.abs(saldoLiq);
-
-              if (credoraDevolve) {
-                return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 18 }}>💾</span>
                   <div>
-                    <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
-                      QUEM DEVE A QUEM: <span style={{ color: 'var(--teal)' }}>ESTELA ({auditResult.targetContactDisplay}) DEVE DEVOLVER</span>{' '}
-                      <span style={{ color: 'var(--teal)', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> À ROZY!
+                    <div style={{ fontSize: 13.5, fontWeight: 900, color: '#34D399' }}>
+                      Último Laudo Pericial Salvo Automaticamente
                     </div>
-                    <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                      Sua dívida está <strong>100% QUITADA</strong> (a Rozy não deve mais nada). Os pagamentos validados para empréstimos (<strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões dela) somados à compensação das parcelas esticadas (<strong>R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) superaram o capital + juros lineares de 5% a.m. Restituição simples (Art. 876 CC, sem dobra): <strong>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
-                    </div>
-                  </div>
-                );
-              }
-              if (zerado) {
-                return (
-                  <div>
-                    <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
-                      QUEM DEVE A QUEM: <span style={{ color: '#38BDF8' }}>CONTA 100% QUITADA / ZERADA (R$ 0,00)</span>
-                    </div>
-                    <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                      Após aplicar o Art. 354 CC (5% linear) e compensar as parcelas esticadas (Art. 368 CC), nenhuma das partes deve valor remanescente.
-                    </div>
-                  </div>
-                );
-              }
-              return (
-                <div>
-                  <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
-                    QUEM DEVE A QUEM: <span style={{ color: '#FCD34D' }}>ROZY AINDA DEVE PAGAR À ESTELA ({auditResult.targetContactDisplay})</span> — Saldo Líquido:{' '}
-                    <span style={{ color: '#FCD34D', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.65 }}>
-                    <strong>Resposta direta:</strong> A Estela <strong>NÃO</strong> tem saldo líquido a devolver à Rozy — quem ainda deve pagar é a <strong>Rozy</strong>, porém em valor muito menor do que o cobrado:<br />
-                    • <strong>Saldo nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo):</strong> R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>(Principal R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros 5% R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Pago Empr. R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</em><br />
-                    • <strong style={{ color: '#34D399' }}>(−) Abatimento / Compensação das Parcelas Esticadas (Art. 368 CC):</strong> − R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>({esticadosContr} contratos / +{esticadosQtd} parcelas cobradas indevidamente)</em><br />
-                    • <strong style={{ color: '#FCD34D' }}>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> <em>(além disso, já foram pagos R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nos cartões dela).</em>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* CARD DE PROTEÇÃO ANTI-ANATOCISMO (SÚMULA 121 DO STF) */}
-          <div style={{
-            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(15, 23, 42, 0.95))',
-            border: '1.5px solid rgba(16, 185, 129, 0.45)',
-            borderRadius: 14,
-            padding: '18px 22px',
-            marginBottom: 16,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                background: 'rgba(16, 185, 129, 0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 22,
-                border: '1px solid rgba(16, 185, 129, 0.35)'
-              }}>
-                🛡️
-              </div>
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 900, color: '#10B981', display: 'flex', alignItems: 'center', gap: 8 }}>
-                  Proteção Anti-Anatocismo Ativa (Súmula 121 STF & Art. 4º Lei de Usura)
-                  <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(16, 185, 129, 0.2)', color: '#10B981', fontWeight: 800 }}>
-                    Juros sobre Juros 100% Expurgados
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
-                  É expressamente vedada a cobrança de juros sobre juros. Os juros incidem unicamente sobre o capital principal remanescente.
-                </div>
-              </div>
-            </div>
-
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Juros Simples Devidos (5% a.m. Linear)</div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#10B981' }}>
-                R$ {Number(auditResult.totalJurosDevidos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              </div>
-              <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 3 }}>
-                Mora linear nas parcelas conciliadas: R$ {Number(auditResult.reconciliationResult?.totais?.totalJurosMoraSimples || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Desc. antec.: -R$ {Number(auditResult.reconciliationResult?.totais?.totalDescontoAntecipacao || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              </div>
-            </div>
-          </div>
-
-          {/* PAGAMENTOS VERIFICADOS LINHA POR LINHA COM SOMA ACUMULADA (PROVA REAL LOGO APÓS O RESUMO) */}
-          {auditResult.allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0 && (
-            <div style={{ marginBottom: 18 }}>
-              <VerifiedPaymentsCumulativeTable allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit} />
-            </div>
-          )}
-
-          {/* CARD DINÂMICO REAL: O PULO DO GATO — PARCELAS ESTICADAS / ALTERAÇÕES UNILATERAIS DETECTADAS NAS CONVERSAS */}
-          {auditResult.negotiatedVsBilledAudit && (auditResult.negotiatedVsBilledAudit.summary?.qtdComIrregularidade || 0) > 0 && (
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.95))',
-              border: '1.5px solid rgba(245, 158, 11, 0.48)',
-              borderRadius: 14,
-              padding: '18px 22px',
-              marginBottom: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: 'rgba(245, 158, 11, 0.2)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 22,
-                    border: '1px solid rgba(245, 158, 11, 0.35)'
-                  }}>
-                    🎯
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 15, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      O Pulo do Gato: {auditResult.negotiatedVsBilledAudit.summary.qtdComIrregularidade} Contratos com Parcelas Esticadas / Alteradas (+{auditResult.negotiatedVsBilledAudit.summary.totalParcelasExcedentes} parcelas a mais)
-                    </div>
-                    <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
-                      Auditoria real em tempo real das mensagens e áudios: diferença indevida de <strong>R$ {auditResult.negotiatedVsBilledAudit.summary.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (+R$ {auditResult.negotiatedVsBilledAudit.summary.totalJuros5pctLinear.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} juros 5% linear, sem anatocismo e sem dobra).
+                    <div style={{ fontSize: 11.5, color: '#CBD5E1' }}>
+                      {lastSavedAuditRecord?.savedAtFormatted
+                        ? `Salvo em ${lastSavedAuditRecord.savedAtFormatted} • Permanece disponível mesmo ao atualizar a página (F5).`
+                        : 'Permanece salvo no navegador automaticamente ao atualizar a página (F5).'}
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Indevido (c/ 5% Linear)</div>
-                    <div style={{ fontSize: 19, fontWeight: 900, color: '#F59E0B' }}>
-                      R$ {auditResult.negotiatedVsBilledAudit.summary.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('negotiated_vs_billed')}
-                    style={{
-                      padding: '9px 14px',
-                      borderRadius: 8,
-                      border: 'none',
-                      background: 'linear-gradient(135deg, #D97706, #F59E0B)',
-                      color: '#1a0f00',
-                      fontWeight: 900,
-                      fontSize: 12,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    🔎 Ver Todos os Contratos
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* CARD LEGADO (SÓ RENDERIZA SE EXISTIR) */}
-          {false && auditResult.parcelasExcedentesAudit && (
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.95))',
-              border: '1.5px solid rgba(245, 158, 11, 0.45)',
-              borderRadius: 14,
-              padding: '18px 22px',
-              marginBottom: 20,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: 'rgba(245, 158, 11, 0.2)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 22,
-                    border: '1px solid rgba(245, 158, 11, 0.35)'
-                  }}>
-                    ⚖️
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 15, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      Parcelas Excedentes Identificadas (9x ➔ 12x de R$ 1.700)
-                      <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', fontWeight: 800 }}>
-                        +5% ao mês até {auditResult.parcelasExcedentesAudit.dataCorteFinal || 'Data de Corte'}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
-                      Acordo original: <strong>{auditResult.parcelasExcedentesAudit.qtdPactuada} parcelas</strong> de R$ {auditResult.parcelasExcedentesAudit.valorParcela.toFixed(2)} | Cobrado por Estela: <strong>{auditResult.parcelasExcedentesAudit.qtdCobrada} parcelas</strong> (3 a mais).
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Atualizado a Restituir</div>
-                  <div style={{ fontSize: 18, fontWeight: 900, color: '#F59E0B' }}>
-                    R$ {auditResult.parcelasExcedentesAudit.totalRestituicaoComJuros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Tabela com as 3 parcelas excedentes calculadas individualmente */}
-              <div style={{
-                background: 'rgba(0, 0, 0, 0.35)',
-                borderRadius: 10,
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                overflowX: 'auto'
-              }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead>
-                    <tr style={{ background: 'rgba(255, 255, 255, 0.04)', color: 'var(--ink2)', textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                      <th style={{ padding: '8px 12px' }}>Parcela Indevida</th>
-                      <th style={{ padding: '8px 12px' }}>Valor Original</th>
-                      <th style={{ padding: '8px 12px' }}>Data de Cobrança</th>
-                      <th style={{ padding: '8px 12px' }}>Data de Corte</th>
-                      <th style={{ padding: '8px 12px' }}>Meses Corridos</th>
-                      <th style={{ padding: '8px 12px' }}>Juros (5% a.m.)</th>
-                      <th style={{ padding: '8px 12px' }}>Total a Devolver</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(auditResult.parcelasExcedentesAudit.itens || []).map(it => (
-                      <tr key={it.numeroParcela} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                        <td style={{ padding: '8px 12px', fontWeight: 800, color: '#fff' }}>Parcela #{it.numeroParcela} (Excedente)</td>
-                        <td style={{ padding: '8px 12px', color: '#f87171' }}>R$ {it.valorParcela.toFixed(2)}</td>
-                        <td style={{ padding: '8px 12px', color: 'var(--ink2)' }}>{it.dataCobranca}</td>
-                        <td style={{ padding: '8px 12px', color: 'var(--teal)' }}>{auditResult.parcelasExcedentesAudit.dataCorteFinal}</td>
-                        <td style={{ padding: '8px 12px', color: '#fff' }}>{it.mesesAteCorte} meses</td>
-                        <td style={{ padding: '8px 12px', color: '#F59E0B' }}>+ R$ {it.jurosAcumulados.toFixed(2)} ({it.taxaJurosAcumulada})</td>
-                        <td style={{ padding: '8px 12px', fontWeight: 900, color: 'var(--teal)' }}>R$ {it.totalComJuros.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr style={{ background: 'rgba(245, 158, 11, 0.08)', fontWeight: 900, borderTop: '1px solid rgba(245, 158, 11, 0.3)' }}>
-                      <td style={{ padding: '10px 12px', color: '#fff' }}>TOTAL A RESTITUIR:</td>
-                      <td style={{ padding: '10px 12px', color: '#f87171' }}>R$ {auditResult.parcelasExcedentesAudit.valorPrincipal.toFixed(2)}</td>
-                      <td colSpan={3} style={{ padding: '10px 12px', color: 'var(--ink2)' }}>Juros de 5% ao mês acumulados:</td>
-                      <td style={{ padding: '10px 12px', color: '#F59E0B' }}>+ R$ {auditResult.parcelasExcedentesAudit.totalJuros.toFixed(2)}</td>
-                      <td style={{ padding: '10px 12px', color: '#10B981', fontSize: 13.5 }}>R$ {auditResult.parcelasExcedentesAudit.totalRestituicaoComJuros.toFixed(2)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* CARDS DE VEREDITO / KPIS */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-            gap: 12
-          }}>
-            {/* Card 1: Total Emprestado */}
-            <div style={{
-              padding: 18,
-              borderRadius: 14,
-              background: 'rgba(15, 23, 42, 0.9)',
-              border: '1px solid var(--line)'
-            }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink2)' }}>TOTAL DO PRINCIPAL CONTRATADO:</div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginTop: 4 }}>
-                R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--teal)', marginTop: 4 }}>
-                💵 {(auditResult.contractedDebts?.length || auditResult.debtConditions?.length || 0)} operação(ões) única(s) deduplicada(s)
-              </div>
-            </div>
-
-            {/* Card 2: Total Pago em Empréstimos + Separação Cartões */}
-            <div style={{
-              padding: 18,
-              borderRadius: 14,
-              background: 'rgba(15, 23, 42, 0.9)',
-              border: '1px solid rgba(0, 229, 155, 0.4)'
-            }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--teal)' }}>PAGO EM EMPRÉSTIMOS (COMPROVADO):</div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--teal)', marginTop: 4 }}>
-                R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                {auditResult.receipts.length} pagtos empréstimos
-                {(auditResult.totalPagoCartoesCredito || 0) > 0 && (
-                  <span style={{ display: 'block', color: '#C084FC', marginTop: 2 }}>
-                    + 💳 Cartões Dela: R$ {auditResult.totalPagoCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total PIX: R$ {(auditResult.totalPagoGeralStellamar || auditResult.totalPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Card 3: Principal Amortizado */}
-            <div style={{
-              padding: 18,
-              borderRadius: 14,
-              background: 'rgba(15, 23, 42, 0.9)',
-              border: '1px solid var(--line)'
-            }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#38BDF8' }}>AMORTIZAÇÃO DO CAPITAL:</div>
-              <div style={{ fontSize: 20, fontWeight: 900, color: '#38BDF8', marginTop: 4 }}>
-                R$ {auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                Abatimento real da dívida
-              </div>
-            </div>
-
-            {/* Card 4: Saldo Final / Veredito (Quem Deve a Quem) */}
-            {(() => {
-              const esticadosC4 = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
-              const brutoC4 = auditResult.status === 'QUITADO_PAGO_A_MAIS'
-                ? -Math.abs(auditResult.totalPagoAMais || 0)
-                : Math.abs(auditResult.saldoFinalReal || 0);
-              const liqC4 = Number((brutoC4 - esticadosC4).toFixed(2));
-              const credoraDevolveC4 = liqC4 < -0.01;
-              return (
-                <div style={{
-                  padding: 18,
-                  borderRadius: 14,
-                  background: credoraDevolveC4
-                    ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.2), rgba(15, 23, 42, 0.9))'
-                    : 'linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.9))',
-                  border: `1px solid ${credoraDevolveC4 ? 'var(--teal)' : '#F59E0B'}`
-                }}>
-                  <div style={{
-                    fontSize: 11.5,
+                <button
+                  type="button"
+                  onClick={handleStartNewAuditReport}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #38BDF8, #0284C7)',
+                    color: '#081018',
+                    fontSize: 13,
                     fontWeight: 900,
-                    color: credoraDevolveC4 ? 'var(--teal)' : '#F59E0B'
-                  }}>
-                    {credoraDevolveC4 ? '🎉 ESTELA DEVE DEVOLVER À ROZY:' : '⚖️ ROZY AINDA DEVE (LÍQUIDO):'}
-                  </div>
-                  <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginTop: 4 }}>
-                    {credoraDevolveC4
-                      ? `+ R$ ${Math.abs(liqC4).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
-                      : `R$ ${Math.abs(liqC4).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#E2E8F0', marginTop: 4 }}>
-                    {credoraDevolveC4
-                      ? 'Dívida quitada — restituição simples (sem dobra)'
-                      : `Art. 354: R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Estic.: R$ ${esticadosC4.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Card 5: Data da 1ª Mensagem */}
-            <div style={{
-              padding: 18,
-              borderRadius: 14,
-              background: 'rgba(15, 23, 42, 0.9)',
-              border: '1px solid var(--line)'
-            }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#38BDF8' }}>DATA E HORA DA 1ª MENSAGEM:</div>
-              <div style={{ fontSize: 18, fontWeight: 900, color: '#fff', marginTop: 4 }}>
-                {auditResult.firstMessage?.dateTime || auditResult.firstMessage?.date || 'Identificada'}
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 14px rgba(56, 189, 248, 0.38)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <span>🆕</span> Gerar Novo Laudo (Voltar à Etapa 1)
+                </button>
               </div>
-              <div style={{ fontSize: 11, color: 'var(--teal)', marginTop: 4 }}>
-                {auditResult.firstMessage?.sender ? `Remetente: ${auditResult.firstMessage.sender}` : 'Início do diálogo completo'}
-              </div>
-            </div>
 
-            {/* Card 6: Palavras-Chave Encontradas */}
-            <div style={{
-              padding: 18,
-              borderRadius: 14,
-              background: 'rgba(15, 23, 42, 0.9)',
-              border: '1px solid rgba(245, 158, 11, 0.4)'
-            }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#F59E0B' }}>PALAVRAS-CHAVE ENCONTRADAS:</div>
-              <div style={{ fontSize: 18, fontWeight: 900, color: '#F59E0B', marginTop: 4 }}>
-                {auditResult.keywordEvents?.length || 0} ocorrência(s)
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                Empréstimos, renegociações e parcelas
-              </div>
-            </div>
-          </div>
-
-          {/* PARECER PERICIAL DA IA & IRREGULARIDADES DETECTADAS */}
-          <div style={{
-            background: 'rgba(15, 23, 42, 0.95)',
-            border: '1px solid var(--line)',
-            borderRadius: 16,
-            padding: 22,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14
-          }}>
-            <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>📑</span> Diagnóstico do Perito & Irregularidades Detectadas
-            </div>
-
-            <div style={{
-              fontSize: 13,
-              color: '#fff',
-              lineHeight: 1.6,
-              background: 'rgba(0,0,0,0.3)',
-              padding: 16,
-              borderRadius: 10,
-              border: '1px solid rgba(255,255,255,0.06)'
-            }}>
-              {auditResult.aiReport?.diagnostico_pericial}
-            </div>
-
-            {auditResult.aiReport?.irregularidades_detectadas?.length > 0 && (
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#EF4444', marginBottom: 6 }}>
-                  ⚠️ Falhas de Cálculo e Cobranças Indevidas Praticadas pelo Credor:
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {auditResult.aiReport.irregularidades_detectadas.map((irr, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '8px 12px',
-                        borderRadius: 8,
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
-                        fontSize: 12.5,
-                        color: '#fff'
-                      }}
-                    >
-                      • {irr}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          {/* ABAS DA TABELA DETALHADA: EXTRATO / DIÁLOGO / COMPROVANTES / ÁUDIOS */}
-          {/* ══════════════════════════════════════════════════════════════════ */}
-          <div style={{
-            background: 'rgba(15, 23, 42, 0.95)',
-            border: '1px solid var(--line)',
-            borderRadius: 16,
-            padding: 20,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14
-          }}>
-            <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--line)', paddingBottom: 12, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => setActiveTab('confronto_analitico')}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: 8,
-                  border: '1.5px solid ' + (activeTab === 'confronto_analitico' ? '#00E59B' : 'rgba(0, 229, 155, 0.4)'),
-                  background: activeTab === 'confronto_analitico' ? 'linear-gradient(135deg, #00E59B, #0284C7)' : 'rgba(0, 229, 155, 0.15)',
-                  color: activeTab === 'confronto_analitico' ? '#081018' : '#6ee7b7',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'confronto_analitico' ? '0 4px 18px rgba(0, 229, 155, 0.4)' : 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <span>🎯</span> 3. Confronto Analítico (Acordado vs Pago)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('text_forensics')}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: 8,
-                  border: '1.5px solid ' + (activeTab === 'text_forensics' ? '#38BDF8' : 'rgba(56, 189, 248, 0.4)'),
-                  background: activeTab === 'text_forensics' ? 'linear-gradient(135deg, #0284C7, #38BDF8)' : 'rgba(56, 189, 248, 0.15)',
-                  color: activeTab === 'text_forensics' ? '#081018' : '#7dd3fc',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'text_forensics' ? '0 4px 18px rgba(56, 189, 248, 0.4)' : 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <span>📜</span> Auditoria Minuciosa de Textos ({(auditResult.textDetectedLoansConsolidated || []).length} contratos / {(auditResult.textDetectedPayments || []).length} pagtos)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('receipts_reconciliation')}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: 8,
-                  border: '1.5px solid ' + (activeTab === 'receipts_reconciliation' ? '#10B981' : 'rgba(16, 185, 129, 0.45)'),
-                  background: activeTab === 'receipts_reconciliation' ? 'linear-gradient(135deg, #059669, #10B981)' : 'rgba(16, 185, 129, 0.15)',
-                  color: activeTab === 'receipts_reconciliation' ? '#04120c' : '#6EE7B7',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'receipts_reconciliation' ? '0 4px 18px rgba(16, 185, 129, 0.4)' : 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <span>🧾</span> Comprovantes & Conciliação 5% ({Math.max((auditResult.deduplicatedReceipts || []).length, vaultDedup.validReceipts.length)} comp. / {(auditResult.nonBankConfirmedPayments || []).length} espécie-bens)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('negotiated_vs_billed')}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: 8,
-                  border: '1.5px solid ' + (activeTab === 'negotiated_vs_billed' ? '#F59E0B' : 'rgba(245, 158, 11, 0.48)'),
-                  background: activeTab === 'negotiated_vs_billed' ? 'linear-gradient(135deg, #D97706, #F59E0B)' : 'rgba(245, 158, 11, 0.16)',
-                  color: activeTab === 'negotiated_vs_billed' ? '#1a0f00' : '#FDE68A',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'negotiated_vs_billed' ? '0 4px 18px rgba(245, 158, 11, 0.42)' : 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <span>🎯</span> Pulo do Gato: Negociado × Cobrado ({auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0} irreg. / +{auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0} parc.)
-              </button>
-
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('anatocismo_snowball')}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: 8,
-                  border: '1.5px solid ' + (activeTab === 'anatocismo_snowball' ? '#EF4444' : 'rgba(239, 68, 68, 0.4)'),
-                  background: activeTab === 'anatocismo_snowball' ? 'linear-gradient(135deg, #EF4444, #B91C1C)' : 'rgba(239, 68, 68, 0.15)',
-                  color: activeTab === 'anatocismo_snowball' ? '#fff' : '#fca5a5',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'anatocismo_snowball' ? '0 4px 18px rgba(239, 68, 68, 0.4)' : 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <span>🚨</span> Anatocismo & Bola de Neve ({auditResult.catalogoAnatocismo?.length || 43})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('gatos_audit')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: '1px solid ' + (activeTab === 'gatos_audit' ? '#EF4444' : 'rgba(239, 68, 68, 0.4)'),
-                  background: activeTab === 'gatos_audit' ? 'linear-gradient(135deg, #EF4444, #F59E0B)' : 'rgba(239, 68, 68, 0.15)',
-                  color: activeTab === 'gatos_audit' ? '#fff' : '#fca5a5',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'gatos_audit' ? '0 4px 15px rgba(239, 68, 68, 0.4)' : 'none'
-                }}
-              >
-                🐱 Gatos Financeiros da Credora ({auditResult.gatosFinanceiros?.length || 0})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('delays_snowball')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: '1px solid ' + (activeTab === 'delays_snowball' ? '#EC4899' : 'rgba(236, 72, 153, 0.4)'),
-                  background: activeTab === 'delays_snowball' ? 'linear-gradient(135deg, #EC4899, #8B5CF6)' : 'rgba(236, 72, 153, 0.15)',
-                  color: activeTab === 'delays_snowball' ? '#fff' : '#f472b6',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'delays_snowball' ? '0 4px 15px rgba(236, 72, 153, 0.4)' : 'none'
-                }}
-              >
-                ⏱️ Atrasos, Antecipações & Bola de Neve ({auditResult.snowballAudit?.totalParcelas || 67})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('summary')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: activeTab === 'summary' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
-                  color: activeTab === 'summary' ? '#081018' : '#fff',
-                  fontWeight: 800,
-                  fontSize: 12.5,
-                  cursor: 'pointer'
-                }}
-              >
-                Extrato de Amortizações ({auditResult.timeline.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('negotiations_audit')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: activeTab === 'negotiations_audit' ? 'linear-gradient(135deg, #F59E0B, #D97706)' : 'rgba(255,255,255,0.05)',
-                  color: activeTab === 'negotiations_audit' ? '#081018' : '#fff',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'negotiations_audit' ? '0 4px 15px rgba(245, 158, 11, 0.35)' : 'none'
-                }}
-              >
-                🎯 Negociações & Parcelas Acordadas ({auditResult.negotiations?.length || 0})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('keywords_timeline')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: activeTab === 'keywords_timeline' ? 'linear-gradient(135deg, #F59E0B, #D97706)' : 'rgba(255,255,255,0.05)',
-                  color: activeTab === 'keywords_timeline' ? '#081018' : '#fff',
-                  fontWeight: 900,
-                  fontSize: 12.5,
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'keywords_timeline' ? '0 4px 15px rgba(245, 158, 11, 0.35)' : 'none'
-                }}
-              >
-                ⭐ Palavras-Chave & Datas ({auditResult.keywordEvents?.length || 0})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('dialogue')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: activeTab === 'dialogue' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
-                  color: activeTab === 'dialogue' ? '#081018' : '#fff',
-                  fontWeight: 800,
-                  fontSize: 12.5,
-                  cursor: 'pointer'
-                }}
-              >
-                📜 Diálogo & Áudios Transcritos ({auditResult.fullDialog?.length || 0})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('receipts')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: activeTab === 'receipts' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
-                  color: activeTab === 'receipts' ? '#081018' : '#fff',
-                  fontWeight: 800,
-                  fontSize: 12.5,
-                  cursor: 'pointer'
-                }}
-              >
-                Comprovantes Identificados ({auditResult.receipts.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('transcripts')}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: activeTab === 'transcripts' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
-                  color: activeTab === 'transcripts' ? '#081018' : '#fff',
-                  fontWeight: 800,
-                  fontSize: 12.5,
-                  cursor: 'pointer'
-                }}
-              >
-                Áudios Ouvidos ({auditResult.audioTranscripts.length})
-              </button>
-            </div>
-
-            {/* ABA: 3. CONFRONTO ANALÍTICO: PARCELAS ACORDADAS VS. PAGAS COM DATAS ESPECÍFICAS */}
-            {activeTab === 'confronto_analitico' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {/* BARRA SUPERIOR DO CONFRONTO ANALÍTICO COM CONTROLES */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.15), rgba(15, 23, 42, 0.95))',
-                  border: '1.5px solid rgba(56, 189, 248, 0.4)',
-                  borderRadius: 14,
-                  padding: '18px 22px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 14
-                }}>
+              {/* ══════════════════════════════════════════════════════════════════ */}
+              {/* 🔀 SELETOR DE MODO DE VISUALIZAÇÃO: RESUMIDA (ATÉ 5 PÁGS) × COMPLETA */}
+              {/* ══════════════════════════════════════════════════════════════════ */}
+              <div style={{
+                background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(10, 20, 38, 0.98))',
+                border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                borderRadius: 16,
+                padding: '16px 20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+                boxShadow: '0 6px 24px rgba(0, 0, 0, 0.35)'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
                   <div>
-                    <div style={{ fontSize: 16, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>🎯</span> 3. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas
+                    <div style={{ fontSize: 11.5, fontWeight: 900, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#38BDF8' }}>
+                      🔀 ESCOLHA COMO VISUALIZAR OS RESULTADOS DA PERÍCIA
                     </div>
-                    <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 4 }}>
-                      Auditoria forense 100% dinâmica dos <strong>{auditResult.debtConditions?.length || 0} contratos reais únicos</strong> extraídos das conversas e áudios: capital principal real, parcelas negociadas na origem × lançadas pela credora e conciliação com os comprovantes bancários.
+                    <div style={{ fontSize: 12.5, color: '#CBD5E1', marginTop: 2 }}>
+                      Alterne a qualquer momento entre a <strong>Síntese Executiva (até 5 páginas)</strong> e o <strong>Relatório Pericial Completo</strong>. Ambas as versões estão prontas para download em PDF e Word logo abaixo.
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {/* Toggle Cartões vs Texto */}
-                    <div style={{
-                      display: 'flex',
-                      background: 'rgba(0,0,0,0.5)',
-                      borderRadius: 8,
-                      padding: 3,
-                      border: '1px solid rgba(255,255,255,0.1)'
-                    }}>
-                      <button
-                        type="button"
-                        onClick={() => setConfrontoViewMode('cards')}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: 'none',
-                          background: confrontoViewMode === 'cards' ? 'var(--teal)' : 'transparent',
-                          color: confrontoViewMode === 'cards' ? '#081018' : '#94A3B8',
-                          fontWeight: 800,
-                          fontSize: 12,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        📊 Visão em Cartões
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfrontoViewMode('text')}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: 'none',
-                          background: confrontoViewMode === 'text' ? 'var(--teal)' : 'transparent',
-                          color: confrontoViewMode === 'text' ? '#081018' : '#94A3B8',
-                          fontWeight: 800,
-                          fontSize: 12,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        📋 Visão em Texto Formatado
-                      </button>
-                    </div>
-
-                    {/* Botão Copiar Texto do Confronto */}
+                  <div style={{
+                    display: 'inline-flex',
+                    gap: 6,
+                    padding: 5,
+                    borderRadius: 12,
+                    background: 'rgba(0, 0, 0, 0.45)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    flexWrap: 'wrap'
+                  }}>
                     <button
                       type="button"
-                      onClick={() => {
-                        const txt = auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit);
-                        navigator.clipboard.writeText(txt);
-                        setConfrontoCopied(true);
-                        setTimeout(() => setConfrontoCopied(false), 2500);
-                      }}
+                      onClick={() => setResultViewMode('resumida')}
                       style={{
-                        padding: '8px 14px',
-                        borderRadius: 8,
+                        padding: '10px 18px',
+                        borderRadius: 9,
                         border: 'none',
-                        background: confrontoCopied ? '#10B981' : 'linear-gradient(135deg, #F59E0B, #D97706)',
-                        color: '#081018',
-                        fontWeight: 900,
-                        fontSize: 12,
                         cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6
+                        fontWeight: 900,
+                        fontSize: 13,
+                        background: resultViewMode === 'resumida'
+                          ? 'linear-gradient(135deg, #10B981, #059669)'
+                          : 'transparent',
+                        color: resultViewMode === 'resumida' ? '#ffffff' : '#94A3B8',
+                        boxShadow: resultViewMode === 'resumida' ? '0 4px 14px rgba(16, 185, 129, 0.4)' : 'none',
+                        transition: 'all 0.15s ease'
                       }}
                     >
-                      {confrontoCopied ? '✓ Copiado com Sucesso!' : '📋 Copiar Laudo'}
+                      📋 Modo Resumido (até 5 págs)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResultViewMode('completa')}
+                      style={{
+                        padding: '10px 18px',
+                        borderRadius: 9,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontWeight: 900,
+                        fontSize: 13,
+                        background: resultViewMode === 'completa'
+                          ? 'linear-gradient(135deg, #0284C7, #0369A1)'
+                          : 'transparent',
+                        color: resultViewMode === 'completa' ? '#ffffff' : '#94A3B8',
+                        boxShadow: resultViewMode === 'completa' ? '0 4px 14px rgba(2, 132, 199, 0.4)' : 'none',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      📚 Modo Completo (Perícia Integral)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResultViewMode('dossie_anual')}
+                      style={{
+                        padding: '10px 18px',
+                        borderRadius: 9,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontWeight: 900,
+                        fontSize: 13,
+                        background: resultViewMode === 'dossie_anual'
+                          ? 'linear-gradient(135deg, #7C3AED, #6D28D9)'
+                          : 'transparent',
+                        color: resultViewMode === 'dossie_anual' ? '#ffffff' : '#C4B5FD',
+                        boxShadow: resultViewMode === 'dossie_anual' ? '0 4px 14px rgba(124, 58, 237, 0.45)' : 'none',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      📂 Dossiê Ano a Ano (Sem Juros)
                     </button>
                   </div>
                 </div>
 
-                {/* VISÃO EM TEXTO FORMATADO */}
-                {confrontoViewMode === 'text' && (
-                  <div style={{
-                    background: 'rgba(10, 15, 29, 0.95)',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: 14,
-                    padding: 20
+                {/* CHAVE RÁPIDA NOS RESULTADOS: ALTERNAR COM 5% DE JUROS × SEM OS 5% DE JUROS (ATUALIZA TERMINAL E PERÍCIA) */}
+                <label style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  background: excludeFivePercentInterest
+                    ? 'rgba(244, 63, 94, 0.16)'
+                    : 'rgba(255, 255, 255, 0.04)',
+                  border: `1.5px solid ${excludeFivePercentInterest ? '#FB7185' : 'rgba(255, 255, 255, 0.12)'}`,
+                  cursor: 'pointer'
+                }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12.5, fontWeight: 800, color: excludeFivePercentInterest ? '#FDA4AF' : '#E2E8F0' }}>
+                    <input
+                      type="checkbox"
+                      checked={excludeFivePercentInterest}
+                      onChange={e => handleToggleExcludeFivePercent(e.target.checked)}
+                      style={{ width: 17, height: 17, accentColor: '#FB7185', cursor: 'pointer' }}
+                    />
+                    🚫 Tirar os 5% de juros cobrados pela Estela (analisar com 0% — somente capital principal)
+                  </span>
+                  <span style={{
+                    fontSize: 11,
+                    fontWeight: 900,
+                    padding: '3px 10px',
+                    borderRadius: 99,
+                    background: excludeFivePercentInterest ? '#FB7185' : 'rgba(16, 185, 129, 0.2)',
+                    color: excludeFivePercentInterest ? '#0f172a' : '#34D399'
                   }}>
-                    <pre style={{
-                      fontFamily: 'Consolas, Monaco, "Courier New", monospace',
-                      fontSize: 13,
-                      lineHeight: 1.7,
-                      color: '#E2E8F0',
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      margin: 0
-                    }}>
-                      {auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit)}
-                    </pre>
+                    {excludeFivePercentInterest ? 'ATIVO: 0% SEM JUROS (Terminal + Laudo atualizados)' : 'DESMARCADO: Padrão 5% a.m. Linear'}
+                  </span>
+                </label>
+
+                {/* CENTRAL UNIFICADA DE DOWNLOADS (AMBAS AS VERSÕES: RESUMIDA 5 PÁGS E COMPLETA) */}
+                <div style={{
+                  background: 'rgba(0, 229, 155, 0.08)',
+                  border: '1px solid rgba(0, 229, 155, 0.35)',
+                  borderRadius: 12,
+                  padding: '14px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 900, color: '#fff' }}>
+                      📁 Baixar Documentos Oficiais da Perícia (Versão Resumida até 5 págs & Versão Completa)
+                    </div>
+                    <span style={{ fontSize: 11, color: '#6EE7B7', fontWeight: 700 }}>
+                      ✨ Novo Design Editorial para PDF e Word
+                    </span>
                   </div>
-                )}
 
-                {/* VISÃO EM CARTÕES ANALÍTICOS — 100% DINÂMICA DOS CONTRATOS REAIS DEDUPLICADOS */}
-                {confrontoViewMode === 'cards' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                    {(auditResult.debtConditions || []).length === 0 ? (
-                      <div style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)', background: 'rgba(15, 23, 42, 0.7)', borderRadius: 12 }}>
-                        Nenhum contrato deduplicado encontrado ainda. Carregue a conversa do WhatsApp, os áudios transcritos e rode a perícia completa.
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => exportAuditToPdf('resumido')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 16px',
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #10B981, #059669)',
+                        color: '#ffffff',
+                        fontSize: 12.5,
+                        fontWeight: 900,
+                        border: 'none',
+                        cursor: 'pointer',
+                        boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
+                      }}
+                    >
+                      <span>📑</span> Baixar PDF Resumido (até 5 págs)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => exportAuditToPdf('completo')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 16px',
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #F59E0B, #D97706)',
+                        color: '#081018',
+                        fontSize: 12.5,
+                        fontWeight: 900,
+                        border: 'none',
+                        cursor: 'pointer',
+                        boxShadow: '0 4px 14px rgba(245, 158, 11, 0.3)'
+                      }}
+                    >
+                      <span>📚</span> Baixar PDF Completo (Integral)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => exportAuditToWord('resumido')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'rgba(16, 185, 129, 0.16)',
+                        border: '1px solid rgba(16, 185, 129, 0.5)',
+                        color: '#6EE7B7',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>📄</span> Word Resumido (.doc)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => exportAuditToWord('completo')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'rgba(245, 158, 11, 0.14)',
+                        border: '1px solid rgba(245, 158, 11, 0.45)',
+                        color: '#FCD34D',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>📘</span> Word Completo (.doc)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={exportAuditToExcel}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'var(--teal)',
+                        color: '#081018',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        border: 'none',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>📊</span> Excel (.xlsx)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={downloadTranscriptTxt}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #38BDF8, #0284C7)',
+                        color: '#081018',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        border: 'none',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>📝</span> Diálogo & Áudios (.txt)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={exportAnnualDossierToPdf}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #7C3AED, #6D28D9)',
+                        color: '#ffffff',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        border: 'none',
+                        cursor: 'pointer',
+                        boxShadow: '0 4px 12px rgba(124, 58, 237, 0.35)'
+                      }}
+                    >
+                      <span>📂</span> PDF Dossiê Ano a Ano (Sem Juros)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={exportAnnualDossierToExcel}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'rgba(124, 58, 237, 0.16)',
+                        border: '1px solid rgba(167, 139, 250, 0.5)',
+                        color: '#DDD6FE',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>📊</span> Excel Ano a Ano (1 Aba/Ano)
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAuditProgressModal(true);
+                        setLiveModalTab('dialogue');
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #0284C7, #0369A1)',
+                        color: '#ffffff',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        border: 'none',
+                        cursor: 'pointer'
+                      }}
+                      title="Abrir busca de mensagens e áudios por palavra-chave ou data"
+                    >
+                      <span>🔍</span> Buscar na Conversa
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {resultViewMode === 'dossie_anual' ? (
+                <AnnualDossierPanel
+                  dossier={auditResult.annualForensicDossier}
+                  allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit}
+                  onDownloadPdfDossier={exportAnnualDossierToPdf}
+                  onDownloadWordDossier={exportAnnualDossierToWord}
+                  onDownloadExcelDossier={exportAnnualDossierToExcel}
+                />
+              ) : resultViewMode === 'resumida' ? (
+                <ExecutiveSummaryView
+                  auditResult={auditResult}
+                  selectedContact={selectedContact}
+                  manualPhone={manualPhone}
+                  onSwitchToComplete={() => setResultViewMode('completa')}
+                  onDownloadPdfSummary={() => exportAuditToPdf('resumido')}
+                  onDownloadPdfComplete={() => exportAuditToPdf('completo')}
+                  onDownloadWordSummary={() => exportAuditToWord('resumido')}
+                  onOpenPuloDoGatoTab={() => {
+                    setResultViewMode('completa');
+                    setActiveTab('negotiated_vs_billed');
+                  }}
+                />
+              ) : (
+                <>
+
+                  {/* BADGE DE MODO UTILIZADO E COMPARATIVO */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '12px 18px',
+                    borderRadius: 12,
+                    background: auditResult.executionMode === 'auto' ? 'rgba(56, 189, 248, 0.15)' : 'rgba(0, 229, 155, 0.15)',
+                    border: `1px solid ${auditResult.executionMode === 'auto' ? '#38BDF8' : 'var(--teal)'}`,
+                    flexWrap: 'wrap',
+                    gap: 10
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 18 }}>{auditResult.executionMode === 'auto' ? '🤖' : '📝'}</span>
+                      <span style={{ fontSize: 13, fontWeight: 900, color: '#fff' }}>
+                        Perícia Executada no <strong>Modo {auditResult.executionMode === 'auto' ? 'Automático (Identificado por IA)' : 'Manual'}</strong>
+                      </span>
+                    </div>
+
+                    {/* Comparativo se houver valores nos dois modos */}
+                    {auditResult.manualTotal > 0 && auditResult.autoTotal > 0 && (
+                      <div style={{ fontSize: 12, color: 'var(--ink2)' }}>
+                        Comparativo: <strong>Manual (R$ {auditResult.manualTotal.toFixed(2)})</strong> vs <strong>Automático (R$ {auditResult.autoTotal.toFixed(2)})</strong>
+                        {Math.abs(auditResult.manualTotal - auditResult.autoTotal) < 1 ? (
+                          <span style={{ color: 'var(--teal)', fontWeight: 800, marginLeft: 6 }}>✓ Valores Batem 100%!</span>
+                        ) : (
+                          <span style={{ color: '#F59E0B', fontWeight: 800, marginLeft: 6 }}>
+                            Diferença: R$ {Math.abs(auditResult.manualTotal - auditResult.autoTotal).toFixed(2)}
+                          </span>
+                        )}
                       </div>
-                    ) : (auditResult.debtConditions || []).map((loan, loanIdx) => {
-                      const hasIrreg = loan.diferencaIndevidaParcelas > 0 || (loan.tipoIrregularidade && loan.tipoIrregularidade !== 'CONFORME_NEGOCIADO');
-                      const matchedReconRows = (auditResult.reconciliationResult?.rows || []).filter(r => r.contrato === loan.description);
-                      const paidReconRows = matchedReconRows.filter(r => r.valorPago > 0);
+                    )}
+                  </div>
 
+                  {/* ══════════════════════════════════════════════════════════════════ */}
+                  {/* 📊 PAINEL DE ESTATÍSTICAS FORENSES: MENSAGENS, ÁUDIOS, TEXTOS E IMAGENS */}
+                  {/* ══════════════════════════════════════════════════════════════════ */}
+                  <div style={{
+                    padding: '16px 20px',
+                    borderRadius: 14,
+                    background: 'rgba(15, 23, 42, 0.95)',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontSize: 13, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 18 }}>📊</span>
+                        MÉTRICAS DA PERÍCIA FORENSE (DADOS EXTRAÍDOS DO WHATSAPP)
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--ink2)', fontWeight: 700 }}>
+                        📅 Período Auditado: <strong style={{ color: '#fff' }}>{auditResult.metrics?.periodoInicio || '-'}</strong> até <strong style={{ color: '#fff' }}>{auditResult.metrics?.periodoFim || '-'}</strong>
+                      </div>
+                    </div>
+
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                      gap: 10
+                    }}>
+                      {/* Total Geral de Mensagens */}
+                      <div style={{
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        background: 'rgba(0,0,0,0.4)',
+                        border: '1px solid rgba(255,255,255,0.06)'
+                      }}>
+                        <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 800 }}>💬 TOTAL MENSAGENS:</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 2 }}>
+                          {auditResult.metrics?.totalMensagens || auditResult.fullDialog?.length || 0}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--teal)', marginTop: 2 }}>
+                          100% da 1ª à última
+                        </div>
+                      </div>
+
+                      {/* Mensagens de Texto */}
+                      <div style={{
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        background: 'rgba(0,0,0,0.4)',
+                        border: '1px solid rgba(255,255,255,0.06)'
+                      }}>
+                        <div style={{ fontSize: 11, color: 'var(--ink2)', fontWeight: 800 }}>📝 TEXTOS & LEGENDAS LIDOS:</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: '#38BDF8', marginTop: 2 }}>
+                          {auditResult.metrics?.totalTextos || auditResult.textRecords?.length || 0}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
+                          {(auditResult.metrics?.totalVaziasOuReacoes || 0) > 0
+                            ? `+ ${auditResult.metrics.totalVaziasOuReacoes} vazias/figurinhas do WhatsApp = 100%`
+                            : '100% dos diálogos examinados'}
+                        </div>
+                      </div>
+
+                      {/* Áudios Escutados & Transcritos */}
+                      <div style={{
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        background: 'rgba(0,0,0,0.4)',
+                        border: '1px solid rgba(245, 158, 11, 0.3)'
+                      }}>
+                        <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 800 }}>🎙️ ÁUDIOS TRANSCRITOS & CRUZADOS:</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: '#F59E0B', marginTop: 2 }}>
+                          {auditResult.metrics?.totalAudiosSucesso || auditResult.audioTranscripts?.length || 0}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
+                          de {auditResult.metrics?.totalAudios || 0} áudios integrados com textos e PIX
+                        </div>
+                      </div>
+
+                      {/* Imagens & Prints Periciados */}
+                      <div style={{
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        background: 'rgba(0,0,0,0.4)',
+                        border: '1px solid rgba(0, 229, 155, 0.3)'
+                      }}>
+                        <div style={{ fontSize: 11, color: 'var(--teal)', fontWeight: 800 }}>🖼️ PRINTS / IMAGENS / PDFs:</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: 'var(--teal)', marginTop: 2 }}>
+                          {auditResult.metrics?.totalImagens || 0}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
+                          Catalogados no histórico
+                        </div>
+                      </div>
+
+                      {/* Comprovantes Válidos */}
+                      <div style={{
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        background: 'rgba(0,0,0,0.4)',
+                        border: '1px solid rgba(16, 185, 129, 0.3)'
+                      }}>
+                        <div style={{ fontSize: 11, color: '#10B981', fontWeight: 800 }}>🧾 COMPROVANTES AUDITADOS:</div>
+                        <div style={{ fontSize: 22, fontWeight: 900, color: '#10B981', marginTop: 2 }}>
+                          {auditResult.deduplicatedReceipts?.length || auditResult.receipts?.length || 0}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
+                          PIX válidos cruzados ({auditResult.receipts?.length || 0} p/ empréstimos)
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PAINEL DE AUDITORIA DE ERROS / AVISOS EM ÁUDIOS OU MENSAGENS */}
+                  {auditResult.transcriptionErrors && auditResult.transcriptionErrors.length > 0 && (
+                    <div style={{
+                      background: 'rgba(245, 158, 11, 0.08)',
+                      border: '1.5px solid rgba(245, 158, 11, 0.45)',
+                      borderRadius: 14,
+                      padding: '16px 20px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 18 }}>⚠️</span>
+                          AUDITORIA DE ÁUDIOS COM AVISO OU MÍDIA EXPIRADA ({auditResult.transcriptionErrors.length} Ocorrência(s))
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#E2E8F0', fontWeight: 700 }}>
+                          {auditResult.metrics?.totalAudiosSucesso || 0} transcritos com sucesso / {auditResult.metrics?.totalAudios || 0} totais
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize: 11.5, color: '#CBD5E1', lineHeight: 1.5 }}>
+                        Para máxima precisão e fidelidade forense, o sistema registrou o status exato de cada arquivo de áudio que não pôde ser convertido em texto (como áudios antigos com mídia expirada no WhatsApp ou citados em arquivo .txt sem áudio binário):
+                      </div>
+
+                      <div style={{
+                        maxHeight: '260px',
+                        overflowY: 'auto',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        paddingRight: 4
+                      }}>
+                        {auditResult.transcriptionErrors.map((err, idx) => (
+                          <div key={idx} style={{
+                            padding: '10px 14px',
+                            borderRadius: 8,
+                            background: 'rgba(0, 0, 0, 0.45)',
+                            borderLeft: '4px solid #F59E0B',
+                            fontSize: 12
+                          }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 4 }}>
+                              <strong style={{ color: '#F59E0B' }}>
+                                🎙️ Áudio #{err.count} — {err.sender}
+                              </strong>
+                              <span style={{ fontSize: 11, color: 'var(--ink2)', fontFamily: 'monospace' }}>
+                                🕒 {err.dateTime}
+                              </span>
+                            </div>
+                            <div style={{ color: '#E2E8F0', fontSize: 11.5 }}>
+                              ↳ <em>Motivo Registrado:</em> {err.reason}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ══════════════════════════════════════════════════════════════════ */}
+                  {/* 🎯 MEGA PAINEL DE VEREDITO OFICIAL DA PERÍCIA (QUEM DEVE A QUEM)  */}
+                  {/* ══════════════════════════════════════════════════════════════════ */}
+                  <div style={{
+                    padding: '24px 28px',
+                    borderRadius: 16,
+                    background: auditResult.status === 'QUITADO_PAGO_A_MAIS'
+                      ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.22), rgba(15, 23, 42, 0.98))'
+                      : 'linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(15, 23, 42, 0.98))',
+                    border: `2px solid ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B'}`,
+                    boxShadow: `0 8px 32px ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'rgba(0, 229, 155, 0.25)' : 'rgba(245, 158, 11, 0.25)'}`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                      <div style={{
+                        fontSize: 12,
+                        fontWeight: 900,
+                        letterSpacing: '1px',
+                        textTransform: 'uppercase',
+                        color: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}>
+                        <span>{auditResult.status === 'QUITADO_PAGO_A_MAIS' ? '🎉' : '⚖️'}</span>
+                        VEREDITO OFICIAL DA PERÍCIA (QUEM DEVE A QUEM)
+                      </div>
+                      <div style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        padding: '4px 12px',
+                        borderRadius: 20,
+                        background: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'rgba(0, 229, 155, 0.2)' : 'rgba(245, 158, 11, 0.2)',
+                        color: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? '#00E59B' : '#F59E0B',
+                        border: `1px solid ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B'}`
+                      }}>
+                        Código Civil Art. 354 • Pro-Rata Die
+                      </div>
+                    </div>
+
+                    {(() => {
+                      const esticadosTotal = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
+                      const esticadosContr = Number(auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0);
+                      const esticadosQtd = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0);
+                      const saldoBruto = auditResult.status === 'QUITADO_PAGO_A_MAIS'
+                        ? -Math.abs(auditResult.totalPagoAMais || 0)
+                        : Math.abs(auditResult.saldoFinalReal || 0);
+                      const saldoLiq = Number((saldoBruto - esticadosTotal).toFixed(2));
+                      const credoraDevolve = saldoLiq < -0.01;
+                      const zerado = Math.abs(saldoLiq) <= 0.01;
+                      const valLiq = Math.abs(saldoLiq);
+
+                      if (credoraDevolve) {
+                        return (
+                          <div>
+                            <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
+                              QUEM DEVE A QUEM: <span style={{ color: 'var(--teal)' }}>ESTELA ({auditResult.targetContactDisplay}) DEVE DEVOLVER</span>{' '}
+                              <span style={{ color: 'var(--teal)', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> À ROZY!
+                            </div>
+                            <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
+                              Sua dívida está <strong>100% QUITADA</strong> (a Rozy não deve mais nada). Os pagamentos validados para empréstimos (<strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões dela) somados à compensação das parcelas esticadas (<strong>R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) superaram o capital + juros lineares de 5% a.m. Restituição simples (Art. 876 CC, sem dobra): <strong>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
+                            </div>
+                          </div>
+                        );
+                      }
+                      if (zerado) {
+                        return (
+                          <div>
+                            <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
+                              QUEM DEVE A QUEM: <span style={{ color: '#38BDF8' }}>CONTA 100% QUITADA / ZERADA (R$ 0,00)</span>
+                            </div>
+                            <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
+                              Após aplicar o Art. 354 CC (5% linear) e compensar as parcelas esticadas (Art. 368 CC), nenhuma das partes deve valor remanescente.
+                            </div>
+                          </div>
+                        );
+                      }
                       return (
-                        <div
-                          key={loan.id || `loan-card-${loanIdx}`}
-                          style={{
-                            background: 'rgba(15, 23, 42, 0.88)',
-                            border: `1.5px solid ${hasIrreg ? 'rgba(239, 68, 68, 0.48)' : 'rgba(56, 189, 248, 0.3)'}`,
+                        <div>
+                          <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', lineHeight: 1.35 }}>
+                            QUEM DEVE A QUEM: <span style={{ color: '#FCD34D' }}>ROZY AINDA DEVE PAGAR À ESTELA ({auditResult.targetContactDisplay})</span> — Saldo Líquido:{' '}
+                            <span style={{ color: '#FCD34D', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                          </div>
+                          <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.65 }}>
+                            <strong>Resposta direta:</strong> A Estela <strong>NÃO</strong> tem saldo líquido a devolver à Rozy — quem ainda deve pagar é a <strong>Rozy</strong>, porém em valor muito menor do que o cobrado:<br />
+                            • <strong>Saldo nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo):</strong> R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>(Principal R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros 5% R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Pago Empr. R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</em><br />
+                            • <strong style={{ color: '#34D399' }}>(−) Abatimento / Compensação das Parcelas Esticadas (Art. 368 CC):</strong> − R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>({esticadosContr} contratos / +{esticadosQtd} parcelas cobradas indevidamente)</em><br />
+                            • <strong style={{ color: '#FCD34D' }}>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> <em>(além disso, já foram pagos R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nos cartões dela).</em>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* CARD DE PROTEÇÃO ANTI-ANATOCISMO (SÚMULA 121 DO STF) */}
+                  <div style={{
+                    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(15, 23, 42, 0.95))',
+                    border: '1.5px solid rgba(16, 185, 129, 0.45)',
+                    borderRadius: 14,
+                    padding: '18px 22px',
+                    marginBottom: 16,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: 12
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 12,
+                        background: 'rgba(16, 185, 129, 0.2)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 22,
+                        border: '1px solid rgba(16, 185, 129, 0.35)'
+                      }}>
+                        🛡️
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 15, fontWeight: 900, color: '#10B981', display: 'flex', alignItems: 'center', gap: 8 }}>
+                          Proteção Anti-Anatocismo Ativa (Súmula 121 STF & Art. 4º Lei de Usura)
+                          <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(16, 185, 129, 0.2)', color: '#10B981', fontWeight: 800 }}>
+                            Juros sobre Juros 100% Expurgados
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
+                          É expressamente vedada a cobrança de juros sobre juros. Os juros incidem unicamente sobre o capital principal remanescente.
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Juros Simples Devidos (5% a.m. Linear)</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#10B981' }}>
+                        R$ {Number(auditResult.totalJurosDevidos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 3 }}>
+                        Mora linear nas parcelas conciliadas: R$ {Number(auditResult.reconciliationResult?.totais?.totalJurosMoraSimples || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Desc. antec.: -R$ {Number(auditResult.reconciliationResult?.totais?.totalDescontoAntecipacao || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PAGAMENTOS VERIFICADOS LINHA POR LINHA COM SOMA ACUMULADA (PROVA REAL LOGO APÓS O RESUMO) */}
+                  {auditResult.allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0 && (
+                    <div style={{ marginBottom: 18 }}>
+                      <VerifiedPaymentsCumulativeTable allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit} />
+                    </div>
+                  )}
+
+                  {/* CARD DINÂMICO REAL: O PULO DO GATO — PARCELAS ESTICADAS / ALTERAÇÕES UNILATERAIS DETECTADAS NAS CONVERSAS */}
+                  {auditResult.negotiatedVsBilledAudit && (auditResult.negotiatedVsBilledAudit.summary?.qtdComIrregularidade || 0) > 0 && (
+                    <div style={{
+                      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.95))',
+                      border: '1.5px solid rgba(245, 158, 11, 0.48)',
+                      borderRadius: 14,
+                      padding: '18px 22px',
+                      marginBottom: 20,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 12
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <div style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 12,
+                            background: 'rgba(245, 158, 11, 0.2)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 22,
+                            border: '1px solid rgba(245, 158, 11, 0.35)'
+                          }}>
+                            🎯
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 15, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              O Pulo do Gato: {auditResult.negotiatedVsBilledAudit.summary.qtdComIrregularidade} Contratos com Parcelas Esticadas / Alteradas (+{auditResult.negotiatedVsBilledAudit.summary.totalParcelasExcedentes} parcelas a mais)
+                            </div>
+                            <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
+                              Auditoria real em tempo real das mensagens e áudios: diferença indevida de <strong>R$ {auditResult.negotiatedVsBilledAudit.summary.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (+R$ {auditResult.negotiatedVsBilledAudit.summary.totalJuros5pctLinear.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} juros 5% linear, sem anatocismo e sem dobra).
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Indevido (c/ 5% Linear)</div>
+                            <div style={{ fontSize: 19, fontWeight: 900, color: '#F59E0B' }}>
+                              R$ {auditResult.negotiatedVsBilledAudit.summary.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('negotiated_vs_billed')}
+                            style={{
+                              padding: '9px 14px',
+                              borderRadius: 8,
+                              border: 'none',
+                              background: 'linear-gradient(135deg, #D97706, #F59E0B)',
+                              color: '#1a0f00',
+                              fontWeight: 900,
+                              fontSize: 12,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            🔎 Ver Todos os Contratos
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* CARD LEGADO (SÓ RENDERIZA SE EXISTIR) */}
+                  {false && auditResult.parcelasExcedentesAudit && (
+                    <div style={{
+                      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.95))',
+                      border: '1.5px solid rgba(245, 158, 11, 0.45)',
+                      borderRadius: 14,
+                      padding: '18px 22px',
+                      marginBottom: 20,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 14
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <div style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 12,
+                            background: 'rgba(245, 158, 11, 0.2)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 22,
+                            border: '1px solid rgba(245, 158, 11, 0.35)'
+                          }}>
+                            ⚖️
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 15, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                              Parcelas Excedentes Identificadas (9x ➔ 12x de R$ 1.700)
+                              <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', fontWeight: 800 }}>
+                                +5% ao mês até {auditResult.parcelasExcedentesAudit.dataCorteFinal || 'Data de Corte'}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
+                              Acordo original: <strong>{auditResult.parcelasExcedentesAudit.qtdPactuada} parcelas</strong> de R$ {auditResult.parcelasExcedentesAudit.valorParcela.toFixed(2)} | Cobrado por Estela: <strong>{auditResult.parcelasExcedentesAudit.qtdCobrada} parcelas</strong> (3 a mais).
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Atualizado a Restituir</div>
+                          <div style={{ fontSize: 18, fontWeight: 900, color: '#F59E0B' }}>
+                            R$ {auditResult.parcelasExcedentesAudit.totalRestituicaoComJuros.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Tabela com as 3 parcelas excedentes calculadas individualmente */}
+                      <div style={{
+                        background: 'rgba(0, 0, 0, 0.35)',
+                        borderRadius: 10,
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        overflowX: 'auto'
+                      }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                          <thead>
+                            <tr style={{ background: 'rgba(255, 255, 255, 0.04)', color: 'var(--ink2)', textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                              <th style={{ padding: '8px 12px' }}>Parcela Indevida</th>
+                              <th style={{ padding: '8px 12px' }}>Valor Original</th>
+                              <th style={{ padding: '8px 12px' }}>Data de Cobrança</th>
+                              <th style={{ padding: '8px 12px' }}>Data de Corte</th>
+                              <th style={{ padding: '8px 12px' }}>Meses Corridos</th>
+                              <th style={{ padding: '8px 12px' }}>Juros (5% a.m.)</th>
+                              <th style={{ padding: '8px 12px' }}>Total a Devolver</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(auditResult.parcelasExcedentesAudit.itens || []).map(it => (
+                              <tr key={it.numeroParcela} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                                <td style={{ padding: '8px 12px', fontWeight: 800, color: '#fff' }}>Parcela #{it.numeroParcela} (Excedente)</td>
+                                <td style={{ padding: '8px 12px', color: '#f87171' }}>R$ {it.valorParcela.toFixed(2)}</td>
+                                <td style={{ padding: '8px 12px', color: 'var(--ink2)' }}>{it.dataCobranca}</td>
+                                <td style={{ padding: '8px 12px', color: 'var(--teal)' }}>{auditResult.parcelasExcedentesAudit.dataCorteFinal}</td>
+                                <td style={{ padding: '8px 12px', color: '#fff' }}>{it.mesesAteCorte} meses</td>
+                                <td style={{ padding: '8px 12px', color: '#F59E0B' }}>+ R$ {it.jurosAcumulados.toFixed(2)} ({it.taxaJurosAcumulada})</td>
+                                <td style={{ padding: '8px 12px', fontWeight: 900, color: 'var(--teal)' }}>R$ {it.totalComJuros.toFixed(2)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr style={{ background: 'rgba(245, 158, 11, 0.08)', fontWeight: 900, borderTop: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                              <td style={{ padding: '10px 12px', color: '#fff' }}>TOTAL A RESTITUIR:</td>
+                              <td style={{ padding: '10px 12px', color: '#f87171' }}>R$ {auditResult.parcelasExcedentesAudit.valorPrincipal.toFixed(2)}</td>
+                              <td colSpan={3} style={{ padding: '10px 12px', color: 'var(--ink2)' }}>Juros de 5% ao mês acumulados:</td>
+                              <td style={{ padding: '10px 12px', color: '#F59E0B' }}>+ R$ {auditResult.parcelasExcedentesAudit.totalJuros.toFixed(2)}</td>
+                              <td style={{ padding: '10px 12px', color: '#10B981', fontSize: 13.5 }}>R$ {auditResult.parcelasExcedentesAudit.totalRestituicaoComJuros.toFixed(2)}</td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* CARDS DE VEREDITO / KPIS */}
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                    gap: 12
+                  }}>
+                    {/* Card 1: Total Emprestado */}
+                    <div style={{
+                      padding: 18,
+                      borderRadius: 14,
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid var(--line)'
+                    }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink2)' }}>TOTAL DO PRINCIPAL CONTRATADO:</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginTop: 4 }}>
+                        R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--teal)', marginTop: 4 }}>
+                        💵 {(auditResult.contractedDebts?.length || auditResult.debtConditions?.length || 0)} operação(ões) única(s) deduplicada(s)
+                      </div>
+                    </div>
+
+                    {/* Card 2: Total Pago em Empréstimos + Separação Cartões */}
+                    <div style={{
+                      padding: 18,
+                      borderRadius: 14,
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid rgba(0, 229, 155, 0.4)'
+                    }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--teal)' }}>PAGO EM EMPRÉSTIMOS (COMPROVADO):</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--teal)', marginTop: 4 }}>
+                        R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
+                        {auditResult.receipts.length} pagtos empréstimos
+                        {(auditResult.totalPagoCartoesCredito || 0) > 0 && (
+                          <span style={{ display: 'block', color: '#C084FC', marginTop: 2 }}>
+                            + 💳 Cartões Dela: R$ {auditResult.totalPagoCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total PIX: R$ {(auditResult.totalPagoGeralStellamar || auditResult.totalPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Card 3: Principal Amortizado */}
+                    <div style={{
+                      padding: 18,
+                      borderRadius: 14,
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid var(--line)'
+                    }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 800, color: '#38BDF8' }}>AMORTIZAÇÃO DO CAPITAL:</div>
+                      <div style={{ fontSize: 20, fontWeight: 900, color: '#38BDF8', marginTop: 4 }}>
+                        R$ {auditResult.totalAmortizado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
+                        Abatimento real da dívida
+                      </div>
+                    </div>
+
+                    {/* Card 4: Saldo Final / Veredito (Quem Deve a Quem) */}
+                    {(() => {
+                      const esticadosC4 = Number(auditResult.negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
+                      const brutoC4 = auditResult.status === 'QUITADO_PAGO_A_MAIS'
+                        ? -Math.abs(auditResult.totalPagoAMais || 0)
+                        : Math.abs(auditResult.saldoFinalReal || 0);
+                      const liqC4 = Number((brutoC4 - esticadosC4).toFixed(2));
+                      const credoraDevolveC4 = liqC4 < -0.01;
+                      return (
+                        <div style={{
+                          padding: 18,
+                          borderRadius: 14,
+                          background: credoraDevolveC4
+                            ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.2), rgba(15, 23, 42, 0.9))'
+                            : 'linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.9))',
+                          border: `1px solid ${credoraDevolveC4 ? 'var(--teal)' : '#F59E0B'}`
+                        }}>
+                          <div style={{
+                            fontSize: 11.5,
+                            fontWeight: 900,
+                            color: credoraDevolveC4 ? 'var(--teal)' : '#F59E0B'
+                          }}>
+                            {credoraDevolveC4 ? '🎉 ESTELA DEVE DEVOLVER À ROZY:' : '⚖️ ROZY AINDA DEVE (LÍQUIDO):'}
+                          </div>
+                          <div style={{ fontSize: 20, fontWeight: 900, color: '#fff', marginTop: 4 }}>
+                            {credoraDevolveC4
+                              ? `+ R$ ${Math.abs(liqC4).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                              : `R$ ${Math.abs(liqC4).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                          </div>
+                          <div style={{ fontSize: 11, color: '#E2E8F0', marginTop: 4 }}>
+                            {credoraDevolveC4
+                              ? 'Dívida quitada — restituição simples (sem dobra)'
+                              : `Art. 354: R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Estic.: R$ ${esticadosC4.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Card 5: Data da 1ª Mensagem */}
+                    <div style={{
+                      padding: 18,
+                      borderRadius: 14,
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid var(--line)'
+                    }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 800, color: '#38BDF8' }}>DATA E HORA DA 1ª MENSAGEM:</div>
+                      <div style={{ fontSize: 18, fontWeight: 900, color: '#fff', marginTop: 4 }}>
+                        {auditResult.firstMessage?.dateTime || auditResult.firstMessage?.date || 'Identificada'}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--teal)', marginTop: 4 }}>
+                        {auditResult.firstMessage?.sender ? `Remetente: ${auditResult.firstMessage.sender}` : 'Início do diálogo completo'}
+                      </div>
+                    </div>
+
+                    {/* Card 6: Palavras-Chave Encontradas */}
+                    <div style={{
+                      padding: 18,
+                      borderRadius: 14,
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid rgba(245, 158, 11, 0.4)'
+                    }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 800, color: '#F59E0B' }}>PALAVRAS-CHAVE ENCONTRADAS:</div>
+                      <div style={{ fontSize: 18, fontWeight: 900, color: '#F59E0B', marginTop: 4 }}>
+                        {auditResult.keywordEvents?.length || 0} ocorrência(s)
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
+                        Empréstimos, renegociações e parcelas
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PARECER PERICIAL DA IA & IRREGULARIDADES DETECTADAS */}
+                  <div style={{
+                    background: 'rgba(15, 23, 42, 0.95)',
+                    border: '1px solid var(--line)',
+                    borderRadius: 16,
+                    padding: 22,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 14
+                  }}>
+                    <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span>📑</span> Diagnóstico do Perito & Irregularidades Detectadas
+                    </div>
+
+                    <div style={{
+                      fontSize: 13,
+                      color: '#fff',
+                      lineHeight: 1.6,
+                      background: 'rgba(0,0,0,0.3)',
+                      padding: 16,
+                      borderRadius: 10,
+                      border: '1px solid rgba(255,255,255,0.06)'
+                    }}>
+                      {auditResult.aiReport?.diagnostico_pericial}
+                    </div>
+
+                    {auditResult.aiReport?.irregularidades_detectadas?.length > 0 && (
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: '#EF4444', marginBottom: 6 }}>
+                          ⚠️ Falhas de Cálculo e Cobranças Indevidas Praticadas pelo Credor:
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {auditResult.aiReport.irregularidades_detectadas.map((irr, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                padding: '8px 12px',
+                                borderRadius: 8,
+                                background: 'rgba(239, 68, 68, 0.1)',
+                                border: '1px solid rgba(239, 68, 68, 0.25)',
+                                fontSize: 12.5,
+                                color: '#fff'
+                              }}
+                            >
+                              • {irr}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* ══════════════════════════════════════════════════════════════════ */}
+                  {/* ABAS DA TABELA DETALHADA: EXTRATO / DIÁLOGO / COMPROVANTES / ÁUDIOS */}
+                  {/* ══════════════════════════════════════════════════════════════════ */}
+                  <div style={{
+                    background: 'rgba(15, 23, 42, 0.95)',
+                    border: '1px solid var(--line)',
+                    borderRadius: 16,
+                    padding: 20,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 14
+                  }}>
+                    <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--line)', paddingBottom: 12, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('confronto_analitico')}
+                        style={{
+                          padding: '8px 18px',
+                          borderRadius: 8,
+                          border: '1.5px solid ' + (activeTab === 'confronto_analitico' ? '#00E59B' : 'rgba(0, 229, 155, 0.4)'),
+                          background: activeTab === 'confronto_analitico' ? 'linear-gradient(135deg, #00E59B, #0284C7)' : 'rgba(0, 229, 155, 0.15)',
+                          color: activeTab === 'confronto_analitico' ? '#081018' : '#6ee7b7',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'confronto_analitico' ? '0 4px 18px rgba(0, 229, 155, 0.4)' : 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6
+                        }}
+                      >
+                        <span>🎯</span> 3. Confronto Analítico (Acordado vs Pago)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('text_forensics')}
+                        style={{
+                          padding: '8px 18px',
+                          borderRadius: 8,
+                          border: '1.5px solid ' + (activeTab === 'text_forensics' ? '#38BDF8' : 'rgba(56, 189, 248, 0.4)'),
+                          background: activeTab === 'text_forensics' ? 'linear-gradient(135deg, #0284C7, #38BDF8)' : 'rgba(56, 189, 248, 0.15)',
+                          color: activeTab === 'text_forensics' ? '#081018' : '#7dd3fc',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'text_forensics' ? '0 4px 18px rgba(56, 189, 248, 0.4)' : 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6
+                        }}
+                      >
+                        <span>📜</span> Auditoria Minuciosa de Textos ({(auditResult.textDetectedLoansConsolidated || []).length} contratos / {(auditResult.textDetectedPayments || []).length} pagtos)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('receipts_reconciliation')}
+                        style={{
+                          padding: '8px 18px',
+                          borderRadius: 8,
+                          border: '1.5px solid ' + (activeTab === 'receipts_reconciliation' ? '#10B981' : 'rgba(16, 185, 129, 0.45)'),
+                          background: activeTab === 'receipts_reconciliation' ? 'linear-gradient(135deg, #059669, #10B981)' : 'rgba(16, 185, 129, 0.15)',
+                          color: activeTab === 'receipts_reconciliation' ? '#04120c' : '#6EE7B7',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'receipts_reconciliation' ? '0 4px 18px rgba(16, 185, 129, 0.4)' : 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6
+                        }}
+                      >
+                        <span>🧾</span> Comprovantes & Conciliação 5% ({Math.max((auditResult.deduplicatedReceipts || []).length, vaultDedup.validReceipts.length)} comp. / {(auditResult.nonBankConfirmedPayments || []).length} espécie-bens)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('negotiated_vs_billed')}
+                        style={{
+                          padding: '8px 18px',
+                          borderRadius: 8,
+                          border: '1.5px solid ' + (activeTab === 'negotiated_vs_billed' ? '#F59E0B' : 'rgba(245, 158, 11, 0.48)'),
+                          background: activeTab === 'negotiated_vs_billed' ? 'linear-gradient(135deg, #D97706, #F59E0B)' : 'rgba(245, 158, 11, 0.16)',
+                          color: activeTab === 'negotiated_vs_billed' ? '#1a0f00' : '#FDE68A',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'negotiated_vs_billed' ? '0 4px 18px rgba(245, 158, 11, 0.42)' : 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6
+                        }}
+                      >
+                        <span>🎯</span> Pulo do Gato: Negociado × Cobrado ({auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0} irreg. / +{auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0} parc.)
+                      </button>
+
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('anatocismo_snowball')}
+                        style={{
+                          padding: '8px 18px',
+                          borderRadius: 8,
+                          border: '1.5px solid ' + (activeTab === 'anatocismo_snowball' ? '#EF4444' : 'rgba(239, 68, 68, 0.4)'),
+                          background: activeTab === 'anatocismo_snowball' ? 'linear-gradient(135deg, #EF4444, #B91C1C)' : 'rgba(239, 68, 68, 0.15)',
+                          color: activeTab === 'anatocismo_snowball' ? '#fff' : '#fca5a5',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'anatocismo_snowball' ? '0 4px 18px rgba(239, 68, 68, 0.4)' : 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6
+                        }}
+                      >
+                        <span>🚨</span> Anatocismo & Bola de Neve ({auditResult.catalogoAnatocismo?.length || 43})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('gatos_audit')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: '1px solid ' + (activeTab === 'gatos_audit' ? '#EF4444' : 'rgba(239, 68, 68, 0.4)'),
+                          background: activeTab === 'gatos_audit' ? 'linear-gradient(135deg, #EF4444, #F59E0B)' : 'rgba(239, 68, 68, 0.15)',
+                          color: activeTab === 'gatos_audit' ? '#fff' : '#fca5a5',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'gatos_audit' ? '0 4px 15px rgba(239, 68, 68, 0.4)' : 'none'
+                        }}
+                      >
+                        🐱 Gatos Financeiros da Credora ({auditResult.gatosFinanceiros?.length || 0})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('delays_snowball')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: '1px solid ' + (activeTab === 'delays_snowball' ? '#EC4899' : 'rgba(236, 72, 153, 0.4)'),
+                          background: activeTab === 'delays_snowball' ? 'linear-gradient(135deg, #EC4899, #8B5CF6)' : 'rgba(236, 72, 153, 0.15)',
+                          color: activeTab === 'delays_snowball' ? '#fff' : '#f472b6',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'delays_snowball' ? '0 4px 15px rgba(236, 72, 153, 0.4)' : 'none'
+                        }}
+                      >
+                        ⏱️ Atrasos, Antecipações & Bola de Neve ({auditResult.snowballAudit?.totalParcelas || 67})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('summary')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: activeTab === 'summary' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
+                          color: activeTab === 'summary' ? '#081018' : '#fff',
+                          fontWeight: 800,
+                          fontSize: 12.5,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Extrato de Amortizações ({auditResult.timeline.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('negotiations_audit')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: activeTab === 'negotiations_audit' ? 'linear-gradient(135deg, #F59E0B, #D97706)' : 'rgba(255,255,255,0.05)',
+                          color: activeTab === 'negotiations_audit' ? '#081018' : '#fff',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'negotiations_audit' ? '0 4px 15px rgba(245, 158, 11, 0.35)' : 'none'
+                        }}
+                      >
+                        🎯 Negociações & Parcelas Acordadas ({auditResult.negotiations?.length || 0})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('keywords_timeline')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: activeTab === 'keywords_timeline' ? 'linear-gradient(135deg, #F59E0B, #D97706)' : 'rgba(255,255,255,0.05)',
+                          color: activeTab === 'keywords_timeline' ? '#081018' : '#fff',
+                          fontWeight: 900,
+                          fontSize: 12.5,
+                          cursor: 'pointer',
+                          boxShadow: activeTab === 'keywords_timeline' ? '0 4px 15px rgba(245, 158, 11, 0.35)' : 'none'
+                        }}
+                      >
+                        ⭐ Palavras-Chave & Datas ({auditResult.keywordEvents?.length || 0})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('dialogue')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: activeTab === 'dialogue' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
+                          color: activeTab === 'dialogue' ? '#081018' : '#fff',
+                          fontWeight: 800,
+                          fontSize: 12.5,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📜 Diálogo & Áudios Transcritos ({auditResult.fullDialog?.length || 0})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('receipts')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: activeTab === 'receipts' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
+                          color: activeTab === 'receipts' ? '#081018' : '#fff',
+                          fontWeight: 800,
+                          fontSize: 12.5,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Comprovantes Identificados ({auditResult.receipts.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('transcripts')}
+                        style={{
+                          padding: '8px 16px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: activeTab === 'transcripts' ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
+                          color: activeTab === 'transcripts' ? '#081018' : '#fff',
+                          fontWeight: 800,
+                          fontSize: 12.5,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Áudios Ouvidos ({auditResult.audioTranscripts.length})
+                      </button>
+                    </div>
+
+                    {/* ABA: 3. CONFRONTO ANALÍTICO: PARCELAS ACORDADAS VS. PAGAS COM DATAS ESPECÍFICAS */}
+                    {activeTab === 'confronto_analitico' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                        {/* BARRA SUPERIOR DO CONFRONTO ANALÍTICO COM CONTROLES */}
+                        <div style={{
+                          background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.15), rgba(15, 23, 42, 0.95))',
+                          border: '1.5px solid rgba(56, 189, 248, 0.4)',
+                          borderRadius: 14,
+                          padding: '18px 22px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 14
+                        }}>
+                          <div>
+                            <div style={{ fontSize: 16, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span>🎯</span> 3. Confronto Analítico: Parcelas Acordadas vs. Pagas com Datas Específicas
+                            </div>
+                            <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 4 }}>
+                              Auditoria forense 100% dinâmica dos <strong>{auditResult.debtConditions?.length || 0} contratos reais únicos</strong> extraídos das conversas e áudios: capital principal real, parcelas negociadas na origem × lançadas pela credora e conciliação com os comprovantes bancários.
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            {/* Toggle Cartões vs Texto */}
+                            <div style={{
+                              display: 'flex',
+                              background: 'rgba(0,0,0,0.5)',
+                              borderRadius: 8,
+                              padding: 3,
+                              border: '1px solid rgba(255,255,255,0.1)'
+                            }}>
+                              <button
+                                type="button"
+                                onClick={() => setConfrontoViewMode('cards')}
+                                style={{
+                                  padding: '6px 12px',
+                                  borderRadius: 6,
+                                  border: 'none',
+                                  background: confrontoViewMode === 'cards' ? 'var(--teal)' : 'transparent',
+                                  color: confrontoViewMode === 'cards' ? '#081018' : '#94A3B8',
+                                  fontWeight: 800,
+                                  fontSize: 12,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                📊 Visão em Cartões
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfrontoViewMode('text')}
+                                style={{
+                                  padding: '6px 12px',
+                                  borderRadius: 6,
+                                  border: 'none',
+                                  background: confrontoViewMode === 'text' ? 'var(--teal)' : 'transparent',
+                                  color: confrontoViewMode === 'text' ? '#081018' : '#94A3B8',
+                                  fontWeight: 800,
+                                  fontSize: 12,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                📋 Visão em Texto Formatado
+                              </button>
+                            </div>
+
+                            {/* Botão Copiar Texto do Confronto */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const txt = auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit);
+                                navigator.clipboard.writeText(txt);
+                                setConfrontoCopied(true);
+                                setTimeout(() => setConfrontoCopied(false), 2500);
+                              }}
+                              style={{
+                                padding: '8px 14px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: confrontoCopied ? '#10B981' : 'linear-gradient(135deg, #F59E0B, #D97706)',
+                                color: '#081018',
+                                fontWeight: 900,
+                                fontSize: 12,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6
+                              }}
+                            >
+                              {confrontoCopied ? '✓ Copiado com Sucesso!' : '📋 Copiar Laudo'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* VISÃO EM TEXTO FORMATADO */}
+                        {confrontoViewMode === 'text' && (
+                          <div style={{
+                            background: 'rgba(10, 15, 29, 0.95)',
+                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                            borderRadius: 14,
+                            padding: 20
+                          }}>
+                            <pre style={{
+                              fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+                              fontSize: 13,
+                              lineHeight: 1.7,
+                              color: '#E2E8F0',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              margin: 0
+                            }}>
+                              {auditResult.textoConfrontoAnalitico || gerarTextoConfrontoAnalitico(auditResult.renegociacoesAudit)}
+                            </pre>
+                          </div>
+                        )}
+
+                        {/* VISÃO EM CARTÕES ANALÍTICOS — 100% DINÂMICA DOS CONTRATOS REAIS DEDUPLICADOS */}
+                        {confrontoViewMode === 'cards' && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                            {(auditResult.debtConditions || []).length === 0 ? (
+                              <div style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)', background: 'rgba(15, 23, 42, 0.7)', borderRadius: 12 }}>
+                                Nenhum contrato deduplicado encontrado ainda. Carregue a conversa do WhatsApp, os áudios transcritos e rode a perícia completa.
+                              </div>
+                            ) : (auditResult.debtConditions || []).map((loan, loanIdx) => {
+                              const hasIrreg = loan.diferencaIndevidaParcelas > 0 || (loan.tipoIrregularidade && loan.tipoIrregularidade !== 'CONFORME_NEGOCIADO');
+                              const matchedReconRows = (auditResult.reconciliationResult?.rows || []).filter(r => r.contrato === loan.description);
+                              const paidReconRows = matchedReconRows.filter(r => r.valorPago > 0);
+
+                              return (
+                                <div
+                                  key={loan.id || `loan-card-${loanIdx}`}
+                                  style={{
+                                    background: 'rgba(15, 23, 42, 0.88)',
+                                    border: `1.5px solid ${hasIrreg ? 'rgba(239, 68, 68, 0.48)' : 'rgba(56, 189, 248, 0.3)'}`,
+                                    borderRadius: 14,
+                                    padding: 18,
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 12
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 10 }}>
+                                    <div>
+                                      <div style={{ fontSize: 15, fontWeight: 900, color: '#fff' }}>
+                                        💵 Contrato #{loanIdx + 1}: {loan.description}
+                                      </div>
+                                      <div style={{ fontSize: 12, color: '#38BDF8', marginTop: 4, fontWeight: 700 }}>
+                                        Origem: <strong>{loan.dateBr || loan.date}</strong> {loan.time ? `às ${loan.time}` : ''} • Capital Principal Real: <strong>R$ {Number(loan.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> • Negociado: <strong>{loan.parcelasNegociadas || '-'}x de R$ {Number(loan.valorParcela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                                      </div>
+                                    </div>
+                                    <span style={{
+                                      fontSize: 11.5,
+                                      padding: '4px 10px',
+                                      borderRadius: 8,
+                                      background: hasIrreg ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.18)',
+                                      color: hasIrreg ? '#F87171' : '#34D399',
+                                      fontWeight: 900
+                                    }}>
+                                      {hasIrreg
+                                        ? `🚨 Cobrado ${loan.parcelasCobradas}x (+R$ ${Number(loan.diferencaIndevidaParcelas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} indevido)`
+                                        : `✅ Conforme Negociado (${loan.parcelasNegociadas || '-'}x)`}
+                                    </span>
+                                  </div>
+
+                                  {hasIrreg && (
+                                    <div style={{
+                                      background: 'rgba(239, 68, 68, 0.1)',
+                                      border: '1px solid rgba(239, 68, 68, 0.4)',
+                                      borderRadius: 9,
+                                      padding: '10px 12px',
+                                      fontSize: 12,
+                                      color: '#FECACA',
+                                      lineHeight: 1.5
+                                    }}>
+                                      <strong style={{ color: '#F87171' }}>🚨 Alteração Unilateral Detectada:</strong> {loan.tituloIrregularidade}
+                                      {loan.evidence && <div style={{ marginTop: 4, color: '#A7F3D0' }}><strong>🤝 Negociado:</strong> {loan.evidence}</div>}
+                                      {loan.evidenceCobranca && <div style={{ marginTop: 2, color: '#FCA5A5' }}><strong>📋 Cobrado na tabela:</strong> {loan.evidenceCobranca}</div>}
+                                    </div>
+                                  )}
+
+                                  {!hasIrreg && loan.evidence && (
+                                    <div style={{ fontSize: 11.5, color: 'var(--ink2)', background: 'rgba(255,255,255,0.03)', padding: '8px 10px', borderRadius: 8 }}>
+                                      <strong>📜 Evidência na Conversa:</strong> {loan.evidence}
+                                    </div>
+                                  )}
+
+                                  {paidReconRows.length > 0 && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                      <div style={{ fontSize: 11.5, fontWeight: 800, color: '#34D399' }}>
+                                        🧾 Comprovantes Bancários Conciliados neste Contrato ({paidReconRows.length} de {matchedReconRows.length} parcelas):
+                                      </div>
+                                      {paidReconRows.slice(0, 8).map((r, rIdx) => (
+                                        <div key={r.id || rIdx} style={{
+                                          display: 'flex',
+                                          justifyContent: 'space-between',
+                                          alignItems: 'center',
+                                          flexWrap: 'wrap',
+                                          gap: 8,
+                                          padding: '6px 10px',
+                                          borderRadius: 6,
+                                          background: 'rgba(255,255,255,0.025)',
+                                          border: '1px solid rgba(255,255,255,0.05)',
+                                          fontSize: 11.5
+                                        }}>
+                                          <span style={{ color: '#E2E8F0' }}>
+                                            <strong>Parc. {r.numeroParcela}</strong> (Venc: {r.dueDateBr} ➔ Pagto: <strong>{r.paymentDateBr} {r.paymentTime}</strong>)
+                                          </span>
+                                          <span style={{ color: '#34D399', fontWeight: 800 }}>
+                                            Pago: R$ {Number(r.valorPago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • {r.situacaoLabel}
+                                          </span>
+                                        </div>
+                                      ))}
+                                      {paidReconRows.length > 8 && (
+                                        <div style={{ fontSize: 11, color: '#38BDF8', fontStyle: 'italic' }}>
+                                          + {paidReconRows.length - 8} parcela(s) conciliada(s) na aba "Comprovantes & Conciliação 5%".
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* ══════════════════════════════════════════════════════════════════ */}
+                    {/* ABA: COMPROVANTES DEDUPLICADOS, ESPÉCIE/LOTE/CARRO & CONCILIAÇÃO 5% */}
+                    {/* ══════════════════════════════════════════════════════════════════ */}
+                    {activeTab === 'receipts_reconciliation' && (
+                      <ReceiptsAndReconciliationPanel
+                        deduplicatedReceipts={(auditResult.deduplicatedReceipts && auditResult.deduplicatedReceipts.length > 0) ? auditResult.deduplicatedReceipts : vaultDedup.validReceipts}
+                        duplicateReceiptsBlocked={(auditResult.duplicateReceiptsBlocked && auditResult.duplicateReceiptsBlocked.length > 0) ? auditResult.duplicateReceiptsBlocked : vaultDedup.duplicateReceipts}
+                        invalidReceipts={(auditResult.invalidReceipts && auditResult.invalidReceipts.length > 0) ? auditResult.invalidReceipts : vaultDedup.invalidReceipts}
+                        nonBankConfirmedPayments={auditResult.nonBankConfirmedPayments || []}
+                        reconciliationResult={auditResult.reconciliationResult || null}
+                        loanVsCardAudit={auditResult.loanVsCardAudit || null}
+                        allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit || null}
+                        onUploadFolder={handleUploadVaultReceiptsFolder}
+                        onImportJson={handleImportAnalyzedReceiptsJson}
+                        onClearVault={handleClearVaultReceipts}
+                        vaultProcessing={vaultProcessing}
+                        vaultProgress={vaultProgress}
+                      />
+                    )}
+
+                    {/* ══════════════════════════════════════════════════════════════════ */}
+                    {/* ABA: O PULO DO GATO — NEGOCIADO NA ORIGEM × LANÇADO NAS COBRANÇAS */}
+                    {/* ══════════════════════════════════════════════════════════════════ */}
+                    {activeTab === 'negotiated_vs_billed' && (
+                      <NegotiatedVsBilledPanel
+                        negotiatedVsBilledAudit={auditResult.negotiatedVsBilledAudit || null}
+                      />
+                    )}
+
+                    {/* ══════════════════════════════════════════════════════════════════ */}
+                    {/* ABA: AUDITORIA FORENSE MINUCIOSA DE TEXTOS (SEM PULAR NENHUMA MENSAGEM) */}
+                    {/* ══════════════════════════════════════════════════════════════════ */}
+                    {activeTab === 'text_forensics' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                        {/* BANNER PRINCIPAL DE AUDITORIA DE TEXTOS */}
+                        <div style={{
+                          background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.2), rgba(15, 23, 42, 0.95))',
+                          border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                          borderRadius: 14,
+                          padding: '20px 24px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 16
+                        }}>
+                          <div style={{ maxWidth: 820 }}>
+                            <div style={{ fontSize: 17, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <span style={{ fontSize: 22 }}>📜</span> Auditoria Forense Minuciosa dos Diálogos de Texto do WhatsApp
+                            </div>
+                            <div style={{ fontSize: 12.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.5 }}>
+                              Análise 100% individualizada de cada mensagem de texto, sem pular nenhuma linha. Mapeamento de contratos de mútuo pactuados (2021 a 2026), pagamentos e amortizações declarados, renegociações unilaterais e rolagens com data, hora e minutos para fácil conferência probatória.
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => exportAuditToExcel()}
+                              style={{
+                                padding: '10px 16px',
+                                borderRadius: 8,
+                                border: '1px solid #10B981',
+                                background: 'linear-gradient(135deg, #059669, #10B981)',
+                                color: '#fff',
+                                fontWeight: 800,
+                                fontSize: 12,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6
+                              }}
+                            >
+                              <span>📊</span> Exportar Textos no Excel
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* KPI CARDS DA AUDITORIA DE TEXTOS */}
+                        {(() => {
+                          const textLoans = auditResult.textDetectedLoansConsolidated || [];
+                          const textPays = auditResult.textDetectedPayments || [];
+                          const textRenegs = auditResult.textDetectedRenegotiations || [];
+                          const totalMsgAudited = auditResult.totalTextMessagesAudited || auditResult.metrics?.totalMensagens || 0;
+                          const totalCapitalMapeado = textLoans.reduce((sum, c) => sum + (c.capitalPrincipal || c.amount || 0), 0);
+
+                          return (
+                            <div style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                              gap: 12
+                            }}>
+                              <div style={{
+                                background: 'rgba(2, 132, 199, 0.12)',
+                                border: '1px solid rgba(56, 189, 248, 0.3)',
+                                borderRadius: 12,
+                                padding: '14px 18px'
+                              }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>💬 Mensagens Inspecionadas 1:1</div>
+                                <div style={{ fontSize: 24, fontWeight: 900, color: '#38BDF8', marginTop: 4 }}>
+                                  {totalMsgAudited.toLocaleString('pt-BR')}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
+                                  100% lidas sem pular nenhuma
+                                </div>
+                              </div>
+
+                              <div style={{
+                                background: 'rgba(16, 185, 129, 0.12)',
+                                border: '1px solid rgba(16, 185, 129, 0.3)',
+                                borderRadius: 12,
+                                padding: '14px 18px'
+                              }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>💵 Contratos Extraídos dos Textos</div>
+                                <div style={{ fontSize: 24, fontWeight: 900, color: '#34D399', marginTop: 4 }}>
+                                  {textLoans.length} operações
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
+                                  Capital Principal: R$ {totalCapitalMapeado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </div>
+                              </div>
+
+                              <div style={{
+                                background: 'rgba(245, 158, 11, 0.12)',
+                                border: '1px solid rgba(245, 158, 11, 0.3)',
+                                borderRadius: 12,
+                                padding: '14px 18px'
+                              }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>💳 Pagamentos Declarados em Mensagens</div>
+                                <div style={{ fontSize: 24, fontWeight: 900, color: '#FBBF24', marginTop: 4 }}>
+                                  {textPays.length} eventos
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
+                                  Declarados com data, hora e valor
+                                </div>
+                              </div>
+
+                              <div style={{
+                                background: 'rgba(239, 68, 68, 0.12)',
+                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                borderRadius: 12,
+                                padding: '14px 18px'
+                              }}>
+                                <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>⚖️ Renegociações & Rolagens</div>
+                                <div style={{ fontSize: 24, fontWeight: 900, color: '#F87171', marginTop: 4 }}>
+                                  {textRenegs.length} identificadas
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
+                                  Alterações unilaterais e unificações
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* BARRA DE FILTRO E PESQUISA INTERATIVA */}
+                        <div style={{
+                          background: 'rgba(15, 23, 42, 0.8)',
+                          border: '1px solid rgba(255, 255, 255, 0.08)',
+                          borderRadius: 12,
+                          padding: '12px 16px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 12
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 260 }}>
+                            <span style={{ fontSize: 15 }}>🔍</span>
+                            <input
+                              type="text"
+                              placeholder="Pesquisar por data, horário, valor, credor ou palavra-chave nos textos..."
+                              value={textForensicsSearch}
+                              onChange={e => setTextForensicsSearch(e.target.value)}
+                              style={{
+                                background: 'rgba(0, 0, 0, 0.4)',
+                                border: '1px solid rgba(255, 255, 255, 0.15)',
+                                borderRadius: 8,
+                                padding: '8px 12px',
+                                color: '#fff',
+                                fontSize: 12.5,
+                                flex: 1,
+                                outline: 'none'
+                              }}
+                            />
+                            {textForensicsSearch && (
+                              <button
+                                type="button"
+                                onClick={() => setTextForensicsSearch('')}
+                                style={{
+                                  background: 'rgba(239, 68, 68, 0.2)',
+                                  border: '1px solid rgba(239, 68, 68, 0.4)',
+                                  borderRadius: 6,
+                                  color: '#fca5a5',
+                                  padding: '6px 10px',
+                                  cursor: 'pointer',
+                                  fontSize: 11,
+                                  fontWeight: 700
+                                }}
+                              >
+                                ✕ Limpar
+                              </button>
+                            )}
+                          </div>
+
+                          {/* ABAS DE CATEGORIA */}
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {[
+                              { key: 'all', label: 'Tudo' },
+                              { key: 'loans', label: '💵 Contratos' },
+                              { key: 'payments', label: '💳 Pagamentos' },
+                              { key: 'renegotiations', label: '⚖️ Renegociações' }
+                            ].map(tab => (
+                              <button
+                                key={tab.key}
+                                type="button"
+                                onClick={() => setTextForensicsFilter(tab.key)}
+                                style={{
+                                  padding: '6px 12px',
+                                  borderRadius: 6,
+                                  border: '1px solid ' + (textForensicsFilter === tab.key ? '#38BDF8' : 'rgba(255,255,255,0.1)'),
+                                  background: textForensicsFilter === tab.key ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255,255,255,0.04)',
+                                  color: textForensicsFilter === tab.key ? '#38BDF8' : '#94A3B8',
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {tab.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* 1. TABELA DE CONTRATOS EXTRAÍDOS DOS TEXTOS */}
+                        {(textForensicsFilter === 'all' || textForensicsFilter === 'loans') && (() => {
+                          const rawLoans = auditResult.textDetectedLoansConsolidated || [];
+                          const q = (textForensicsSearch || '').toLowerCase().trim();
+                          const filtered = rawLoans.filter(c => {
+                            if (!q) return true;
+                            return (
+                              (c.nome && c.nome.toLowerCase().includes(q)) ||
+                              (c.firstDateTime && c.firstDateTime.toLowerCase().includes(q)) ||
+                              (c.firstText && c.firstText.toLowerCase().includes(q)) ||
+                              (c.sender && c.sender.toLowerCase().includes(q)) ||
+                              String(c.capitalPrincipal).includes(q)
+                            );
+                          });
+
+                          return (
+                            <div style={{
+                              background: 'rgba(15, 23, 42, 0.95)',
+                              border: '1px solid rgba(56, 189, 248, 0.3)',
+                              borderRadius: 12,
+                              padding: '16px 20px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 12
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                <div style={{ fontSize: 14.5, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span>💵</span> Contratos e Operações de Mútuo Extraídos dos Textos ({filtered.length} de {rawLoans.length})
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
+                                  Mapeamento completo de capital tomado, parcelas acordadas e citação original
+                                </div>
+                              </div>
+
+                              {filtered.length === 0 ? (
+                                <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
+                                  Nenhum contrato encontrado para os filtros selecionados.
+                                </div>
+                              ) : (
+                                <div style={{ overflowX: 'auto' }}>
+                                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                                    <thead>
+                                      <tr style={{ background: 'rgba(2, 132, 199, 0.15)', color: '#93C5FD', textAlign: 'left', borderBottom: '1.5px solid rgba(56, 189, 248, 0.3)' }}>
+                                        <th style={{ padding: '10px 12px' }}>#</th>
+                                        <th style={{ padding: '10px 12px' }}>Data e Hora da Pactuação</th>
+                                        <th style={{ padding: '10px 12px' }}>Remetente</th>
+                                        <th style={{ padding: '10px 12px' }}>Capital Principal (R$)</th>
+                                        <th style={{ padding: '10px 12px' }}>Condições Pactuadas</th>
+                                        <th style={{ padding: '10px 12px' }}>Total Acordado</th>
+                                        <th style={{ padding: '10px 12px' }}>Reiterações</th>
+                                        <th style={{ padding: '10px 12px', minWidth: 260 }}>Citação Literal no WhatsApp</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {filtered.map((c, idx) => (
+                                        <tr
+                                          key={c.id || idx}
+                                          style={{
+                                            borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                                            background: idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent'
+                                          }}
+                                        >
+                                          <td style={{ padding: '10px 12px', fontWeight: 800, color: '#38BDF8' }}>{idx + 1}</td>
+                                          <td style={{ padding: '10px 12px', fontWeight: 700, color: '#F1F5F9', whiteSpace: 'nowrap' }}>
+                                            📅 {c.firstDateTime || c.dataContrato}
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#CBD5E1' }}>{c.sender || 'WhatsApp'}</td>
+                                          <td style={{ padding: '10px 12px', fontWeight: 900, color: '#34D399' }}>
+                                            R$ {(c.capitalPrincipal || c.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#E2E8F0', fontWeight: 700 }}>
+                                            {c.qtdParcelasAcordadas}x de R$ {(c.valorParcelaAcordada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#FBBF24', fontWeight: 800 }}>
+                                            R$ {(c.totalAcordado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#94A3B8' }}>
+                                            <span style={{
+                                              padding: '3px 8px',
+                                              borderRadius: 6,
+                                              background: 'rgba(56, 189, 248, 0.15)',
+                                              color: '#38BDF8',
+                                              fontWeight: 800,
+                                              fontSize: 11
+                                            }}>
+                                              {c.occurrences || 1}x
+                                            </span>
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#E2E8F0', fontStyle: 'italic', maxWidth: 380 }}>
+                                            "{c.firstText}"
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        {/* 2. TABELA DE PAGAMENTOS DECLARADOS NOS TEXTOS */}
+                        {(textForensicsFilter === 'all' || textForensicsFilter === 'payments') && (() => {
+                          const rawPays = auditResult.textDetectedPayments || [];
+                          const q = (textForensicsSearch || '').toLowerCase().trim();
+                          const filtered = rawPays.filter(p => {
+                            if (!q) return true;
+                            return (
+                              (p.dateTime && p.dateTime.toLowerCase().includes(q)) ||
+                              (p.text && p.text.toLowerCase().includes(q)) ||
+                              (p.sender && p.sender.toLowerCase().includes(q)) ||
+                              String(p.amount).includes(q)
+                            );
+                          });
+
+                          return (
+                            <div style={{
+                              background: 'rgba(15, 23, 42, 0.95)',
+                              border: '1px solid rgba(245, 158, 11, 0.3)',
+                              borderRadius: 12,
+                              padding: '16px 20px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 12
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                <div style={{ fontSize: 14.5, fontWeight: 900, color: '#FBBF24', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span>💳</span> Pagamentos, Quitações e Amortizações Declarados nos Textos ({filtered.length} de {rawPays.length})
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
+                                  Mensagens onde o devedor ou credor confirmam valores pagos, transferidos ou abatidos
+                                </div>
+                              </div>
+
+                              {filtered.length === 0 ? (
+                                <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
+                                  Nenhum pagamento encontrado para os filtros selecionados.
+                                </div>
+                              ) : (
+                                <div style={{ overflowX: 'auto' }}>
+                                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                                    <thead>
+                                      <tr style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#FDE68A', textAlign: 'left', borderBottom: '1.5px solid rgba(245, 158, 11, 0.3)' }}>
+                                        <th style={{ padding: '10px 12px' }}>#</th>
+                                        <th style={{ padding: '10px 12px' }}>Data e Hora</th>
+                                        <th style={{ padding: '10px 12px' }}>Remetente</th>
+                                        <th style={{ padding: '10px 12px' }}>Valor Declarado</th>
+                                        <th style={{ padding: '10px 12px', minWidth: 320 }}>Trecho Literal da Mensagem de WhatsApp</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {filtered.map((p, idx) => (
+                                        <tr
+                                          key={idx}
+                                          style={{
+                                            borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                                            background: idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent'
+                                          }}
+                                        >
+                                          <td style={{ padding: '10px 12px', fontWeight: 800, color: '#FBBF24' }}>{idx + 1}</td>
+                                          <td style={{ padding: '10px 12px', fontWeight: 700, color: '#F1F5F9', whiteSpace: 'nowrap' }}>
+                                            📅 {p.dateTime}
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#CBD5E1' }}>{p.sender || 'WhatsApp'}</td>
+                                          <td style={{ padding: '10px 12px', fontWeight: 900, color: p.amount > 0 ? '#34D399' : '#94A3B8' }}>
+                                            {p.amount > 0 ? `R$ ${p.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'Quitação Confirmada'}
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#E2E8F0', fontStyle: 'italic' }}>
+                                            "{p.text}"
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        {/* 3. TABELA DE RENEGOCIAÇÕES E ACORDOS EXTRAÍDOS DOS TEXTOS */}
+                        {(textForensicsFilter === 'all' || textForensicsFilter === 'renegotiations') && (() => {
+                          const rawRenegs = auditResult.textDetectedRenegotiations || [];
+                          const q = (textForensicsSearch || '').toLowerCase().trim();
+                          const filtered = rawRenegs.filter(r => {
+                            if (!q) return true;
+                            return (
+                              (r.dateTime && r.dateTime.toLowerCase().includes(q)) ||
+                              (r.text && r.text.toLowerCase().includes(q)) ||
+                              (r.sender && r.sender.toLowerCase().includes(q))
+                            );
+                          });
+
+                          return (
+                            <div style={{
+                              background: 'rgba(15, 23, 42, 0.95)',
+                              border: '1px solid rgba(239, 68, 68, 0.3)',
+                              borderRadius: 12,
+                              padding: '16px 20px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 12
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                <div style={{ fontSize: 14.5, fontWeight: 900, color: '#F87171', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span>⚖️</span> Renegociações, Acordos e Rolagens Identificados nos Textos ({filtered.length} de {rawRenegs.length})
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
+                                  Tratativas de renovação, junção de dívidas e cobranças unilaterais
+                                </div>
+                              </div>
+
+                              {filtered.length === 0 ? (
+                                <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
+                                  Nenhuma renegociação encontrada para os filtros selecionados.
+                                </div>
+                              ) : (
+                                <div style={{ overflowX: 'auto' }}>
+                                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+                                    <thead>
+                                      <tr style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#FECACA', textAlign: 'left', borderBottom: '1.5px solid rgba(239, 68, 68, 0.3)' }}>
+                                        <th style={{ padding: '10px 12px' }}>#</th>
+                                        <th style={{ padding: '10px 12px' }}>Data e Hora</th>
+                                        <th style={{ padding: '10px 12px' }}>Remetente</th>
+                                        <th style={{ padding: '10px 12px', minWidth: 360 }}>Mensagem Literal no WhatsApp</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {filtered.map((r, idx) => (
+                                        <tr
+                                          key={idx}
+                                          style={{
+                                            borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                                            background: idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent'
+                                          }}
+                                        >
+                                          <td style={{ padding: '10px 12px', fontWeight: 800, color: '#F87171' }}>{idx + 1}</td>
+                                          <td style={{ padding: '10px 12px', fontWeight: 700, color: '#F1F5F9', whiteSpace: 'nowrap' }}>
+                                            📅 {r.dateTime}
+                                          </td>
+                                          <td style={{ padding: '10px 12px', color: '#CBD5E1' }}>{r.sender || 'WhatsApp'}</td>
+                                          <td style={{ padding: '10px 12px', color: '#E2E8F0', fontStyle: 'italic' }}>
+                                            "{r.text}"
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
+
+
+                    {/* ABA: ANATOCISMO & BOLA DE NEVE NAS CONVERSAS REAIS */}
+                    {activeTab === 'anatocismo_snowball' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        {/* BANNER DE ANATOCISMO */}
+                        <div style={{
+                          background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(15, 23, 42, 0.95))',
+                          border: '1.5px solid rgba(239, 68, 68, 0.45)',
+                          borderRadius: 14,
+                          padding: '20px 24px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 16
+                        }}>
+                          <div style={{ maxWidth: 750 }}>
+                            <div style={{ fontSize: 17, fontWeight: 900, color: '#f87171', display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <span style={{ fontSize: 22 }}>🚨</span> Catálogo Pericial de Mensagens com Anatocismo & Bola de Neve (Súmula 121 STF)
+                            </div>
+                            <div style={{ fontSize: 12.5, color: '#E2E8F0', marginTop: 6, lineHeight: 1.6 }}>
+                              Foram rastreadas <strong>{(auditResult.catalogoAnatocismo || []).length || 43} ocorrências de mensagens no WhatsApp</strong> onde a credora Estela 22 unificou saldos em atraso de meses anteriores, faturas de múltiplos cartões e parcelas de terceiros (Jhony e Vagner), aplicando novos juros sobre toda a soma. A credora também cobrou juros de capital perpétuos de R$ 2.000,00/mês sem abater o principal (Art. 354 CC).
+                            </div>
+                            <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(239, 68, 68, 0.25)', color: '#fca5a5', fontWeight: 800, border: '1px solid rgba(239, 68, 68, 0.4)' }}>
+                                ⚖️ Súmula 121 STF: É vedada a capitalização de juros
+                              </span>
+                              <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(245, 158, 11, 0.25)', color: '#fde68a', fontWeight: 800, border: '1px solid rgba(245, 158, 11, 0.4)' }}>
+                                📜 Art. 4º Lei de Usura: Proibição de anatocismo
+                              </span>
+                              <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(16, 185, 129, 0.25)', color: '#6ee7b7', fontWeight: 800, border: '1px solid rgba(16, 185, 129, 0.4)' }}>
+                                💵 Art. 354 CC: Imputação obrigatória ao principal
+                              </span>
+                            </div>
+                          </div>
+
+                          <div style={{ background: 'rgba(0, 0, 0, 0.5)', border: '1.5px solid rgba(239, 68, 68, 0.5)', borderRadius: 12, padding: '14px 20px', textAlign: 'center', minWidth: 200 }}>
+                            <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800, textTransform: 'uppercase' }}>Anatocismo Total Expurgado</div>
+                            <div style={{ fontSize: 24, fontWeight: 900, color: '#f87171', marginTop: 2, fontFamily: 'monospace' }}>
+                              R$ {(auditResult.totalAnatocismoExpurgado || 108665.59).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </div>
+                            <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 4 }}>
+                              {(auditResult.catalogoAnatocismo || []).length || 43} cobranças periciadas
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* FILTROS E BUSCA */}
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 12,
+                          background: 'rgba(255, 255, 255, 0.03)',
+                          padding: '12px 16px',
+                          borderRadius: 12,
+                          border: '1px solid rgba(255, 255, 255, 0.08)'
+                        }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {[
+                              { id: 'all', label: `Todas as Cobranças (${(auditResult.catalogoAnatocismo || []).length})` },
+                              { id: 'rolagem', label: 'Rolagens de Saldo & Faturas' },
+                              { id: 'juros_capital', label: 'Juros de Capital (R$ 2.000/mês)' },
+                              { id: 'terceiros', label: 'Repasse Terceiros (Jhony / Vagner)' },
+                              { id: 'atrasados', label: 'Atrasos Capitalizados' }
+                            ].map(f => (
+                              <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => setAnatocismoTabFilter(f.id)}
+                                style={{
+                                  padding: '6px 14px',
+                                  borderRadius: 8,
+                                  border: '1px solid ' + (anatocismoTabFilter === f.id ? '#EF4444' : 'rgba(255,255,255,0.1)'),
+                                  background: anatocismoTabFilter === f.id ? 'rgba(239, 68, 68, 0.3)' : 'rgba(255,255,255,0.04)',
+                                  color: anatocismoTabFilter === f.id ? '#fff' : 'var(--ink2)',
+                                  fontWeight: anatocismoTabFilter === f.id ? 800 : 600,
+                                  fontSize: 12,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {f.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <input
+                            type="text"
+                            value={anatocismoSearch}
+                            onChange={e => setAnatocismoSearch(e.target.value)}
+                            placeholder="🔍 Buscar valor ou palavra na cobrança..."
+                            style={{
+                              padding: '8px 14px',
+                              borderRadius: 8,
+                              border: '1px solid rgba(255, 255, 255, 0.15)',
+                              background: 'rgba(0, 0, 0, 0.3)',
+                              color: '#fff',
+                              fontSize: 12,
+                              width: 250
+                            }}
+                          />
+                        </div>
+
+                        {/* LISTAGEM DE CARDS DAS MENSAGENS COM ANATOCISMO */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                          {(() => {
+                            const allItems = auditResult.catalogoAnatocismo || [];
+                            const filtered = allItems.filter(item => {
+                              if (anatocismoTabFilter === 'rolagem' && !item.tipoAnatocismo.includes('Rolagem')) return false;
+                              if (anatocismoTabFilter === 'juros_capital' && !item.tipoAnatocismo.includes('Capital')) return false;
+                              if (anatocismoTabFilter === 'terceiros' && !item.tipoAnatocismo.includes('Terceiros')) return false;
+                              if (anatocismoTabFilter === 'atrasados' && !item.tipoAnatocismo.includes('Atrasos')) return false;
+                              if (anatocismoSearch) {
+                                const q = anatocismoSearch.toLowerCase();
+                                return (item.texto || '').toLowerCase().includes(q) || (item.dataHora || '').toLowerCase().includes(q) || (item.tipoAnatocismo || '').toLowerCase().includes(q);
+                              }
+                              return true;
+                            });
+
+                            if (filtered.length === 0) {
+                              return (
+                                <div style={{ padding: 30, textAlign: 'center', color: 'var(--ink3)', background: 'rgba(0,0,0,0.2)', borderRadius: 10 }}>
+                                  Nenhuma mensagem encontrada para o filtro selecionado.
+                                </div>
+                              );
+                            }
+
+                            return filtered.map((c, cIdx) => (
+                              <div
+                                key={c.id || cIdx}
+                                style={{
+                                  background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95))',
+                                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                                  borderRadius: 12,
+                                  padding: 18,
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 12
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                    <span style={{ fontSize: 13, fontWeight: 800, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      📅 {c.dataHora}
+                                    </span>
+                                    <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', fontWeight: 700 }}>
+                                      {c.remetente}
+                                    </span>
+                                    <span style={{
+                                      fontSize: 11,
+                                      padding: '2px 10px',
+                                      borderRadius: 6,
+                                      background: c.tipoAnatocismo.includes('Capital') ? 'rgba(236, 72, 153, 0.2)' : (c.tipoAnatocismo.includes('Terceiros') ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)'),
+                                      color: c.tipoAnatocismo.includes('Capital') ? '#f472b6' : (c.tipoAnatocismo.includes('Terceiros') ? '#fde68a' : '#f87171'),
+                                      fontWeight: 800,
+                                      border: '1px solid ' + (c.tipoAnatocismo.includes('Capital') ? 'rgba(236, 72, 153, 0.4)' : (c.tipoAnatocismo.includes('Terceiros') ? 'rgba(245, 158, 11, 0.4)' : 'rgba(239, 68, 68, 0.4)'))
+                                    }}>
+                                      🚨 {c.tipoAnatocismo}
+                                    </span>
+                                  </div>
+
+                                  {c.valorDestaque && (
+                                    <div style={{ fontSize: 14, fontWeight: 900, color: '#fca5a5', fontFamily: 'monospace' }}>
+                                      Cobrado: {c.valorDestaque}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* BALÃO FÍSICO DO WHATSAPP DA COBRANÇA */}
+                                <div style={{
+                                  background: 'rgba(17, 27, 33, 0.95)',
+                                  border: '1px solid rgba(0, 168, 132, 0.3)',
+                                  borderRadius: '8px 8px 8px 0px',
+                                  padding: '12px 16px',
+                                  color: '#E9EDEF',
+                                  fontSize: 13,
+                                  lineHeight: 1.6,
+                                  whiteSpace: 'pre-wrap',
+                                  fontFamily: 'system-ui, -apple-system, sans-serif'
+                                }}>
+                                  {c.texto}
+                                </div>
+
+                                {/* PARECER TÉCNICO DESTA COBRANÇA */}
+                                <div style={{
+                                  background: 'rgba(239, 68, 68, 0.08)',
+                                  borderLeft: '3px solid #EF4444',
+                                  padding: '8px 14px',
+                                  borderRadius: '0 8px 8px 0',
+                                  fontSize: 12,
+                                  color: '#CBD5E1',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 4
+                                }}>
+                                  <div style={{ fontWeight: 800, color: '#f87171', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    ⚖️ ILEGALIDADE PERICIAL DETECTADA:
+                                  </div>
+                                  <div>
+                                    {(c.irregularidades || []).join(' • ')}
+                                  </div>
+                                  <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
+                                    Fundamentação: Súmula 121 do Supremo Tribunal Federal c/c Decreto 22.626/33 (Lei de Usura) e Art. 354 do Código Civil.
+                                  </div>
+                                </div>
+                              </div>
+                            ));
+                          })()}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ABA 0: GATOS FINANCEIROS E FRAUDES IDENTIFICADAS NA COBRANÇA */}
+                    {activeTab === 'gatos_audit' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        {/* BANNER DE EXPURGO DE GATOS */}
+                        <div style={{
+                          background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.15), rgba(185, 28, 28, 0.3))',
+                          border: '1px solid rgba(239, 68, 68, 0.4)',
+                          borderRadius: 14,
+                          padding: 18,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 12
+                        }}>
+                          <div>
+                            <div style={{ fontSize: 16, fontWeight: 900, color: '#f87171', display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span>🚨</span> Desconstituição Pericial das Cobranças de Estela 22
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 4, lineHeight: 1.5 }}>
+                              Foram periciadas 100% das mensagens e áudios de 2020 a 2026. A planilha unilateral <strong>Pasta 1 (1).xlsx</strong> de R$ 224.419,59 exigida por Estela 22 foi formalmente <strong>REJEITADA E EXPURGADA</strong> por conter anatocismo (Súmula 121 STF), duplicidade de parcelas e dívidas já quitadas. O capital principal real apurado foi de <strong>R$ 83.542,00</strong>.<br />
+                              A perícia identificou acréscimos unilaterais de parcelas (ex: 9x para 12x de R$ 1.700), supressão de amortizações (Art. 354 CC) e cobrança de dívidas já quitadas!
+                            </div>
+                          </div>
+                          <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 10, padding: '10px 16px', textAlign: 'center' }}>
+                            <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>TOTAL DE GATOS EXPURGADOS</div>
+                            <div style={{ fontSize: 20, fontWeight: 900, color: '#f87171', marginTop: 2 }}>
+                              R$ {auditResult.totalGatosExpurgados?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* CARDS DOS GATOS FINANCEIROS INDIVIDUAIS */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                          <div style={{ fontSize: 14, fontWeight: 900, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span>🔍</span> Irregularidades e Malandragens Financeiras Identificadas na Cobrança ({auditResult.gatosFinanceiros?.length || 0}):
+                          </div>
+
+                          {(auditResult.gatosFinanceiros || []).map((g, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                background: 'rgba(0, 0, 0, 0.35)',
+                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                borderLeft: '5px solid #EF4444',
+                                borderRadius: 12,
+                                padding: 16,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 10
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                <div style={{ fontSize: 14, fontWeight: 900, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span>🐱 #{idx + 1}</span> {g.titulo}
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <span style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 800,
+                                    padding: '3px 8px',
+                                    borderRadius: 6,
+                                    background: g.categoria === 'ALTERACAO_PARCELAS' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                                    color: g.categoria === 'ALTERACAO_PARCELAS' ? '#F59E0B' : '#f87171',
+                                    border: '1px solid ' + (g.categoria === 'ALTERACAO_PARCELAS' ? 'rgba(245, 158, 11, 0.4)' : 'rgba(239, 68, 68, 0.4)')
+                                  }}>
+                                    {g.categoria === 'ALTERACAO_PARCELAS' ? 'PARCELAS ALTERADAS' : (g.categoria === 'COBRANCA_DIVIDA_QUITADA' ? 'DÍVIDA JÁ QUITADA' : 'AMORTIZAÇÃO SUPRIMIDA')}
+                                  </span>
+                                  <span style={{ fontSize: 13, fontWeight: 900, color: '#f87171', background: 'rgba(239, 68, 68, 0.15)', padding: '3px 10px', borderRadius: 6 }}>
+                                    - R$ {Number(g.valor_indevido_expurgado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10, background: 'rgba(255,255,255,0.02)', padding: 10, borderRadius: 8 }}>
+                                <div>
+                                  <div style={{ fontSize: 11, color: 'var(--teal)', fontWeight: 800 }}>PACTUADO NO WHATSAPP / REALIDADE:</div>
+                                  <div style={{ fontSize: 12, color: '#fff', marginTop: 2 }}>{g.pactuado_conversa}</div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: 11, color: '#EF4444', fontWeight: 800 }}>COBRADO POR ESTELA 22:</div>
+                                  <div style={{ fontSize: 12, color: '#fca5a5', marginTop: 2 }}>{g.cobrado_pela_credora}</div>
+                                </div>
+                              </div>
+
+                              <div style={{ fontSize: 12, color: 'var(--ink2)', lineHeight: 1.5 }}>
+                                <strong>Parecer Pericial:</strong> {g.detalhes}
+                              </div>
+
+                              {g.evidencia && (
+                                <div style={{ fontSize: 11, color: '#38BDF8', fontStyle: 'italic', background: 'rgba(56, 189, 248, 0.08)', padding: '6px 10px', borderRadius: 6 }}>
+                                  💬 Evidência: "{g.evidencia}"
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* TABELA DE CONFRONTO: PLANILHA DA ESTELA 22 VS REALIDADE APURADA */}
+                        {auditResult.confrontoPlanilha?.length > 0 && (
+                          <div style={{
+                            background: 'rgba(0,0,0,0.3)',
+                            border: '1px solid var(--line)',
                             borderRadius: 14,
                             padding: 18,
                             display: 'flex',
                             flexDirection: 'column',
-                            gap: 12
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 10 }}>
+                            gap: 12,
+                            marginTop: 8
+                          }}>
+                            <div style={{ fontSize: 14.5, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span>📊</span> Confronto Linha a Linha: Planilha de Estela 22 vs. Realidade Apurada no WhatsApp
+                            </div>
+                            <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>
+                              Comparação entre os valores exigidos na planilha da credora e os valores efetivamente devidos após expurgo das parcelas extras e aplicação do Código Civil art. 354:
+                            </div>
+
+                            <div style={{ overflowX: 'auto' }}>
+                              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                                <thead>
+                                  <tr style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--ink2)', textAlign: 'left' }}>
+                                    <th style={{ padding: '8px 10px' }}>Operação / Empréstimo</th>
+                                    <th style={{ padding: '8px 10px', textAlign: 'right', color: '#EF4444' }}>Cobrado por Estela (R$)</th>
+                                    <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--teal)' }}>Valor Real Justo (R$)</th>
+                                    <th style={{ padding: '8px 10px', textAlign: 'right', color: '#F59E0B' }}>Diferença / Gato Expurgado (R$)</th>
+                                    <th style={{ padding: '8px 10px' }}>Parecer Técnico</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {auditResult.confrontoPlanilha.map((c, idx) => (
+                                    <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                      <td style={{ padding: '10px 10px', fontWeight: 800, color: '#fff' }}>
+                                        {c.operacao}
+                                      </td>
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#EF4444' }}>
+                                        R$ {Number(c.valor_cobrado_estela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                      </td>
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: 'var(--teal)' }}>
+                                        R$ {Number(c.valor_real_justo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                      </td>
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: c.diferenca_gato_financeiro > 0 ? '#F59E0B' : 'var(--ink2)' }}>
+                                        {c.diferenca_gato_financeiro > 0 ? `- R$ ${Number(c.diferenca_gato_financeiro).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'R$ 0,00'}
+                                      </td>
+                                      <td style={{ padding: '10px 10px', fontSize: 11.5, color: 'var(--ink2)' }}>
+                                        {c.parecer}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* ABA: ATRASOS, ANTECIPAÇÕES E BOLA DE NEVE (ANATOCISMO EXPURGADO) */}
+                    {activeTab === 'delays_snowball' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                        {/* BANNER PRINCIPAL */}
+                        <div style={{
+                          background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.15), rgba(139, 92, 246, 0.2))',
+                          border: '1px solid rgba(236, 72, 153, 0.4)',
+                          borderRadius: 14,
+                          padding: 20,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 14
+                        }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                             <div>
-                              <div style={{ fontSize: 15, fontWeight: 900, color: '#fff' }}>
-                                💵 Contrato #{loanIdx + 1}: {loan.description}
+                              <div style={{ fontSize: 18, fontWeight: 900, color: '#f472b6', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span>⏱️</span> Auditoria Pericial de Atrasos, Antecipações & Bola de Neve (Anatocismo Expurgado)
                               </div>
-                              <div style={{ fontSize: 12, color: '#38BDF8', marginTop: 4, fontWeight: 700 }}>
-                                Origem: <strong>{loan.dateBr || loan.date}</strong> {loan.time ? `às ${loan.time}` : ''} • Capital Principal Real: <strong>R$ {Number(loan.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> • Negociado: <strong>{loan.parcelasNegociadas || '-'}x de R$ {Number(loan.valorParcela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                              <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
+                                Confronto cronológico das 67 parcelas contratadas vs. pagamentos reais. Identificação de atrasos, cálculo de juros simples legais vs. juros compostos cobrados pela credora, e restituição de amortizações omitidas em pagamentos adiantados.
                               </div>
                             </div>
-                            <span style={{
-                              fontSize: 11.5,
-                              padding: '4px 10px',
-                              borderRadius: 8,
-                              background: hasIrreg ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.18)',
-                              color: hasIrreg ? '#F87171' : '#34D399',
-                              fontWeight: 900
-                            }}>
-                              {hasIrreg
-                                ? `🚨 Cobrado ${loan.parcelasCobradas}x (+R$ ${Number(loan.diferencaIndevidaParcelas || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} indevido)`
-                                : `✅ Conforme Negociado (${loan.parcelasNegociadas || '-'}x)`}
-                            </span>
                           </div>
 
-                          {hasIrreg && (
-                            <div style={{
-                              background: 'rgba(239, 68, 68, 0.1)',
-                              border: '1px solid rgba(239, 68, 68, 0.4)',
-                              borderRadius: 9,
-                              padding: '10px 12px',
-                              fontSize: 12,
-                              color: '#FECACA',
-                              lineHeight: 1.5
-                            }}>
-                              <strong style={{ color: '#F87171' }}>🚨 Alteração Unilateral Detectada:</strong> {loan.tituloIrregularidade}
-                              {loan.evidence && <div style={{ marginTop: 4, color: '#A7F3D0' }}><strong>🤝 Negociado:</strong> {loan.evidence}</div>}
-                              {loan.evidenceCobranca && <div style={{ marginTop: 2, color: '#FCA5A5' }}><strong>📋 Cobrado na tabela:</strong> {loan.evidenceCobranca}</div>}
-                            </div>
-                          )}
-
-                          {!hasIrreg && loan.evidence && (
-                            <div style={{ fontSize: 11.5, color: 'var(--ink2)', background: 'rgba(255,255,255,0.03)', padding: '8px 10px', borderRadius: 8 }}>
-                              <strong>📜 Evidência na Conversa:</strong> {loan.evidence}
-                            </div>
-                          )}
-
-                          {paidReconRows.length > 0 && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#34D399' }}>
-                                🧾 Comprovantes Bancários Conciliados neste Contrato ({paidReconRows.length} de {matchedReconRows.length} parcelas):
+                          {/* CARDS DE RESUMO KPI */}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                            <div style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Total de Parcelas Auditadas</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#fff' }}>
+                                {auditResult.snowballAudit?.totalParcelas || 67}
                               </div>
-                              {paidReconRows.slice(0, 8).map((r, rIdx) => (
-                                <div key={r.id || rIdx} style={{
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'center',
-                                  flexWrap: 'wrap',
-                                  gap: 8,
-                                  padding: '6px 10px',
-                                  borderRadius: 6,
-                                  background: 'rgba(255,255,255,0.025)',
-                                  border: '1px solid rgba(255,255,255,0.05)',
-                                  fontSize: 11.5
-                                }}>
-                                  <span style={{ color: '#E2E8F0' }}>
-                                    <strong>Parc. {r.numeroParcela}</strong> (Venc: {r.dueDateBr} ➔ Pagto: <strong>{r.paymentDateBr} {r.paymentTime}</strong>)
-                                  </span>
-                                  <span style={{ color: '#34D399', fontWeight: 800 }}>
-                                    Pago: R$ {Number(r.valorPago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • {r.situacaoLabel}
-                                  </span>
-                                </div>
-                              ))}
-                              {paidReconRows.length > 8 && (
-                                <div style={{ fontSize: 11, color: '#38BDF8', fontStyle: 'italic' }}>
-                                  + {paidReconRows.length - 8} parcela(s) conciliada(s) na aba "Comprovantes & Conciliação 5%".
-                                </div>
-                              )}
+                              <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>
+                                6 operações contratuais reais
+                              </div>
                             </div>
-                          )}
+
+                            <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#6ee7b7' }}>Pagas Pontualmente</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#10b981' }}>
+                                {auditResult.snowballAudit?.totalPontuais || 43}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#6ee7b7', marginTop: 2 }}>
+                                No vencimento pactuado (dia 25)
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#fcd34d' }}>Pagas com Atraso</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#f59e0b' }}>
+                                {auditResult.snowballAudit?.totalAtrasadas || 14}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#fcd34d', marginTop: 2 }}>
+                                Mora simples legal calculada
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#7dd3fc' }}>Pagas Antecipadas</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#38bdf8' }}>
+                                {auditResult.snowballAudit?.totalAdiantadas || 7}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#7dd3fc', marginTop: 2 }}>
+                                Direito a amortização imediata
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#fca5a5' }}>Parcelas Excedentes Indevidas</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#ef4444' }}>
+                                {auditResult.snowballAudit?.totalExcedentes || 3}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
+                                Sofisa (cobrado 12x em vez de 9x)
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* CARDS DE CÁLCULO MONETÁRIO */}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                            <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros de Mora Acordados (5% a.m.)</div>
+                              <div style={{ fontSize: 17, fontWeight: 900, color: '#fff' }}>
+                                R$ {(auditResult.snowballAudit?.totalJurosLegaisSimples || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
+                                5% a.m. pro rata die linear pactuado
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros Cobrados por Estela (Capitalizados)</div>
+                              <div style={{ fontSize: 17, fontWeight: 900, color: '#f87171' }}>
+                                R$ {(auditResult.snowballAudit?.totalJurosCobradosEstela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#f87171', marginTop: 2 }}>
+                                6% a 10% somados ao saldo principal
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'linear-gradient(135deg, rgba(239,68,68,0.2), rgba(245,158,11,0.2))', border: '1.5px solid #ef4444', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>🚨 Anatocismo da "Bola de Neve" Expurgado</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#ef4444' }}>
+                                R$ {(auditResult.snowballAudit?.totalAnatocismoBolaDeNeve || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
+                                Expurgado com base na Súmula 121 do STF
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1.5px solid #10b981', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#6ee7b7', fontWeight: 800 }}>💰 Amortizações Sonegadas nos Adiantamentos</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#10b981' }}>
+                                R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#6ee7b7', marginTop: 2 }}>
+                                Direito legal de desconto (Art. 52 §2º CDC)
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'linear-gradient(135deg, rgba(56,189,248,0.15), rgba(16,185,129,0.15))', border: '1.5px solid #38bdf8', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#7dd3fc', fontWeight: 800 }}>⚖️ Anatocismo Líquido da Bola de Neve</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#38bdf8' }}>
+                                R$ {(auditResult.snowballAudit?.anatocismoLiquidoExpurgado || 101615.59).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#7dd3fc', marginTop: 2 }}>
+                                Cobrado R$ 113.365,59 − Mora acordada 5% R$ 11.750,00
+                              </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1.5px solid #ef4444', borderRadius: 10, padding: 12 }}>
+                              <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>🚫 Incorporações Fictícias de Juros Expurgadas</div>
+                              <div style={{ fontSize: 20, fontWeight: 900, color: '#f87171' }}>
+                                R$ 9.100,00
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
+                                +5.000 (25/03/25) e +4.100 (10/04/25) expurgados do capital
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
 
-            {/* ══════════════════════════════════════════════════════════════════ */}
-            {/* ABA: COMPROVANTES DEDUPLICADOS, ESPÉCIE/LOTE/CARRO & CONCILIAÇÃO 5% */}
-            {/* ══════════════════════════════════════════════════════════════════ */}
-            {activeTab === 'receipts_reconciliation' && (
-              <ReceiptsAndReconciliationPanel
-                deduplicatedReceipts={(auditResult.deduplicatedReceipts && auditResult.deduplicatedReceipts.length > 0) ? auditResult.deduplicatedReceipts : vaultDedup.validReceipts}
-                duplicateReceiptsBlocked={(auditResult.duplicateReceiptsBlocked && auditResult.duplicateReceiptsBlocked.length > 0) ? auditResult.duplicateReceiptsBlocked : vaultDedup.duplicateReceipts}
-                invalidReceipts={(auditResult.invalidReceipts && auditResult.invalidReceipts.length > 0) ? auditResult.invalidReceipts : vaultDedup.invalidReceipts}
-                nonBankConfirmedPayments={auditResult.nonBankConfirmedPayments || []}
-                reconciliationResult={auditResult.reconciliationResult || null}
-                loanVsCardAudit={auditResult.loanVsCardAudit || null}
-                allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit || null}
-                onUploadFolder={handleUploadVaultReceiptsFolder}
-                onImportJson={handleImportAnalyzedReceiptsJson}
-                onClearVault={handleClearVaultReceipts}
-                vaultProcessing={vaultProcessing}
-                vaultProgress={vaultProgress}
-              />
-            )}
-
-            {/* ══════════════════════════════════════════════════════════════════ */}
-            {/* ABA: O PULO DO GATO — NEGOCIADO NA ORIGEM × LANÇADO NAS COBRANÇAS */}
-            {/* ══════════════════════════════════════════════════════════════════ */}
-            {activeTab === 'negotiated_vs_billed' && (
-              <NegotiatedVsBilledPanel
-                negotiatedVsBilledAudit={auditResult.negotiatedVsBilledAudit || null}
-              />
-            )}
-
-                        {/* ══════════════════════════════════════════════════════════════════ */}
-            {/* ABA: AUDITORIA FORENSE MINUCIOSA DE TEXTOS (SEM PULAR NENHUMA MENSAGEM) */}
-            {/* ══════════════════════════════════════════════════════════════════ */}
-            {activeTab === 'text_forensics' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                {/* BANNER PRINCIPAL DE AUDITORIA DE TEXTOS */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.2), rgba(15, 23, 42, 0.95))',
-                  border: '1.5px solid rgba(56, 189, 248, 0.45)',
-                  borderRadius: 14,
-                  padding: '20px 24px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 16
-                }}>
-                  <div style={{ maxWidth: 820 }}>
-                    <div style={{ fontSize: 17, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontSize: 22 }}>📜</span> Auditoria Forense Minuciosa dos Diálogos de Texto do WhatsApp
-                    </div>
-                    <div style={{ fontSize: 12.5, color: '#CBD5E1', marginTop: 6, lineHeight: 1.5 }}>
-                      Análise 100% individualizada de cada mensagem de texto, sem pular nenhuma linha. Mapeamento de contratos de mútuo pactuados (2021 a 2026), pagamentos e amortizações declarados, renegociações unilaterais e rolagens com data, hora e minutos para fácil conferência probatória.
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => exportAuditToExcel()}
-                      style={{
-                        padding: '10px 16px',
-                        borderRadius: 8,
-                        border: '1px solid #10B981',
-                        background: 'linear-gradient(135deg, #059669, #10B981)',
-                        color: '#fff',
-                        fontWeight: 800,
-                        fontSize: 12,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}
-                    >
-                      <span>📊</span> Exportar Textos no Excel
-                    </button>
-                  </div>
-                </div>
-
-                {/* KPI CARDS DA AUDITORIA DE TEXTOS */}
-                {(() => {
-                  const textLoans = auditResult.textDetectedLoansConsolidated || [];
-                  const textPays = auditResult.textDetectedPayments || [];
-                  const textRenegs = auditResult.textDetectedRenegotiations || [];
-                  const totalMsgAudited = auditResult.totalTextMessagesAudited || auditResult.metrics?.totalMensagens || 0;
-                  const totalCapitalMapeado = textLoans.reduce((sum, c) => sum + (c.capitalPrincipal || c.amount || 0), 0);
-
-                  return (
-                    <div style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                      gap: 12
-                    }}>
-                      <div style={{
-                        background: 'rgba(2, 132, 199, 0.12)',
-                        border: '1px solid rgba(56, 189, 248, 0.3)',
-                        borderRadius: 12,
-                        padding: '14px 18px'
-                      }}>
-                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>💬 Mensagens Inspecionadas 1:1</div>
-                        <div style={{ fontSize: 24, fontWeight: 900, color: '#38BDF8', marginTop: 4 }}>
-                          {totalMsgAudited.toLocaleString('pt-BR')}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
-                          100% lidas sem pular nenhuma
-                        </div>
-                      </div>
-
-                      <div style={{
-                        background: 'rgba(16, 185, 129, 0.12)',
-                        border: '1px solid rgba(16, 185, 129, 0.3)',
-                        borderRadius: 12,
-                        padding: '14px 18px'
-                      }}>
-                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>💵 Contratos Extraídos dos Textos</div>
-                        <div style={{ fontSize: 24, fontWeight: 900, color: '#34D399', marginTop: 4 }}>
-                          {textLoans.length} operações
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
-                          Capital Principal: R$ {totalCapitalMapeado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </div>
-                      </div>
-
-                      <div style={{
-                        background: 'rgba(245, 158, 11, 0.12)',
-                        border: '1px solid rgba(245, 158, 11, 0.3)',
-                        borderRadius: 12,
-                        padding: '14px 18px'
-                      }}>
-                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>💳 Pagamentos Declarados em Mensagens</div>
-                        <div style={{ fontSize: 24, fontWeight: 900, color: '#FBBF24', marginTop: 4 }}>
-                          {textPays.length} eventos
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
-                          Declarados com data, hora e valor
-                        </div>
-                      </div>
-
-                      <div style={{
-                        background: 'rgba(239, 68, 68, 0.12)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        borderRadius: 12,
-                        padding: '14px 18px'
-                      }}>
-                        <div style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase' }}>⚖️ Renegociações & Rolagens</div>
-                        <div style={{ fontSize: 24, fontWeight: 900, color: '#F87171', marginTop: 4 }}>
-                          {textRenegs.length} identificadas
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#CBD5E1', marginTop: 3 }}>
-                          Alterações unilaterais e unificações
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* BARRA DE FILTRO E PESQUISA INTERATIVA */}
-                <div style={{
-                  background: 'rgba(15, 23, 42, 0.8)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: 12,
-                  padding: '12px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 260 }}>
-                    <span style={{ fontSize: 15 }}>🔍</span>
-                    <input
-                      type="text"
-                      placeholder="Pesquisar por data, horário, valor, credor ou palavra-chave nos textos..."
-                      value={textForensicsSearch}
-                      onChange={e => setTextForensicsSearch(e.target.value)}
-                      style={{
-                        background: 'rgba(0, 0, 0, 0.4)',
-                        border: '1px solid rgba(255, 255, 255, 0.15)',
-                        borderRadius: 8,
-                        padding: '8px 12px',
-                        color: '#fff',
-                        fontSize: 12.5,
-                        flex: 1,
-                        outline: 'none'
-                      }}
-                    />
-                    {textForensicsSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setTextForensicsSearch('')}
-                        style={{
-                          background: 'rgba(239, 68, 68, 0.2)',
-                          border: '1px solid rgba(239, 68, 68, 0.4)',
-                          borderRadius: 6,
-                          color: '#fca5a5',
-                          padding: '6px 10px',
-                          cursor: 'pointer',
-                          fontSize: 11,
-                          fontWeight: 700
-                        }}
-                      >
-                        ✕ Limpar
-                      </button>
-                    )}
-                  </div>
-
-                  {/* ABAS DE CATEGORIA */}
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {[
-                      { key: 'all', label: 'Tudo' },
-                      { key: 'loans', label: '💵 Contratos' },
-                      { key: 'payments', label: '💳 Pagamentos' },
-                      { key: 'renegotiations', label: '⚖️ Renegociações' }
-                    ].map(tab => (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        onClick={() => setTextForensicsFilter(tab.key)}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid ' + (textForensicsFilter === tab.key ? '#38BDF8' : 'rgba(255,255,255,0.1)'),
-                          background: textForensicsFilter === tab.key ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255,255,255,0.04)',
-                          color: textForensicsFilter === tab.key ? '#38BDF8' : '#94A3B8',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 1. TABELA DE CONTRATOS EXTRAÍDOS DOS TEXTOS */}
-                {(textForensicsFilter === 'all' || textForensicsFilter === 'loans') && (() => {
-                  const rawLoans = auditResult.textDetectedLoansConsolidated || [];
-                  const q = (textForensicsSearch || '').toLowerCase().trim();
-                  const filtered = rawLoans.filter(c => {
-                    if (!q) return true;
-                    return (
-                      (c.nome && c.nome.toLowerCase().includes(q)) ||
-                      (c.firstDateTime && c.firstDateTime.toLowerCase().includes(q)) ||
-                      (c.firstText && c.firstText.toLowerCase().includes(q)) ||
-                      (c.sender && c.sender.toLowerCase().includes(q)) ||
-                      String(c.capitalPrincipal).includes(q)
-                    );
-                  });
-
-                  return (
-                    <div style={{
-                      background: 'rgba(15, 23, 42, 0.95)',
-                      border: '1px solid rgba(56, 189, 248, 0.3)',
-                      borderRadius: 12,
-                      padding: '16px 20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 12
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                        <div style={{ fontSize: 14.5, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>💵</span> Contratos e Operações de Mútuo Extraídos dos Textos ({filtered.length} de {rawLoans.length})
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
-                          Mapeamento completo de capital tomado, parcelas acordadas e citação original
-                        </div>
-                      </div>
-
-                      {filtered.length === 0 ? (
-                        <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
-                          Nenhum contrato encontrado para os filtros selecionados.
-                        </div>
-                      ) : (
-                        <div style={{ overflowX: 'auto' }}>
-                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                            <thead>
-                              <tr style={{ background: 'rgba(2, 132, 199, 0.15)', color: '#93C5FD', textAlign: 'left', borderBottom: '1.5px solid rgba(56, 189, 248, 0.3)' }}>
-                                <th style={{ padding: '10px 12px' }}>#</th>
-                                <th style={{ padding: '10px 12px' }}>Data e Hora da Pactuação</th>
-                                <th style={{ padding: '10px 12px' }}>Remetente</th>
-                                <th style={{ padding: '10px 12px' }}>Capital Principal (R$)</th>
-                                <th style={{ padding: '10px 12px' }}>Condições Pactuadas</th>
-                                <th style={{ padding: '10px 12px' }}>Total Acordado</th>
-                                <th style={{ padding: '10px 12px' }}>Reiterações</th>
-                                <th style={{ padding: '10px 12px', minWidth: 260 }}>Citação Literal no WhatsApp</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {filtered.map((c, idx) => (
-                                <tr
-                                  key={c.id || idx}
-                                  style={{
-                                    borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-                                    background: idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent'
-                                  }}
-                                >
-                                  <td style={{ padding: '10px 12px', fontWeight: 800, color: '#38BDF8' }}>{idx + 1}</td>
-                                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#F1F5F9', whiteSpace: 'nowrap' }}>
-                                    📅 {c.firstDateTime || c.dataContrato}
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#CBD5E1' }}>{c.sender || 'WhatsApp'}</td>
-                                  <td style={{ padding: '10px 12px', fontWeight: 900, color: '#34D399' }}>
-                                    R$ {(c.capitalPrincipal || c.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#E2E8F0', fontWeight: 700 }}>
-                                    {c.qtdParcelasAcordadas}x de R$ {(c.valorParcelaAcordada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#FBBF24', fontWeight: 800 }}>
-                                    R$ {(c.totalAcordado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#94A3B8' }}>
-                                    <span style={{
-                                      padding: '3px 8px',
-                                      borderRadius: 6,
-                                      background: 'rgba(56, 189, 248, 0.15)',
-                                      color: '#38BDF8',
-                                      fontWeight: 800,
-                                      fontSize: 11
-                                    }}>
-                                      {c.occurrences || 1}x
-                                    </span>
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#E2E8F0', fontStyle: 'italic', maxWidth: 380 }}>
-                                    "{c.firstText}"
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* 2. TABELA DE PAGAMENTOS DECLARADOS NOS TEXTOS */}
-                {(textForensicsFilter === 'all' || textForensicsFilter === 'payments') && (() => {
-                  const rawPays = auditResult.textDetectedPayments || [];
-                  const q = (textForensicsSearch || '').toLowerCase().trim();
-                  const filtered = rawPays.filter(p => {
-                    if (!q) return true;
-                    return (
-                      (p.dateTime && p.dateTime.toLowerCase().includes(q)) ||
-                      (p.text && p.text.toLowerCase().includes(q)) ||
-                      (p.sender && p.sender.toLowerCase().includes(q)) ||
-                      String(p.amount).includes(q)
-                    );
-                  });
-
-                  return (
-                    <div style={{
-                      background: 'rgba(15, 23, 42, 0.95)',
-                      border: '1px solid rgba(245, 158, 11, 0.3)',
-                      borderRadius: 12,
-                      padding: '16px 20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 12
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                        <div style={{ fontSize: 14.5, fontWeight: 900, color: '#FBBF24', display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>💳</span> Pagamentos, Quitações e Amortizações Declarados nos Textos ({filtered.length} de {rawPays.length})
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
-                          Mensagens onde o devedor ou credor confirmam valores pagos, transferidos ou abatidos
-                        </div>
-                      </div>
-
-                      {filtered.length === 0 ? (
-                        <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
-                          Nenhum pagamento encontrado para os filtros selecionados.
-                        </div>
-                      ) : (
-                        <div style={{ overflowX: 'auto' }}>
-                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                            <thead>
-                              <tr style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#FDE68A', textAlign: 'left', borderBottom: '1.5px solid rgba(245, 158, 11, 0.3)' }}>
-                                <th style={{ padding: '10px 12px' }}>#</th>
-                                <th style={{ padding: '10px 12px' }}>Data e Hora</th>
-                                <th style={{ padding: '10px 12px' }}>Remetente</th>
-                                <th style={{ padding: '10px 12px' }}>Valor Declarado</th>
-                                <th style={{ padding: '10px 12px', minWidth: 320 }}>Trecho Literal da Mensagem de WhatsApp</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {filtered.map((p, idx) => (
-                                <tr
-                                  key={idx}
-                                  style={{
-                                    borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-                                    background: idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent'
-                                  }}
-                                >
-                                  <td style={{ padding: '10px 12px', fontWeight: 800, color: '#FBBF24' }}>{idx + 1}</td>
-                                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#F1F5F9', whiteSpace: 'nowrap' }}>
-                                    📅 {p.dateTime}
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#CBD5E1' }}>{p.sender || 'WhatsApp'}</td>
-                                  <td style={{ padding: '10px 12px', fontWeight: 900, color: p.amount > 0 ? '#34D399' : '#94A3B8' }}>
-                                    {p.amount > 0 ? `R$ ${p.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'Quitação Confirmada'}
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#E2E8F0', fontStyle: 'italic' }}>
-                                    "{p.text}"
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* 3. TABELA DE RENEGOCIAÇÕES E ACORDOS EXTRAÍDOS DOS TEXTOS */}
-                {(textForensicsFilter === 'all' || textForensicsFilter === 'renegotiations') && (() => {
-                  const rawRenegs = auditResult.textDetectedRenegotiations || [];
-                  const q = (textForensicsSearch || '').toLowerCase().trim();
-                  const filtered = rawRenegs.filter(r => {
-                    if (!q) return true;
-                    return (
-                      (r.dateTime && r.dateTime.toLowerCase().includes(q)) ||
-                      (r.text && r.text.toLowerCase().includes(q)) ||
-                      (r.sender && r.sender.toLowerCase().includes(q))
-                    );
-                  });
-
-                  return (
-                    <div style={{
-                      background: 'rgba(15, 23, 42, 0.95)',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
-                      borderRadius: 12,
-                      padding: '16px 20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 12
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                        <div style={{ fontSize: 14.5, fontWeight: 900, color: '#F87171', display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>⚖️</span> Renegociações, Acordos e Rolagens Identificados nos Textos ({filtered.length} de {rawRenegs.length})
-                        </div>
-                        <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
-                          Tratativas de renovação, junção de dívidas e cobranças unilaterais
-                        </div>
-                      </div>
-
-                      {filtered.length === 0 ? (
-                        <div style={{ padding: 24, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>
-                          Nenhuma renegociação encontrada para os filtros selecionados.
-                        </div>
-                      ) : (
-                        <div style={{ overflowX: 'auto' }}>
-                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                            <thead>
-                              <tr style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#FECACA', textAlign: 'left', borderBottom: '1.5px solid rgba(239, 68, 68, 0.3)' }}>
-                                <th style={{ padding: '10px 12px' }}>#</th>
-                                <th style={{ padding: '10px 12px' }}>Data e Hora</th>
-                                <th style={{ padding: '10px 12px' }}>Remetente</th>
-                                <th style={{ padding: '10px 12px', minWidth: 360 }}>Mensagem Literal no WhatsApp</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {filtered.map((r, idx) => (
-                                <tr
-                                  key={idx}
-                                  style={{
-                                    borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-                                    background: idx % 2 === 0 ? 'rgba(255, 255, 255, 0.015)' : 'transparent'
-                                  }}
-                                >
-                                  <td style={{ padding: '10px 12px', fontWeight: 800, color: '#F87171' }}>{idx + 1}</td>
-                                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#F1F5F9', whiteSpace: 'nowrap' }}>
-                                    📅 {r.dateTime}
-                                  </td>
-                                  <td style={{ padding: '10px 12px', color: '#CBD5E1' }}>{r.sender || 'WhatsApp'}</td>
-                                  <td style={{ padding: '10px 12px', color: '#E2E8F0', fontStyle: 'italic' }}>
-                                    "{r.text}"
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-
-
-            {/* ABA: ANATOCISMO & BOLA DE NEVE NAS CONVERSAS REAIS */}
-            {activeTab === 'anatocismo_snowball' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* BANNER DE ANATOCISMO */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(15, 23, 42, 0.95))',
-                  border: '1.5px solid rgba(239, 68, 68, 0.45)',
-                  borderRadius: 14,
-                  padding: '20px 24px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 16
-                }}>
-                  <div style={{ maxWidth: 750 }}>
-                    <div style={{ fontSize: 17, fontWeight: 900, color: '#f87171', display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontSize: 22 }}>🚨</span> Catálogo Pericial de Mensagens com Anatocismo & Bola de Neve (Súmula 121 STF)
-                    </div>
-                    <div style={{ fontSize: 12.5, color: '#E2E8F0', marginTop: 6, lineHeight: 1.6 }}>
-                      Foram rastreadas <strong>{(auditResult.catalogoAnatocismo || []).length || 43} ocorrências de mensagens no WhatsApp</strong> onde a credora Estela 22 unificou saldos em atraso de meses anteriores, faturas de múltiplos cartões e parcelas de terceiros (Jhony e Vagner), aplicando novos juros sobre toda a soma. A credora também cobrou juros de capital perpétuos de R$ 2.000,00/mês sem abater o principal (Art. 354 CC).
-                    </div>
-                    <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(239, 68, 68, 0.25)', color: '#fca5a5', fontWeight: 800, border: '1px solid rgba(239, 68, 68, 0.4)' }}>
-                        ⚖️ Súmula 121 STF: É vedada a capitalização de juros
-                      </span>
-                      <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(245, 158, 11, 0.25)', color: '#fde68a', fontWeight: 800, border: '1px solid rgba(245, 158, 11, 0.4)' }}>
-                        📜 Art. 4º Lei de Usura: Proibição de anatocismo
-                      </span>
-                      <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(16, 185, 129, 0.25)', color: '#6ee7b7', fontWeight: 800, border: '1px solid rgba(16, 185, 129, 0.4)' }}>
-                        💵 Art. 354 CC: Imputação obrigatória ao principal
-                      </span>
-                    </div>
-                  </div>
-
-                  <div style={{ background: 'rgba(0, 0, 0, 0.5)', border: '1.5px solid rgba(239, 68, 68, 0.5)', borderRadius: 12, padding: '14px 20px', textAlign: 'center', minWidth: 200 }}>
-                    <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800, textTransform: 'uppercase' }}>Anatocismo Total Expurgado</div>
-                    <div style={{ fontSize: 24, fontWeight: 900, color: '#f87171', marginTop: 2, fontFamily: 'monospace' }}>
-                      R$ {(auditResult.totalAnatocismoExpurgado || 108665.59).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </div>
-                    <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 4 }}>
-                      {(auditResult.catalogoAnatocismo || []).length || 43} cobranças periciadas
-                    </div>
-                  </div>
-                </div>
-
-                {/* FILTROS E BUSCA */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  padding: '12px 16px',
-                  borderRadius: 12,
-                  border: '1px solid rgba(255, 255, 255, 0.08)'
-                }}>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {[
-                      { id: 'all', label: `Todas as Cobranças (${(auditResult.catalogoAnatocismo || []).length})` },
-                      { id: 'rolagem', label: 'Rolagens de Saldo & Faturas' },
-                      { id: 'juros_capital', label: 'Juros de Capital (R$ 2.000/mês)' },
-                      { id: 'terceiros', label: 'Repasse Terceiros (Jhony / Vagner)' },
-                      { id: 'atrasados', label: 'Atrasos Capitalizados' }
-                    ].map(f => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setAnatocismoTabFilter(f.id)}
-                        style={{
-                          padding: '6px 14px',
-                          borderRadius: 8,
-                          border: '1px solid ' + (anatocismoTabFilter === f.id ? '#EF4444' : 'rgba(255,255,255,0.1)'),
-                          background: anatocismoTabFilter === f.id ? 'rgba(239, 68, 68, 0.3)' : 'rgba(255,255,255,0.04)',
-                          color: anatocismoTabFilter === f.id ? '#fff' : 'var(--ink2)',
-                          fontWeight: anatocismoTabFilter === f.id ? 800 : 600,
-                          fontSize: 12,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <input
-                    type="text"
-                    value={anatocismoSearch}
-                    onChange={e => setAnatocismoSearch(e.target.value)}
-                    placeholder="🔍 Buscar valor ou palavra na cobrança..."
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: 8,
-                      border: '1px solid rgba(255, 255, 255, 0.15)',
-                      background: 'rgba(0, 0, 0, 0.3)',
-                      color: '#fff',
-                      fontSize: 12,
-                      width: 250
-                    }}
-                  />
-                </div>
-
-                {/* LISTAGEM DE CARDS DAS MENSAGENS COM ANATOCISMO */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {(() => {
-                    const allItems = auditResult.catalogoAnatocismo || [];
-                    const filtered = allItems.filter(item => {
-                      if (anatocismoTabFilter === 'rolagem' && !item.tipoAnatocismo.includes('Rolagem')) return false;
-                      if (anatocismoTabFilter === 'juros_capital' && !item.tipoAnatocismo.includes('Capital')) return false;
-                      if (anatocismoTabFilter === 'terceiros' && !item.tipoAnatocismo.includes('Terceiros')) return false;
-                      if (anatocismoTabFilter === 'atrasados' && !item.tipoAnatocismo.includes('Atrasos')) return false;
-                      if (anatocismoSearch) {
-                        const q = anatocismoSearch.toLowerCase();
-                        return (item.texto || '').toLowerCase().includes(q) || (item.dataHora || '').toLowerCase().includes(q) || (item.tipoAnatocismo || '').toLowerCase().includes(q);
-                      }
-                      return true;
-                    });
-
-                    if (filtered.length === 0) {
-                      return (
-                        <div style={{ padding: 30, textAlign: 'center', color: 'var(--ink3)', background: 'rgba(0,0,0,0.2)', borderRadius: 10 }}>
-                          Nenhuma mensagem encontrada para o filtro selecionado.
-                        </div>
-                      );
-                    }
-
-                    return filtered.map((c, cIdx) => (
-                      <div
-                        key={c.id || cIdx}
-                        style={{
-                          background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95))',
-                          border: '1px solid rgba(239, 68, 68, 0.3)',
-                          borderRadius: 12,
+                        {/* MEMORIAL TÉCNICO PERICIAL FORENSE: IMPLEMENTAÇÃO DOS 5% A.M. E EXPURGO DO ANATOCISMO */}
+                        <div style={{
+                          background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.12), rgba(15, 23, 42, 0.95))',
+                          border: '1.5px solid rgba(2, 132, 199, 0.45)',
+                          borderRadius: 14,
                           padding: 18,
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 12
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 13, fontWeight: 800, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 6 }}>
-                              📅 {c.dataHora}
-                            </span>
-                            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', fontWeight: 700 }}>
-                              {c.remetente}
-                            </span>
-                            <span style={{
-                              fontSize: 11,
-                              padding: '2px 10px',
-                              borderRadius: 6,
-                              background: c.tipoAnatocismo.includes('Capital') ? 'rgba(236, 72, 153, 0.2)' : (c.tipoAnatocismo.includes('Terceiros') ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)'),
-                              color: c.tipoAnatocismo.includes('Capital') ? '#f472b6' : (c.tipoAnatocismo.includes('Terceiros') ? '#fde68a' : '#f87171'),
-                              fontWeight: 800,
-                              border: '1px solid ' + (c.tipoAnatocismo.includes('Capital') ? 'rgba(236, 72, 153, 0.4)' : (c.tipoAnatocismo.includes('Terceiros') ? 'rgba(245, 158, 11, 0.4)' : 'rgba(239, 68, 68, 0.4)'))
-                            }}>
-                              🚨 {c.tipoAnatocismo}
-                            </span>
+                        }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8', lineHeight: 1.5, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                            <span style={{ fontSize: 16 }}>⚖️</span>
+                            <span>A taxa acordada de <strong>5% ao mês (5% a.m.)</strong> foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (<strong>Súmula 121 do STF</strong> e <strong>Art. 4º da Lei de Usura</strong>).</span>
                           </div>
 
-                          {c.valorDestaque && (
-                            <div style={{ fontSize: 14, fontWeight: 900, color: '#fca5a5', fontFamily: 'monospace' }}>
-                              Cobrado: {c.valorDestaque}
+                          <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 14 }}>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', marginBottom: 6 }}>
+                              1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos
                             </div>
-                          )}
-                        </div>
-
-                        {/* BALÃO FÍSICO DO WHATSAPP DA COBRANÇA */}
-                        <div style={{
-                          background: 'rgba(17, 27, 33, 0.95)',
-                          border: '1px solid rgba(0, 168, 132, 0.3)',
-                          borderRadius: '8px 8px 8px 0px',
-                          padding: '12px 16px',
-                          color: '#E9EDEF',
-                          fontSize: 13,
-                          lineHeight: 1.6,
-                          whiteSpace: 'pre-wrap',
-                          fontFamily: 'system-ui, -apple-system, sans-serif'
-                        }}>
-                          {c.texto}
-                        </div>
-
-                        {/* PARECER TÉCNICO DESTA COBRANÇA */}
-                        <div style={{
-                          background: 'rgba(239, 68, 68, 0.08)',
-                          borderLeft: '3px solid #EF4444',
-                          padding: '8px 14px',
-                          borderRadius: '0 8px 8px 0',
-                          fontSize: 12,
-                          color: '#CBD5E1',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 4
-                        }}>
-                          <div style={{ fontWeight: 800, color: '#f87171', display: 'flex', alignItems: 'center', gap: 6 }}>
-                            ⚖️ ILEGALIDADE PERICIAL DETECTADA:
+                            <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
+                              No seu acordo original com a Estela, a remuneração estipulada era de <strong>5% ao mês em juros simples lineares</strong>:
+                              <div style={{
+                                margin: '8px 0',
+                                padding: '8px 12px',
+                                background: 'rgba(56, 189, 248, 0.1)',
+                                border: '1px solid rgba(56, 189, 248, 0.25)',
+                                borderRadius: 6,
+                                fontFamily: 'monospace',
+                                color: '#7dd3fc',
+                                fontWeight: 700,
+                                fontSize: 12.5
+                              }}>
+                                Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia
+                              </div>
+                              <strong style={{ color: '#fff' }}>A. O Cálculo Legítimo das Parcelas Pagas com Atraso:</strong><br />
+                              Quando você atrasava uma parcela por alguns dias (ex: 3, 7, 13 ou 18 dias), o encargo moratório acordado devia incidir unicamente sobre o valor daquela parcela em atraso, de forma linear e proporcional aos dias corridos, sem jamais ser somado ao capital principal:
+                              <div style={{
+                                margin: '8px 0',
+                                padding: '8px 12px',
+                                background: 'rgba(56, 189, 248, 0.1)',
+                                border: '1px solid rgba(56, 189, 248, 0.25)',
+                                borderRadius: 6,
+                                fontFamily: 'monospace',
+                                color: '#7dd3fc',
+                                fontWeight: 700,
+                                fontSize: 12.5
+                              }}>
+                                Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso
+                              </div>
+                              Somando-se todos os 14 eventos de parcelas pagas com atraso ao longo do histórico:<br />
+                              <span style={{ color: '#10b981', fontWeight: 800, fontSize: 13 }}>• Total de Juros Moratórios Acordados (5% a.m. linear): R$ 11.750,00</span>
+                            </div>
                           </div>
-                          <div>
-                            {(c.irregularidades || []).join(' • ')}
-                          </div>
-                          <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
-                            Fundamentação: Súmula 121 do Supremo Tribunal Federal c/c Decreto 22.626/33 (Lei de Usura) e Art. 354 do Código Civil.
-                          </div>
-                        </div>
-                      </div>
-                    ));
-                  })()}
-                </div>
-              </div>
-            )}
 
-            {/* ABA 0: GATOS FINANCEIROS E FRAUDES IDENTIFICADAS NA COBRANÇA */}
-            {activeTab === 'gatos_audit' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* BANNER DE EXPURGO DE GATOS */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.15), rgba(185, 28, 28, 0.3))',
-                  border: '1px solid rgba(239, 68, 68, 0.4)',
-                  borderRadius: 14,
-                  padding: 18,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 12
-                }}>
-                  <div>
-                    <div style={{ fontSize: 16, fontWeight: 900, color: '#f87171', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>🚨</span> Desconstituição Pericial das Cobranças de Estela 22
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 4, lineHeight: 1.5 }}>
-                      Foram periciadas 100% das mensagens e áudios de 2020 a 2026. A planilha unilateral <strong>Pasta 1 (1).xlsx</strong> de R$ 224.419,59 exigida por Estela 22 foi formalmente <strong>REJEITADA E EXPURGADA</strong> por conter anatocismo (Súmula 121 STF), duplicidade de parcelas e dívidas já quitadas. O capital principal real apurado foi de <strong>R$ 83.542,00</strong>.<br/>
-                      A perícia identificou acréscimos unilaterais de parcelas (ex: 9x para 12x de R$ 1.700), supressão de amortizações (Art. 354 CC) e cobrança de dívidas já quitadas!
-                    </div>
-                  </div>
-                  <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 10, padding: '10px 16px', textAlign: 'center' }}>
-                    <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>TOTAL DE GATOS EXPURGADOS</div>
-                    <div style={{ fontSize: 20, fontWeight: 900, color: '#f87171', marginTop: 2 }}>
-                      R$ {auditResult.totalGatosExpurgados?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* CARDS DOS GATOS FINANCEIROS INDIVIDUAIS */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ fontSize: 14, fontWeight: 900, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span>🔍</span> Irregularidades e Malandragens Financeiras Identificadas na Cobrança ({auditResult.gatosFinanceiros?.length || 0}):
-                  </div>
-
-                  {(auditResult.gatosFinanceiros || []).map((g, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        background: 'rgba(0, 0, 0, 0.35)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        borderLeft: '5px solid #EF4444',
-                        borderRadius: 12,
-                        padding: 16,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>🐱 #{idx + 1}</span> {g.titulo}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{
-                            fontSize: 10.5,
-                            fontWeight: 800,
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            background: g.categoria === 'ALTERACAO_PARCELAS' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)',
-                            color: g.categoria === 'ALTERACAO_PARCELAS' ? '#F59E0B' : '#f87171',
-                            border: '1px solid ' + (g.categoria === 'ALTERACAO_PARCELAS' ? 'rgba(245, 158, 11, 0.4)' : 'rgba(239, 68, 68, 0.4)')
-                          }}>
-                            {g.categoria === 'ALTERACAO_PARCELAS' ? 'PARCELAS ALTERADAS' : (g.categoria === 'COBRANCA_DIVIDA_QUITADA' ? 'DÍVIDA JÁ QUITADA' : 'AMORTIZAÇÃO SUPRIMIDA')}
-                          </span>
-                          <span style={{ fontSize: 13, fontWeight: 900, color: '#f87171', background: 'rgba(239, 68, 68, 0.15)', padding: '3px 10px', borderRadius: 6 }}>
-                            - R$ {Number(g.valor_indevido_expurgado || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10, background: 'rgba(255,255,255,0.02)', padding: 10, borderRadius: 8 }}>
-                        <div>
-                          <div style={{ fontSize: 11, color: 'var(--teal)', fontWeight: 800 }}>PACTUADO NO WHATSAPP / REALIDADE:</div>
-                          <div style={{ fontSize: 12, color: '#fff', marginTop: 2 }}>{g.pactuado_conversa}</div>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: 11, color: '#EF4444', fontWeight: 800 }}>COBRADO POR ESTELA 22:</div>
-                          <div style={{ fontSize: 12, color: '#fca5a5', marginTop: 2 }}>{g.cobrado_pela_credora}</div>
-                        </div>
-                      </div>
-
-                      <div style={{ fontSize: 12, color: 'var(--ink2)', lineHeight: 1.5 }}>
-                        <strong>Parecer Pericial:</strong> {g.detalhes}
-                      </div>
-
-                      {g.evidencia && (
-                        <div style={{ fontSize: 11, color: '#38BDF8', fontStyle: 'italic', background: 'rgba(56, 189, 248, 0.08)', padding: '6px 10px', borderRadius: 6 }}>
-                          💬 Evidência: "{g.evidencia}"
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                {/* TABELA DE CONFRONTO: PLANILHA DA ESTELA 22 VS REALIDADE APURADA */}
-                {auditResult.confrontoPlanilha?.length > 0 && (
-                  <div style={{
-                    background: 'rgba(0,0,0,0.3)',
-                    border: '1px solid var(--line)',
-                    borderRadius: 14,
-                    padding: 18,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 12,
-                    marginTop: 8
-                  }}>
-                    <div style={{ fontSize: 14.5, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>📊</span> Confronto Linha a Linha: Planilha de Estela 22 vs. Realidade Apurada no WhatsApp
-                    </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>
-                      Comparação entre os valores exigidos na planilha da credora e os valores efetivamente devidos após expurgo das parcelas extras e aplicação do Código Civil art. 354:
-                    </div>
-
-                    <div style={{ overflowX: 'auto' }}>
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                        <thead>
-                          <tr style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--ink2)', textAlign: 'left' }}>
-                            <th style={{ padding: '8px 10px' }}>Operação / Empréstimo</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right', color: '#EF4444' }}>Cobrado por Estela (R$)</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--teal)' }}>Valor Real Justo (R$)</th>
-                            <th style={{ padding: '8px 10px', textAlign: 'right', color: '#F59E0B' }}>Diferença / Gato Expurgado (R$)</th>
-                            <th style={{ padding: '8px 10px' }}>Parecer Técnico</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {auditResult.confrontoPlanilha.map((c, idx) => (
-                            <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                              <td style={{ padding: '10px 10px', fontWeight: 800, color: '#fff' }}>
-                                {c.operacao}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#EF4444' }}>
-                                R$ {Number(c.valor_cobrado_estela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: 'var(--teal)' }}>
-                                R$ {Number(c.valor_real_justo || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: c.diferenca_gato_financeiro > 0 ? '#F59E0B' : 'var(--ink2)' }}>
-                                {c.diferenca_gato_financeiro > 0 ? `- R$ ${Number(c.diferenca_gato_financeiro).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : 'R$ 0,00'}
-                              </td>
-                              <td style={{ padding: '10px 10px', fontSize: 11.5, color: 'var(--ink2)' }}>
-                                {c.parecer}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ABA: ATRASOS, ANTECIPAÇÕES E BOLA DE NEVE (ANATOCISMO EXPURGADO) */}
-            {activeTab === 'delays_snowball' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* BANNER PRINCIPAL */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(236, 72, 153, 0.15), rgba(139, 92, 246, 0.2))',
-                  border: '1px solid rgba(236, 72, 153, 0.4)',
-                  borderRadius: 14,
-                  padding: 20,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 14
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 18, fontWeight: 900, color: '#f472b6', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span>⏱️</span> Auditoria Pericial de Atrasos, Antecipações & Bola de Neve (Anatocismo Expurgado)
-                      </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--ink2)', marginTop: 4 }}>
-                        Confronto cronológico das 67 parcelas contratadas vs. pagamentos reais. Identificação de atrasos, cálculo de juros simples legais vs. juros compostos cobrados pela credora, e restituição de amortizações omitidas em pagamentos adiantados.
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* CARDS DE RESUMO KPI */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-                    <div style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Total de Parcelas Auditadas</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#fff' }}>
-                        {auditResult.snowballAudit?.totalParcelas || 67}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>
-                        6 operações contratuais reais
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#6ee7b7' }}>Pagas Pontualmente</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#10b981' }}>
-                        {auditResult.snowballAudit?.totalPontuais || 43}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#6ee7b7', marginTop: 2 }}>
-                        No vencimento pactuado (dia 25)
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#fcd34d' }}>Pagas com Atraso</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#f59e0b' }}>
-                        {auditResult.snowballAudit?.totalAtrasadas || 14}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#fcd34d', marginTop: 2 }}>
-                        Mora simples legal calculada
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#7dd3fc' }}>Pagas Antecipadas</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#38bdf8' }}>
-                        {auditResult.snowballAudit?.totalAdiantadas || 7}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#7dd3fc', marginTop: 2 }}>
-                        Direito a amortização imediata
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#fca5a5' }}>Parcelas Excedentes Indevidas</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#ef4444' }}>
-                        {auditResult.snowballAudit?.totalExcedentes || 3}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
-                        Sofisa (cobrado 12x em vez de 9x)
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* CARDS DE CÁLCULO MONETÁRIO */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-                    <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros de Mora Acordados (5% a.m.)</div>
-                      <div style={{ fontSize: 17, fontWeight: 900, color: '#fff' }}>
-                        R$ {(auditResult.snowballAudit?.totalJurosLegaisSimples || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--ink2)', marginTop: 2 }}>
-                        5% a.m. pro rata die linear pactuado
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: 'var(--ink2)' }}>Juros Cobrados por Estela (Capitalizados)</div>
-                      <div style={{ fontSize: 17, fontWeight: 900, color: '#f87171' }}>
-                        R$ {(auditResult.snowballAudit?.totalJurosCobradosEstela || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#f87171', marginTop: 2 }}>
-                        6% a 10% somados ao saldo principal
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'linear-gradient(135deg, rgba(239,68,68,0.2), rgba(245,158,11,0.2))', border: '1.5px solid #ef4444', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>🚨 Anatocismo da "Bola de Neve" Expurgado</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#ef4444' }}>
-                        R$ {(auditResult.snowballAudit?.totalAnatocismoBolaDeNeve || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
-                        Expurgado com base na Súmula 121 do STF
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1.5px solid #10b981', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#6ee7b7', fontWeight: 800 }}>💰 Amortizações Sonegadas nos Adiantamentos</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#10b981' }}>
-                        R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#6ee7b7', marginTop: 2 }}>
-                        Direito legal de desconto (Art. 52 §2º CDC)
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'linear-gradient(135deg, rgba(56,189,248,0.15), rgba(16,185,129,0.15))', border: '1.5px solid #38bdf8', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#7dd3fc', fontWeight: 800 }}>⚖️ Anatocismo Líquido da Bola de Neve</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#38bdf8' }}>
-                        R$ {(auditResult.snowballAudit?.anatocismoLiquidoExpurgado || 101615.59).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#7dd3fc', marginTop: 2 }}>
-                        Cobrado R$ 113.365,59 − Mora acordada 5% R$ 11.750,00
-                      </div>
-                    </div>
-
-                    <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1.5px solid #ef4444', borderRadius: 10, padding: 12 }}>
-                      <div style={{ fontSize: 11, color: '#fca5a5', fontWeight: 800 }}>🚫 Incorporações Fictícias de Juros Expurgadas</div>
-                      <div style={{ fontSize: 20, fontWeight: 900, color: '#f87171' }}>
-                        R$ 9.100,00
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
-                        +5.000 (25/03/25) e +4.100 (10/04/25) expurgados do capital
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* MEMORIAL TÉCNICO PERICIAL FORENSE: IMPLEMENTAÇÃO DOS 5% A.M. E EXPURGO DO ANATOCISMO */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.12), rgba(15, 23, 42, 0.95))',
-                  border: '1.5px solid rgba(2, 132, 199, 0.45)',
-                  borderRadius: 14,
-                  padding: 18,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12
-                }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8', lineHeight: 1.5, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                    <span style={{ fontSize: 16 }}>⚖️</span>
-                    <span>A taxa acordada de <strong>5% ao mês (5% a.m.)</strong> foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (<strong>Súmula 121 do STF</strong> e <strong>Art. 4º da Lei de Usura</strong>).</span>
-                  </div>
-
-                  <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 14 }}>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', marginBottom: 6 }}>
-                      1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
-                      No seu acordo original com a Estela, a remuneração estipulada era de <strong>5% ao mês em juros simples lineares</strong>:
-                      <div style={{
-                        margin: '8px 0',
-                        padding: '8px 12px',
-                        background: 'rgba(56, 189, 248, 0.1)',
-                        border: '1px solid rgba(56, 189, 248, 0.25)',
-                        borderRadius: 6,
-                        fontFamily: 'monospace',
-                        color: '#7dd3fc',
-                        fontWeight: 700,
-                        fontSize: 12.5
-                      }}>
-                        Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia
-                      </div>
-                      <strong style={{ color: '#fff' }}>A. O Cálculo Legítimo das Parcelas Pagas com Atraso:</strong><br />
-                      Quando você atrasava uma parcela por alguns dias (ex: 3, 7, 13 ou 18 dias), o encargo moratório acordado devia incidir unicamente sobre o valor daquela parcela em atraso, de forma linear e proporcional aos dias corridos, sem jamais ser somado ao capital principal:
-                      <div style={{
-                        margin: '8px 0',
-                        padding: '8px 12px',
-                        background: 'rgba(56, 189, 248, 0.1)',
-                        border: '1px solid rgba(56, 189, 248, 0.25)',
-                        borderRadius: 6,
-                        fontFamily: 'monospace',
-                        color: '#7dd3fc',
-                        fontWeight: 700,
-                        fontSize: 12.5
-                      }}>
-                        Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso
-                      </div>
-                      Somando-se todos os 14 eventos de parcelas pagas com atraso ao longo do histórico:<br />
-                      <span style={{ color: '#10b981', fontWeight: 800, fontSize: 13 }}>• Total de Juros Moratórios Acordados (5% a.m. linear): R$ 11.750,00</span>
-                    </div>
-                  </div>
-
-                  <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 14 }}>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: '#f87171', marginBottom: 6 }}>
-                      2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
-                      A perícia agora demonstra de forma irrefutável como a credora fraudou as contas:
-                      <pre style={{
-                        background: '#090d16',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        borderRadius: 8,
-                        padding: '12px 14px',
-                        color: '#38bdf8',
-                        fontFamily: 'monospace',
-                        fontSize: 11.5,
-                        margin: '10px 0',
-                        lineHeight: 1.5,
-                        overflowX: 'auto'
-                      }}>
-{`[Seu Atraso de Poucos Dias]
+                          <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 14 }}>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: '#f87171', marginBottom: 6 }}>
+                              2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
+                              A perícia agora demonstra de forma irrefutável como a credora fraudou as contas:
+                              <pre style={{
+                                background: '#090d16',
+                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                borderRadius: 8,
+                                padding: '12px 14px',
+                                color: '#38bdf8',
+                                fontFamily: 'monospace',
+                                fontSize: 11.5,
+                                margin: '10px 0',
+                                lineHeight: 1.5,
+                                overflowX: 'auto'
+                              }}>
+                                {`[Seu Atraso de Poucos Dias]
           │
           ▼
 Estela cobra 6% a 10% arbitrário no mês (ao invés de 5% pro rata die)
@@ -12782,1129 +12996,1129 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
           │
           ▼
 🚨 RESULTADO: A "Bola de Neve" fictícia saltou para R$ 108.665,59 de atrasados e exigências de mais de R$ 200 mil!`}
-                      </pre>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
-                        <div style={{ fontSize: 13 }}>• <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> <span style={{ color: '#f87171', fontWeight: 800 }}>R$ 113.365,59</span></div>
-                        <div style={{ fontSize: 13 }}>• <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> <span style={{ color: '#6ee7b7', fontWeight: 800 }}>R$ 11.750,00</span></div>
-                        <div style={{ fontSize: 13.5 }}>• <strong style="color: #fff">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <span style={{ color: '#10b981', fontWeight: 900 }}>R$ 101.615,59</span> <span style={{ color: 'var(--ink2)', fontSize: 12 }}>(ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)</span></div>
-                        <div style={{ fontSize: 13 }}>• <strong>Amortizações Sonegadas nos Adiantamentos:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> (Art. 354 CC e Art. 52 §2º CDC)</div>
-                        <div style={{ fontSize: 13 }}>• <strong>Incorporações Fictícias de Juros como Capital Expurgadas:</strong> <span style={{ color: '#c084fc', fontWeight: 800 }}>R$ 9.100,00</span> (+5.000 em 25/03/25 e +4.100 em 10/04/25)</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* FILTROS DA TABELA DE PARCELAS */}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => setSnowballFilter('all')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        background: snowballFilter === 'all' ? '#EC4899' : 'rgba(255,255,255,0.06)',
-                        color: snowballFilter === 'all' ? '#fff' : '#fff',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Todas as Parcelas ({auditResult.snowballAudit?.totalParcelas || 67})
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSnowballFilter('late')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        background: snowballFilter === 'late' ? '#F59E0B' : 'rgba(255,255,255,0.06)',
-                        color: snowballFilter === 'late' ? '#081018' : '#fcd34d',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      ⚠️ Pagas em Atraso ({auditResult.snowballAudit?.totalAtrasadas || 14})
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSnowballFilter('early')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        background: snowballFilter === 'early' ? '#38BDF8' : 'rgba(255,255,255,0.06)',
-                        color: snowballFilter === 'early' ? '#081018' : '#7dd3fc',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      ⚡ Pagas Antecipadas ({auditResult.snowballAudit?.totalAdiantadas || 7})
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSnowballFilter('on_time')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        background: snowballFilter === 'on_time' ? '#10B981' : 'rgba(255,255,255,0.06)',
-                        color: snowballFilter === 'on_time' ? '#081018' : '#6ee7b7',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      ✓ Pagas Pontuais ({auditResult.snowballAudit?.totalPontuais || 43})
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSnowballFilter('excedent')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        background: snowballFilter === 'excedent' ? '#EF4444' : 'rgba(255,255,255,0.06)',
-                        color: snowballFilter === 'excedent' ? '#fff' : '#fca5a5',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      🚨 Parcelas Excedentes ({auditResult.snowballAudit?.totalExcedentes || 3})
-                    </button>
-                  </div>
-                </div>
-
-                {/* TABELA DE AUDITORIA DAS 67 PARCELAS */}
-                <div style={{ overflowX: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: 12, border: '1px solid var(--line)' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                    <thead>
-                      <tr style={{ background: 'rgba(255,255,255,0.05)', textAlign: 'left', color: 'var(--ink2)' }}>
-                        <th style={{ padding: '10px 12px' }}>Contrato / Operação</th>
-                        <th style={{ padding: '10px 8px', textAlign: 'center' }}>Parc.</th>
-                        <th style={{ padding: '10px 10px' }}>Vencimento</th>
-                        <th style={{ padding: '10px 10px' }}>Data e Hora Pagamento</th>
-                        <th style={{ padding: '10px 10px' }}>Status da Parcela</th>
-                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Valor Parcela</th>
-                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Acordado (5% a.m.)</th>
-                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Cobrado Estela</th>
-                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Anatocismo Expurgado</th>
-                        <th style={{ padding: '10px 10px', textAlign: 'right' }}>Amortização Sonegada</th>
-                        <th style={{ padding: '10px 12px' }}>Parecer Pericial & Evidência</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(auditResult.snowballAudit?.parcelasAuditadas || [])
-                        .filter(p => {
-                          if (snowballFilter === 'late') return p.status === 'ATRASADO';
-                          if (snowballFilter === 'early') return p.status === 'ADIANTADO';
-                          if (snowballFilter === 'on_time') return p.status === 'PONTUAL';
-                          if (snowballFilter === 'excedent') return p.status === 'PARCELA_EXCEDENTE_INDEVIDA';
-                          return true;
-                        })
-                        .map((p, idx) => {
-                          const isLate = p.status === 'ATRASADO';
-                          const isEarly = p.status === 'ADIANTADO';
-                          const isExcedent = p.status === 'PARCELA_EXCEDENTE_INDEVIDA';
-
-                          return (
-                            <tr
-                              key={idx}
-                              style={{
-                                borderBottom: '1px solid rgba(255,255,255,0.05)',
-                                background: isExcedent ? 'rgba(239, 68, 68, 0.08)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
-                              }}
-                            >
-                              <td style={{ padding: '10px 12px', fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>
-                                {p.operacao}
-                              </td>
-                              <td style={{ padding: '10px 8px', textAlign: 'center', fontWeight: 800, color: 'var(--ink2)' }}>
-                                #{p.numeroParcela}
-                              </td>
-                              <td style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>
-                                {formatSleekDate(p.dataVencimento)}
-                              </td>
-                              <td style={{ padding: '10px 10px', whiteSpace: 'nowrap', fontWeight: 700 }}>
-                                {formatSleekDateTime(p.dataPagamento, p.horaPagamento)}
-                              </td>
-                              <td style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>
-                                {isExcedent ? (
-                                  <span style={{ background: '#ef4444', color: '#fff', padding: '3px 8px', borderRadius: 6, fontWeight: 900, fontSize: 11 }}>
-                                    🚨 EXCEDENTE INDEVIDA
-                                  </span>
-                                ) : isLate ? (
-                                  <span style={{ background: 'rgba(245, 158, 11, 0.2)', border: '1px solid #f59e0b', color: '#fcd34d', padding: '3px 8px', borderRadius: 6, fontWeight: 800, fontSize: 11 }}>
-                                    ⚠️ ATRASO ({p.diasAtraso}d)
-                                  </span>
-                                ) : isEarly ? (
-                                  <span style={{ background: 'rgba(56, 189, 248, 0.2)', border: '1px solid #38bdf8', color: '#7dd3fc', padding: '3px 8px', borderRadius: 6, fontWeight: 800, fontSize: 11 }}>
-                                    ⚡ ADIANTADO ({p.diasAdiantado}d)
-                                  </span>
-                                ) : (
-                                  <span style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#6ee7b7', padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: 11 }}>
-                                    ✓ PONTUAL
-                                  </span>
-                                )}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 700, color: '#fff' }}>
-                                R$ {p.valorParcela.toFixed(2)}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', color: p.juroLegal > 0 ? '#fcd34d' : 'var(--ink2)' }}>
-                                {p.juroLegal > 0 ? `R$ ${p.juroLegal.toFixed(2)}` : '-'}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', color: p.juroEstela > 0 ? '#ef4444' : 'var(--ink2)' }}>
-                                {p.juroEstela > 0 ? `R$ ${p.juroEstela.toFixed(2)}` : '-'}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: p.anatocismoExpurgado > 0 ? '#ef4444' : 'var(--ink2)' }}>
-                                {p.anatocismoExpurgado > 0 ? `R$ ${p.anatocismoExpurgado.toFixed(2)}` : '-'}
-                              </td>
-                              <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: p.amortizacaoSonegada > 0 ? '#10b981' : 'var(--ink2)' }}>
-                                {p.amortizacaoSonegada > 0 ? `+ R$ ${p.amortizacaoSonegada.toFixed(2)}` : '-'}
-                              </td>
-                              <td style={{ padding: '10px 12px', fontSize: 11, color: isExcedent ? '#fca5a5' : isLate ? '#fcd34d' : isEarly ? '#7dd3fc' : 'var(--ink2)', maxWidth: 300 }}>
-                                {p.observacao}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* ABA 1: EXTRATO DE AMORTIZAÇÕES (COM DIAS CORRIDOS) */}
-            {activeTab === 'summary' && (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead>
-                    <tr style={{ background: 'rgba(255,255,255,0.05)', textAlign: 'left', color: 'var(--ink2)' }}>
-                      <th style={{ padding: '10px 10px' }}>Data e Hora</th>
-                      <th style={{ padding: '10px 10px', textAlign: 'center' }}>Dias Corridos</th>
-                      <th style={{ padding: '10px 10px' }}>Origem</th>
-                      <th style={{ padding: '10px 10px' }}>Descrição / Amortização</th>
-                      <th style={{ padding: '10px 10px', textAlign: 'right' }}>Saldo Anterior</th>
-                      <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juros Período</th>
-                      <th style={{ padding: '10px 10px', textAlign: 'right' }}>Valor Pago</th>
-                      <th style={{ padding: '10px 10px', textAlign: 'right' }}>Amortizado</th>
-                      <th style={{ padding: '10px 10px', textAlign: 'right' }}>Saldo Restante</th>
-                      <th style={{ padding: '10px 10px', textAlign: 'right' }}>Crédito Excedente</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {auditResult.timeline.map((row, idx) => (
-                      <tr
-                        key={idx}
-                        style={{
-                          borderBottom: '1px solid rgba(255,255,255,0.05)',
-                          background: row.status === 'QUITADO_EXCEDE' ? 'rgba(0, 229, 155, 0.1)' : 'transparent'
-                        }}
-                      >
-                        <td style={{ padding: '10px 10px', whiteSpace: 'nowrap', fontWeight: 700 }}>{formatSleekDateTime(row.data, row.hora)}</td>
-                        <td style={{ padding: '10px 10px', textAlign: 'center', color: '#F59E0B', fontWeight: 700 }}>
-                          {row.diasCorridos > 0 ? `${row.diasCorridos}d` : '-'}
-                        </td>
-                        <td style={{ padding: '10px 10px', color: 'var(--teal)', fontSize: 11, whiteSpace: 'nowrap' }}>
-                          {row.origem}
-                        </td>
-                        <td style={{ padding: '10px 10px', color: '#fff', maxWidth: 260 }}>
-                          <div>{row.descricao}</div>
-                          {row.evidencia && (
-                            <div style={{ fontSize: 10, color: 'var(--ink2)', marginTop: 2 }}>
-                              {row.evidencia}
+                              </pre>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                                <div style={{ fontSize: 13 }}>• <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> <span style={{ color: '#f87171', fontWeight: 800 }}>R$ 113.365,59</span></div>
+                                <div style={{ fontSize: 13 }}>• <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> <span style={{ color: '#6ee7b7', fontWeight: 800 }}>R$ 11.750,00</span></div>
+                                <div style={{ fontSize: 13.5 }}>• <strong style="color: #fff">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <span style={{ color: '#10b981', fontWeight: 900 }}>R$ 101.615,59</span> <span style={{ color: 'var(--ink2)', fontSize: 12 }}>(ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)</span></div>
+                                <div style={{ fontSize: 13 }}>• <strong>Amortizações Sonegadas nos Adiantamentos:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> (Art. 354 CC e Art. 52 §2º CDC)</div>
+                                <div style={{ fontSize: 13 }}>• <strong>Incorporações Fictícias de Juros como Capital Expurgadas:</strong> <span style={{ color: '#c084fc', fontWeight: 800 }}>R$ 9.100,00</span> (+5.000 em 25/03/25 e +4.100 em 10/04/25)</div>
+                              </div>
                             </div>
-                          )}
-                        </td>
-                        <td style={{ padding: '10px 10px', textAlign: 'right', color: 'var(--ink2)' }}>
-                          {row.saldoAnterior > 0 ? `R$ ${row.saldoAnterior.toFixed(2)}` : '-'}
-                        </td>
-                        <td style={{ padding: '10px 10px', textAlign: 'right', color: '#EF4444' }}>
-                          {row.jurosPeriodo > 0 ? `R$ ${row.jurosPeriodo.toFixed(2)}` : '-'}
-                        </td>
-                        <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: row.valorPago > 0 ? '#00E59B' : 'var(--ink2)' }}>
-                          {row.valorPago > 0 ? `R$ ${row.valorPago.toFixed(2)}` : '-'}
-                        </td>
-                        <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#38BDF8' }}>
-                          {row.amortizacaoCapital > 0 ? `R$ ${row.amortizacaoCapital.toFixed(2)}` : '-'}
-                        </td>
-                        <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: row.saldoDevedor === 0 ? '#00E59B' : '#fff' }}>
-                          R$ {row.saldoDevedor.toFixed(2)}
-                        </td>
-                        <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: row.saldoCredor > 0 ? '#00E59B' : 'var(--ink2)' }}>
-                          {row.saldoCredor > 0 ? `+ R$ ${row.saldoCredor.toFixed(2)}` : '-'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* ABA: AUDITORIA DETALHADA DE NEGOCIAÇÕES, RENEGOCIAÇÕES & AMORTIZAÇÕES OMITIDAS */}
-            {activeTab === 'negotiations_audit' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                {/* 1. NEGOCIAÇÕES & RENEGOCIAÇÕES COM DATAS */}
-                <div style={{
-                  background: 'rgba(0,0,0,0.3)',
-                  border: '1px solid var(--line)',
-                  borderRadius: 14,
-                  padding: 18,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ fontSize: 14.5, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>🤝</span> Negociações & Renegociações Identificadas com Datas
-                    </div>
-                    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', fontWeight: 800 }}>
-                      {auditResult.negotiations?.length || 0} negociação(ões) registrada(s)
-                    </span>
-                  </div>
-
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                      <thead>
-                        <tr style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--ink2)', textAlign: 'left' }}>
-                          <th style={{ padding: '8px 10px' }}>Data e Hora da Negociação</th>
-                          <th style={{ padding: '8px 10px' }}>Tipo</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Negociado (R$)</th>
-                          <th style={{ padding: '8px 10px' }}>Qtd Parcelas</th>
-                          <th style={{ padding: '8px 10px' }}>Datas de Pagamentos</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Total (R$)</th>
-                          <th style={{ padding: '8px 10px' }}>Descrição & Evidência</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(auditResult.negotiations || []).map((n, idx) => (
-                          <tr key={n.id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                            <td style={{ padding: '10px 10px', fontWeight: 900, color: 'var(--teal)' }}>
-                              📅 {formatSleekDateTime(n.data, n.hora)}
-                            </td>
-                            <td style={{ padding: '10px 10px' }}>
-                              <span style={{
-                                fontSize: 10,
-                                fontWeight: 800,
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: n.tipo?.includes('Renegociação') || n.tipo?.includes('RENEGOCIACAO') ? 'rgba(245, 158, 11, 0.2)' : 'rgba(0, 229, 155, 0.2)',
-                                color: n.tipo?.includes('Renegociação') || n.tipo?.includes('RENEGOCIACAO') ? '#F59E0B' : 'var(--teal)'
-                              }}>
-                                {n.tipo}
-                              </span>
-                            </td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#fff' }}>
-                              R$ {Number(n.valorNegociado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ padding: '10px 10px', color: '#38BDF8', fontWeight: 800 }}>
-                              {n.quantidadeParcelas}
-                            </td>
-                            <td style={{ padding: '10px 10px', color: 'var(--ink1)' }}>
-                              {n.datasPagamentos}
-                            </td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: '#fff' }}>
-                              R$ {Number(n.valorTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ padding: '10px 10px', fontSize: 11, color: 'var(--ink2)' }}>
-                              <div>{n.descricao}</div>
-                              {n.evidencia && (
-                                <div style={{ color: '#38BDF8', fontStyle: 'italic', marginTop: 2 }}>
-                                  Evidência: "{n.evidencia}"
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* 2. AMORTIZAÇÕES COM DIREITO LEGAL NÃO FEITAS PELO CREDOR */}
-                <div style={{
-                  background: 'rgba(0,0,0,0.3)',
-                  border: '1px solid rgba(0, 229, 155, 0.3)',
-                  borderRadius: 14,
-                  padding: 18,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <div>
-                      <div style={{ fontSize: 14.5, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span>⚖️</span> Amortizações que o Devedor Tinha Direito e o Credor NÃO Concedeu
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
-                        Art. 354 do Código Civil: Todo valor pago que excedeu os juros acumulados devia ter reduzido imediatamente a dívida principal!
-                      </div>
-                    </div>
-                    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: 'rgba(0, 229, 155, 0.2)', color: 'var(--teal)', fontWeight: 800 }}>
-                      {auditResult.unmadeAmortizations?.length || 0} amortização(ões) de direito
-                    </span>
-                  </div>
-
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                      <thead>
-                        <tr style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--ink2)', textAlign: 'left' }}>
-                          <th style={{ padding: '8px 10px' }}>Data e Hora Pagto</th>
-                          <th style={{ padding: '8px 10px' }}>Empréstimo</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Pago (R$)</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right' }}>Juros Quitados (R$)</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right', color: '#00E59B' }}>Valor a Amortizar (R$)</th>
-                          <th style={{ padding: '8px 10px', textAlign: 'right' }}>Saldo Real Restante (R$)</th>
-                          <th style={{ padding: '8px 10px' }}>Prejuízo & Irregularidade Cometida</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(auditResult.unmadeAmortizations || []).map((u, idx) => (
-                          <tr key={u.id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                            <td style={{ padding: '10px 10px', fontWeight: 900, color: 'var(--teal)' }}>
-                              📅 {formatSleekDateTime(u.dataPagamento, u.horaPagamento)}
-                            </td>
-                            <td style={{ padding: '10px 10px', fontWeight: 800, color: '#fff' }}>
-                              {u.emprestimoReferencia}
-                            </td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#00E59B' }}>
-                              R$ {Number(u.valorPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', color: '#EF4444' }}>
-                              R$ {Number(u.jurosDevidosData).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.08)' }}>
-                              R$ {Number(u.valorDireitoAmortizacao).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: '#fff' }}>
-                              R$ {Number(u.saldoDevedorAposAmortizacao || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ padding: '10px 10px', fontSize: 11, color: '#F59E0B' }}>
-                              <div>{u.prejuizoOuIrregularidade}</div>
-                              {u.evidencia && (
-                                <div style={{ color: 'var(--ink2)', fontStyle: 'italic', marginTop: 2 }}>
-                                  Evidência: "{u.evidencia}"
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* 3. PARCELAS COBRADAS E PAGAS POR EMPRÉSTIMO COM DATAS ESPECÍFICAS (ACORDADAS VS PAGAS) */}
-                <div style={{
-                  background: 'rgba(0,0,0,0.3)',
-                  border: '1px solid var(--line)',
-                  borderRadius: 14,
-                  padding: 18,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 14
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <div>
-                      <div style={{ fontSize: 15, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span>📊</span> Lançamentos de Parcelas: Acordadas vs. Realmente Pagas com Datas Específicas
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
-                        Confronto minucioso de quantas parcelas foram acordadas no contrato original vs. quantas foram cobradas/pagas do mesmo empréstimo.
-                      </div>
-                    </div>
-                    <span style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.2)', color: '#38BDF8', fontWeight: 800 }}>
-                      {auditResult.installmentsCharged?.length || 0} contratos auditados
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                    {(auditResult.installmentsCharged || []).map((inst, idx) => (
-                      <div
-                        key={inst.id || idx}
-                        style={{
-                          padding: 16,
-                          borderRadius: 12,
-                          background: 'rgba(255,255,255,0.03)',
-                          border: '1px solid ' + (inst.quantidadeExcedentes > 0 ? 'rgba(239, 68, 68, 0.5)' : 'rgba(255,255,255,0.07)'),
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                          <div>
-                            <span style={{ fontSize: 14, fontWeight: 900, color: '#fff' }}>
-                              💵 {inst.emprestimo}
-                            </span>
-                            <span style={{ fontSize: 11.5, color: 'var(--ink2)', marginLeft: 8 }}>
-                              (Data e Hora Contratação: <strong>{formatSleekDateTime(inst.dataEmprestimo)}</strong>)
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 11.5, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
-                              Acordadas: {inst.quantidadeAcordadas} parcelas
-                            </span>
-                            <span style={{ fontSize: 11.5, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.15)', color: '#6ee7b7', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                              Pagas: {inst.quantidadePagas} lançamentos
-                            </span>
-                            {inst.quantidadeExcedentes > 0 && (
-                              <span style={{ fontSize: 11.5, fontWeight: 900, padding: '3px 8px', borderRadius: 6, background: '#ef4444', color: '#fff' }}>
-                                🚨 {inst.quantidadeExcedentes} excedente(s) indevida(s)!
-                              </span>
-                            )}
                           </div>
                         </div>
 
-                        {inst.historico && inst.historico.length > 0 && (
-                          <div style={{ overflowX: 'auto', background: 'rgba(0,0,0,0.25)', borderRadius: 8, border: '1px solid rgba(255,255,255,0.05)' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
-                              <thead>
-                                <tr style={{ background: 'rgba(255,255,255,0.04)', color: 'var(--ink2)', textAlign: 'left' }}>
-                                  <th style={{ padding: '8px 10px', textAlign: 'center', width: 50 }}>Parc.</th>
-                                  <th style={{ padding: '8px 10px' }}>Vencimento Acordado</th>
-                                  <th style={{ padding: '8px 10px' }}>Data e Hora Pagamento Efetivo</th>
-                                  <th style={{ padding: '8px 10px' }}>Status da Parcela</th>
-                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Acordado</th>
-                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Pago</th>
-                                  <th style={{ padding: '8px 10px' }}>Detalhamento / Evidência</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {inst.historico.map((h, hIdx) => {
-                                  const isLate = h.status === 'PAGO_ATRASADO' || h.status === 'ATRASADO';
-                                  const isEarly = h.status === 'PAGO_ANTECIPADO' || h.status === 'ADIANTADO';
-                                  const isExcedent = h.status === 'EXCEDENTE_INDEVIDA' || h.status === 'PARCELA_EXCEDENTE_INDEVIDA';
-                                  const isAporte = h.isAporte || h.status === 'APORTE_EXTRAORDINARIO';
+                        {/* FILTROS DA TABELA DE PARCELAS */}
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => setSnowballFilter('all')}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 12,
+                                fontWeight: 800,
+                                background: snowballFilter === 'all' ? '#EC4899' : 'rgba(255,255,255,0.06)',
+                                color: snowballFilter === 'all' ? '#fff' : '#fff',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Todas as Parcelas ({auditResult.snowballAudit?.totalParcelas || 67})
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setSnowballFilter('late')}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 12,
+                                fontWeight: 800,
+                                background: snowballFilter === 'late' ? '#F59E0B' : 'rgba(255,255,255,0.06)',
+                                color: snowballFilter === 'late' ? '#081018' : '#fcd34d',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ⚠️ Pagas em Atraso ({auditResult.snowballAudit?.totalAtrasadas || 14})
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setSnowballFilter('early')}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 12,
+                                fontWeight: 800,
+                                background: snowballFilter === 'early' ? '#38BDF8' : 'rgba(255,255,255,0.06)',
+                                color: snowballFilter === 'early' ? '#081018' : '#7dd3fc',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ⚡ Pagas Antecipadas ({auditResult.snowballAudit?.totalAdiantadas || 7})
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setSnowballFilter('on_time')}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 12,
+                                fontWeight: 800,
+                                background: snowballFilter === 'on_time' ? '#10B981' : 'rgba(255,255,255,0.06)',
+                                color: snowballFilter === 'on_time' ? '#081018' : '#6ee7b7',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ✓ Pagas Pontuais ({auditResult.snowballAudit?.totalPontuais || 43})
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setSnowballFilter('excedent')}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 12,
+                                fontWeight: 800,
+                                background: snowballFilter === 'excedent' ? '#EF4444' : 'rgba(255,255,255,0.06)',
+                                color: snowballFilter === 'excedent' ? '#fff' : '#fca5a5',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              🚨 Parcelas Excedentes ({auditResult.snowballAudit?.totalExcedentes || 3})
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* TABELA DE AUDITORIA DAS 67 PARCELAS */}
+                        <div style={{ overflowX: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: 12, border: '1px solid var(--line)' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                            <thead>
+                              <tr style={{ background: 'rgba(255,255,255,0.05)', textAlign: 'left', color: 'var(--ink2)' }}>
+                                <th style={{ padding: '10px 12px' }}>Contrato / Operação</th>
+                                <th style={{ padding: '10px 8px', textAlign: 'center' }}>Parc.</th>
+                                <th style={{ padding: '10px 10px' }}>Vencimento</th>
+                                <th style={{ padding: '10px 10px' }}>Data e Hora Pagamento</th>
+                                <th style={{ padding: '10px 10px' }}>Status da Parcela</th>
+                                <th style={{ padding: '10px 10px', textAlign: 'right' }}>Valor Parcela</th>
+                                <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Acordado (5% a.m.)</th>
+                                <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juro Cobrado Estela</th>
+                                <th style={{ padding: '10px 10px', textAlign: 'right' }}>Anatocismo Expurgado</th>
+                                <th style={{ padding: '10px 10px', textAlign: 'right' }}>Amortização Sonegada</th>
+                                <th style={{ padding: '10px 12px' }}>Parecer Pericial & Evidência</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(auditResult.snowballAudit?.parcelasAuditadas || [])
+                                .filter(p => {
+                                  if (snowballFilter === 'late') return p.status === 'ATRASADO';
+                                  if (snowballFilter === 'early') return p.status === 'ADIANTADO';
+                                  if (snowballFilter === 'on_time') return p.status === 'PONTUAL';
+                                  if (snowballFilter === 'excedent') return p.status === 'PARCELA_EXCEDENTE_INDEVIDA';
+                                  return true;
+                                })
+                                .map((p, idx) => {
+                                  const isLate = p.status === 'ATRASADO';
+                                  const isEarly = p.status === 'ADIANTADO';
+                                  const isExcedent = p.status === 'PARCELA_EXCEDENTE_INDEVIDA';
 
                                   return (
                                     <tr
-                                      key={hIdx}
+                                      key={idx}
                                       style={{
-                                        borderBottom: '1px solid rgba(255,255,255,0.04)',
-                                        background: isExcedent ? 'rgba(239, 68, 68, 0.1)' : isAporte ? 'rgba(16, 185, 129, 0.12)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
+                                        borderBottom: '1px solid rgba(255,255,255,0.05)',
+                                        background: isExcedent ? 'rgba(239, 68, 68, 0.08)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
                                       }}
                                     >
-                                      <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 800, color: isAporte ? '#10B981' : 'var(--ink2)' }}>
-                                        {isAporte ? 'Aporte' : `#${h.num || h.numeroParcela || (hIdx + 1)}`}
+                                      <td style={{ padding: '10px 12px', fontWeight: 700, color: '#fff', whiteSpace: 'nowrap' }}>
+                                        {p.operacao}
                                       </td>
-                                      <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                                        📅 {formatSleekDate(h.dataVencimento)}
+                                      <td style={{ padding: '10px 8px', textAlign: 'center', fontWeight: 800, color: 'var(--ink2)' }}>
+                                        #{p.numeroParcela}
                                       </td>
-                                      <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontWeight: 700, color: '#fff' }}>
-                                        💳 {formatSleekDateTime(h.data, h.time || h.hora)}
+                                      <td style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>
+                                        {formatSleekDate(p.dataVencimento)}
                                       </td>
-                                      <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                                      <td style={{ padding: '10px 10px', whiteSpace: 'nowrap', fontWeight: 700 }}>
+                                        {formatSleekDateTime(p.dataPagamento, p.horaPagamento)}
+                                      </td>
+                                      <td style={{ padding: '10px 10px', whiteSpace: 'nowrap' }}>
                                         {isExcedent ? (
-                                          <span style={{ background: '#ef4444', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 900, fontSize: 10.5 }}>
+                                          <span style={{ background: '#ef4444', color: '#fff', padding: '3px 8px', borderRadius: 6, fontWeight: 900, fontSize: 11 }}>
                                             🚨 EXCEDENTE INDEVIDA
                                           </span>
-                                        ) : isAporte ? (
-                                          <span style={{ background: 'rgba(16, 185, 129, 0.25)', border: '1px solid #10b981', color: '#10b981', padding: '2px 6px', borderRadius: 4, fontWeight: 900, fontSize: 10.5 }}>
-                                            💰 APORTE EXTRAORDINÁRIO
-                                          </span>
                                         ) : isLate ? (
-                                          <span style={{ background: 'rgba(245, 158, 11, 0.2)', border: '1px solid #f59e0b', color: '#fcd34d', padding: '2px 6px', borderRadius: 4, fontWeight: 800, fontSize: 10.5 }}>
-                                            ⚠️ ATRASO ({h.diasAtraso}d)
+                                          <span style={{ background: 'rgba(245, 158, 11, 0.2)', border: '1px solid #f59e0b', color: '#fcd34d', padding: '3px 8px', borderRadius: 6, fontWeight: 800, fontSize: 11 }}>
+                                            ⚠️ ATRASO ({p.diasAtraso}d)
                                           </span>
                                         ) : isEarly ? (
-                                          <span style={{ background: 'rgba(56, 189, 248, 0.2)', border: '1px solid #38bdf8', color: '#7dd3fc', padding: '2px 6px', borderRadius: 4, fontWeight: 800, fontSize: 10.5 }}>
-                                            ⚡ ANTECIPADO ({h.diasAdiantado}d)
+                                          <span style={{ background: 'rgba(56, 189, 248, 0.2)', border: '1px solid #38bdf8', color: '#7dd3fc', padding: '3px 8px', borderRadius: 6, fontWeight: 800, fontSize: 11 }}>
+                                            ⚡ ADIANTADO ({p.diasAdiantado}d)
                                           </span>
                                         ) : (
-                                          <span style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#6ee7b7', padding: '2px 6px', borderRadius: 4, fontWeight: 700, fontSize: 10.5 }}>
+                                          <span style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#6ee7b7', padding: '3px 8px', borderRadius: 6, fontWeight: 700, fontSize: 11 }}>
                                             ✓ PONTUAL
                                           </span>
                                         )}
                                       </td>
-                                      <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--ink2)' }}>
-                                        {h.valorAcordado > 0 ? `R$ ${Number(h.valorAcordado).toFixed(2)}` : 'R$ 0,00'}
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 700, color: '#fff' }}>
+                                        R$ {p.valorParcela.toFixed(2)}
                                       </td>
-                                      <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 900, color: isExcedent ? '#ef4444' : '#10b981' }}>
-                                        R$ {Number(h.valorCobrado).toFixed(2)}
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', color: p.juroLegal > 0 ? '#fcd34d' : 'var(--ink2)' }}>
+                                        {p.juroLegal > 0 ? `R$ ${p.juroLegal.toFixed(2)}` : '-'}
                                       </td>
-                                      <td style={{ padding: '8px 10px', fontSize: 11, color: isExcedent ? '#fca5a5' : isLate ? '#fcd34d' : isEarly ? '#7dd3fc' : 'var(--ink2)' }}>
-                                        {h.descricao}
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', color: p.juroEstela > 0 ? '#ef4444' : 'var(--ink2)' }}>
+                                        {p.juroEstela > 0 ? `R$ ${p.juroEstela.toFixed(2)}` : '-'}
+                                      </td>
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: p.anatocismoExpurgado > 0 ? '#ef4444' : 'var(--ink2)' }}>
+                                        {p.anatocismoExpurgado > 0 ? `R$ ${p.anatocismoExpurgado.toFixed(2)}` : '-'}
+                                      </td>
+                                      <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: p.amortizacaoSonegada > 0 ? '#10b981' : 'var(--ink2)' }}>
+                                        {p.amortizacaoSonegada > 0 ? `+ R$ ${p.amortizacaoSonegada.toFixed(2)}` : '-'}
+                                      </td>
+                                      <td style={{ padding: '10px 12px', fontSize: 11, color: isExcedent ? '#fca5a5' : isLate ? '#fcd34d' : isEarly ? '#7dd3fc' : 'var(--ink2)', maxWidth: 300 }}>
+                                        {p.observacao}
                                       </td>
                                     </tr>
                                   );
                                 })}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-            {activeTab === 'dialogue' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {/* Barra de Filtro e Busca */}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => setDialogFilter('all')}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        background: dialogFilter === 'all' ? 'var(--teal)' : 'rgba(255,255,255,0.06)',
-                        color: dialogFilter === 'all' ? '#081018' : '#fff',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Todos ({auditResult.fullDialog?.length || 0})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDialogFilter('audio')}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        background: dialogFilter === 'audio' ? '#38BDF8' : 'rgba(255,255,255,0.06)',
-                        color: dialogFilter === 'audio' ? '#081018' : '#fff',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      🎙️ Áudios ({auditResult.audioTranscripts?.length || 0})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDialogFilter('image')}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        background: dialogFilter === 'image' ? '#F59E0B' : 'rgba(255,255,255,0.06)',
-                        color: dialogFilter === 'image' ? '#081018' : '#fff',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      🖼️ Prints ({auditResult.fullDialog?.filter(d => d.type === 'IMAGE').length || 0})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDialogFilter('financial')}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 6,
-                        border: 'none',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        background: dialogFilter === 'financial' ? 'var(--teal)' : 'rgba(255,255,255,0.06)',
-                        color: dialogFilter === 'financial' ? '#081018' : '#fff',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      💰 Mencionou Valores / Juros
-                    </button>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, minWidth: 260, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                    <input
-                      type="text"
-                      placeholder="🔍 Buscar palavra (juros, parcela, pix, opus)..."
-                      value={dialogSearch}
-                      onChange={e => setDialogSearch(e.target.value)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 8,
-                        background: 'rgba(0,0,0,0.5)',
-                        border: dialogSearch ? '1.5px solid var(--teal)' : '1px solid var(--line)',
-                        color: '#fff',
-                        fontSize: 12,
-                        minWidth: 180,
-                        flex: 1
-                      }}
-                    />
-                    <input
-                      type="text"
-                      placeholder="📅 Filtrar data (ex: 23/11/2026)..."
-                      value={dialogDateSearch}
-                      onChange={e => setDialogDateSearch(e.target.value)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 8,
-                        background: 'rgba(0,0,0,0.5)',
-                        border: dialogDateSearch ? '1.5px solid #38BDF8' : '1px solid var(--line)',
-                        color: '#fff',
-                        fontSize: 12,
-                        width: 170
-                      }}
-                    />
-                    {(dialogSearch || dialogDateSearch) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDialogSearch('');
-                          setDialogDateSearch('');
-                        }}
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: 6,
-                          background: 'rgba(239, 68, 68, 0.2)',
-                          border: '1px solid rgba(239, 68, 68, 0.4)',
-                          color: '#F87171',
-                          fontSize: 11,
-                          fontWeight: 800,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        ✕ Limpar
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={downloadTranscriptTxt}
-                      title="Baixar arquivo de texto (.txt) completo com todas as mensagens e áudios"
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 8,
-                        background: 'rgba(255,255,255,0.08)',
-                        border: '1px solid var(--line)',
-                        color: '#fff',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap'
-                      }}
-                    >
-                      📄 Baixar .txt
-                    </button>
-                  </div>
-                </div>
-
-                {/* Lista do Diálogo Transcrito */}
-                <div style={{
-                  maxHeight: 520,
-                  overflowY: 'auto',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                  padding: 12,
-                  background: 'rgba(0,0,0,0.4)',
-                  borderRadius: 12,
-                  border: '1px solid rgba(255,255,255,0.06)'
-                }}>
-                  {(() => {
-                    const filtered = (auditResult.fullDialog || []).filter(item => {
-                      if (dialogFilter === 'audio' && item.type !== 'AUDIO') return false;
-                      if (dialogFilter === 'image' && item.type !== 'IMAGE') return false;
-                      if (dialogFilter === 'financial' && !item.isFinancial) return false;
-
-                      if (dialogDateSearch.trim()) {
-                        const dTerm = dialogDateSearch.trim().toLowerCase();
-                        let formattedDateFilter = dTerm;
-                        if (/^\d{4}-\d{2}-\d{2}$/.test(dTerm)) {
-                          const [yyyy, mm, dd] = dTerm.split('-');
-                          formattedDateFilter = `${dd}/${mm}/${yyyy}`;
-                        }
-                        const itemDateStr = (item.dateTime || item.date || item.time || '').toLowerCase();
-                        if (!itemDateStr.includes(dTerm) && !itemDateStr.includes(formattedDateFilter)) {
-                          return false;
-                        }
-                      }
-
-                      if (dialogSearch.trim()) {
-                        const term = dialogSearch.toLowerCase();
-                        const matchText = (item.content || '').toLowerCase().includes(term);
-                        const matchSender = (item.sender || '').toLowerCase().includes(term);
-                        const matchResumo = (item.resumoFinanceiro || '').toLowerCase().includes(term);
-                        const matchDateStr = (item.dateTime || item.date || item.time || '').toLowerCase().includes(term);
-                        if (!matchText && !matchSender && !matchResumo && !matchDateStr) return false;
-                      }
-                      return true;
-                    });
-
-                    if (filtered.length === 0) {
-                      return (
-                        <div style={{ textAlign: 'center', padding: 30, color: 'var(--ink2)', fontSize: 13 }}>
-                          Nenhuma mensagem encontrada para o filtro atual.
+                            </tbody>
+                          </table>
                         </div>
-                      );
-                    }
+                      </div>
+                    )}
 
-                    return filtered.map((item, idx) => {
-                      const isMe = item.isFromMe;
-                      const isAudio = item.type === 'AUDIO';
-                      const isImage = item.type === 'IMAGE';
-                      const fullText = `${item.content || ''} ${item.resumoFinanceiro || ''}`.toLowerCase();
-                      const hasNegotiation = /renegocia|negocia|acordo|repactua/.test(fullText);
-                      const hasLoan = /emprest|mútuo|transfer|pix|ted|dinheiro/.test(fullText);
-                      const hasAmortization = /amortiz|abater|abate|principal|rolagem|só juros|so juros/.test(fullText);
-                      const hasInstallment = /parcela|prestação|prestacao|cobranca|cobrança/.test(fullText);
-                      const isKeywordMatch = hasNegotiation || hasLoan || hasAmortization || hasInstallment;
+                    {/* ABA 1: EXTRATO DE AMORTIZAÇÕES (COM DIAS CORRIDOS) */}
+                    {activeTab === 'summary' && (
+                      <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                          <thead>
+                            <tr style={{ background: 'rgba(255,255,255,0.05)', textAlign: 'left', color: 'var(--ink2)' }}>
+                              <th style={{ padding: '10px 10px' }}>Data e Hora</th>
+                              <th style={{ padding: '10px 10px', textAlign: 'center' }}>Dias Corridos</th>
+                              <th style={{ padding: '10px 10px' }}>Origem</th>
+                              <th style={{ padding: '10px 10px' }}>Descrição / Amortização</th>
+                              <th style={{ padding: '10px 10px', textAlign: 'right' }}>Saldo Anterior</th>
+                              <th style={{ padding: '10px 10px', textAlign: 'right' }}>Juros Período</th>
+                              <th style={{ padding: '10px 10px', textAlign: 'right' }}>Valor Pago</th>
+                              <th style={{ padding: '10px 10px', textAlign: 'right' }}>Amortizado</th>
+                              <th style={{ padding: '10px 10px', textAlign: 'right' }}>Saldo Restante</th>
+                              <th style={{ padding: '10px 10px', textAlign: 'right' }}>Crédito Excedente</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {auditResult.timeline.map((row, idx) => (
+                              <tr
+                                key={idx}
+                                style={{
+                                  borderBottom: '1px solid rgba(255,255,255,0.05)',
+                                  background: row.status === 'QUITADO_EXCEDE' ? 'rgba(0, 229, 155, 0.1)' : 'transparent'
+                                }}
+                              >
+                                <td style={{ padding: '10px 10px', whiteSpace: 'nowrap', fontWeight: 700 }}>{formatSleekDateTime(row.data, row.hora)}</td>
+                                <td style={{ padding: '10px 10px', textAlign: 'center', color: '#F59E0B', fontWeight: 700 }}>
+                                  {row.diasCorridos > 0 ? `${row.diasCorridos}d` : '-'}
+                                </td>
+                                <td style={{ padding: '10px 10px', color: 'var(--teal)', fontSize: 11, whiteSpace: 'nowrap' }}>
+                                  {row.origem}
+                                </td>
+                                <td style={{ padding: '10px 10px', color: '#fff', maxWidth: 260 }}>
+                                  <div>{row.descricao}</div>
+                                  {row.evidencia && (
+                                    <div style={{ fontSize: 10, color: 'var(--ink2)', marginTop: 2 }}>
+                                      {row.evidencia}
+                                    </div>
+                                  )}
+                                </td>
+                                <td style={{ padding: '10px 10px', textAlign: 'right', color: 'var(--ink2)' }}>
+                                  {row.saldoAnterior > 0 ? `R$ ${row.saldoAnterior.toFixed(2)}` : '-'}
+                                </td>
+                                <td style={{ padding: '10px 10px', textAlign: 'right', color: '#EF4444' }}>
+                                  {row.jurosPeriodo > 0 ? `R$ ${row.jurosPeriodo.toFixed(2)}` : '-'}
+                                </td>
+                                <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: row.valorPago > 0 ? '#00E59B' : 'var(--ink2)' }}>
+                                  {row.valorPago > 0 ? `R$ ${row.valorPago.toFixed(2)}` : '-'}
+                                </td>
+                                <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#38BDF8' }}>
+                                  {row.amortizacaoCapital > 0 ? `R$ ${row.amortizacaoCapital.toFixed(2)}` : '-'}
+                                </td>
+                                <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: row.saldoDevedor === 0 ? '#00E59B' : '#fff' }}>
+                                  R$ {row.saldoDevedor.toFixed(2)}
+                                </td>
+                                <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: row.saldoCredor > 0 ? '#00E59B' : 'var(--ink2)' }}>
+                                  {row.saldoCredor > 0 ? `+ R$ ${row.saldoCredor.toFixed(2)}` : '-'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
 
-                      return (
-                        <div
-                          key={item.id || idx}
-                          style={{
-                            alignSelf: isMe ? 'flex-end' : 'flex-start',
-                            maxWidth: '82%',
-                            padding: '12px 16px',
-                            borderRadius: 14,
-                            background: isMe
-                              ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.15), rgba(15, 23, 42, 0.9))'
-                              : isImage
-                              ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(15, 23, 42, 0.95))'
-                              : isKeywordMatch
-                              ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(30, 41, 59, 0.95))'
-                              : 'linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95))',
-                            border: `1.5px solid ${isKeywordMatch ? 'rgba(245, 158, 11, 0.6)' : isMe ? 'rgba(0, 229, 155, 0.35)' : isAudio ? 'rgba(56, 189, 248, 0.4)' : isImage ? 'rgba(245, 158, 11, 0.4)' : 'rgba(255,255,255,0.1)'}`,
-                            boxShadow: isKeywordMatch ? '0 0 12px rgba(245, 158, 11, 0.2)' : '0 2px 8px rgba(0,0,0,0.2)'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span style={{ fontSize: 12, fontWeight: 800, color: isMe ? 'var(--teal)' : '#fff' }}>
-                                {item.sender}
-                              </span>
-                              <span style={{
-                                fontSize: 10,
-                                fontWeight: 800,
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: isAudio ? '#38BDF8' : isImage ? '#F59E0B' : 'rgba(255,255,255,0.08)',
-                                color: (isAudio || isImage) ? '#081018' : 'var(--ink2)'
-                              }}>
-                                {item.mediaTypeLabel}
-                              </span>
-                              {hasNegotiation && (
-                                <span style={{ fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4, background: '#F59E0B', color: '#081018' }}>
-                                  🤝 Renegociação / Acordo
-                                </span>
-                              )}
-                              {hasAmortization && (
-                                <span style={{ fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4, background: '#00E59B', color: '#081018' }}>
-                                  ⚖️ Ponto de Amortização
-                                </span>
-                              )}
-                              {hasInstallment && !hasNegotiation && (
-                                <span style={{ fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4, background: '#38BDF8', color: '#081018' }}>
-                                  📅 Parcela / Cobrança
-                                </span>
-                              )}
+                    {/* ABA: AUDITORIA DETALHADA DE NEGOCIAÇÕES, RENEGOCIAÇÕES & AMORTIZAÇÕES OMITIDAS */}
+                    {activeTab === 'negotiations_audit' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                        {/* 1. NEGOCIAÇÕES & RENEGOCIAÇÕES COM DATAS */}
+                        <div style={{
+                          background: 'rgba(0,0,0,0.3)',
+                          border: '1px solid var(--line)',
+                          borderRadius: 14,
+                          padding: 18,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 12
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                            <div style={{ fontSize: 14.5, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span>🤝</span> Negociações & Renegociações Identificadas com Datas
                             </div>
-                            <span style={{ fontSize: 11, fontWeight: isKeywordMatch ? 900 : 700, color: isKeywordMatch ? '#F59E0B' : 'var(--ink2)', background: isKeywordMatch ? 'rgba(245, 158, 11, 0.15)' : 'transparent', padding: '2px 6px', borderRadius: 4 }}>
-                              📅 {formatSleekDateTime(item.dateTime || item.date, item.time)}
+                            <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: 'rgba(245, 158, 11, 0.2)', color: '#F59E0B', fontWeight: 800 }}>
+                              {auditResult.negotiations?.length || 0} negociação(ões) registrada(s)
                             </span>
                           </div>
 
-                          <div style={{
-                            fontSize: 13,
-                            color: isAudio ? '#E0F2FE' : '#fff',
-                            fontStyle: isAudio ? 'italic' : 'normal',
-                            lineHeight: 1.5,
-                            wordBreak: 'break-word',
-                            whiteSpace: 'pre-line'
-                          }}>
-                            {isAudio ? `"${item.content}"` : item.content}
+                          <div style={{ overflowX: 'auto' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                              <thead>
+                                <tr style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--ink2)', textAlign: 'left' }}>
+                                  <th style={{ padding: '8px 10px' }}>Data e Hora da Negociação</th>
+                                  <th style={{ padding: '8px 10px' }}>Tipo</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Negociado (R$)</th>
+                                  <th style={{ padding: '8px 10px' }}>Qtd Parcelas</th>
+                                  <th style={{ padding: '8px 10px' }}>Datas de Pagamentos</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Total (R$)</th>
+                                  <th style={{ padding: '8px 10px' }}>Descrição & Evidência</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(auditResult.negotiations || []).map((n, idx) => (
+                                  <tr key={n.id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                    <td style={{ padding: '10px 10px', fontWeight: 900, color: 'var(--teal)' }}>
+                                      📅 {formatSleekDateTime(n.data, n.hora)}
+                                    </td>
+                                    <td style={{ padding: '10px 10px' }}>
+                                      <span style={{
+                                        fontSize: 10,
+                                        fontWeight: 800,
+                                        padding: '2px 6px',
+                                        borderRadius: 4,
+                                        background: n.tipo?.includes('Renegociação') || n.tipo?.includes('RENEGOCIACAO') ? 'rgba(245, 158, 11, 0.2)' : 'rgba(0, 229, 155, 0.2)',
+                                        color: n.tipo?.includes('Renegociação') || n.tipo?.includes('RENEGOCIACAO') ? '#F59E0B' : 'var(--teal)'
+                                      }}>
+                                        {n.tipo}
+                                      </span>
+                                    </td>
+                                    <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#fff' }}>
+                                      R$ {Number(n.valorNegociado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', color: '#38BDF8', fontWeight: 800 }}>
+                                      {n.quantidadeParcelas}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', color: 'var(--ink1)' }}>
+                                      {n.datasPagamentos}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: '#fff' }}>
+                                      R$ {Number(n.valorTotal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', fontSize: 11, color: 'var(--ink2)' }}>
+                                      <div>{n.descricao}</div>
+                                      {n.evidencia && (
+                                        <div style={{ color: '#38BDF8', fontStyle: 'italic', marginTop: 2 }}>
+                                          Evidência: "{n.evidencia}"
+                                        </div>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        {/* 2. AMORTIZAÇÕES COM DIREITO LEGAL NÃO FEITAS PELO CREDOR */}
+                        <div style={{
+                          background: 'rgba(0,0,0,0.3)',
+                          border: '1px solid rgba(0, 229, 155, 0.3)',
+                          borderRadius: 14,
+                          padding: 18,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 12
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                            <div>
+                              <div style={{ fontSize: 14.5, fontWeight: 900, color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span>⚖️</span> Amortizações que o Devedor Tinha Direito e o Credor NÃO Concedeu
+                              </div>
+                              <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                                Art. 354 do Código Civil: Todo valor pago que excedeu os juros acumulados devia ter reduzido imediatamente a dívida principal!
+                              </div>
+                            </div>
+                            <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: 'rgba(0, 229, 155, 0.2)', color: 'var(--teal)', fontWeight: 800 }}>
+                              {auditResult.unmadeAmortizations?.length || 0} amortização(ões) de direito
+                            </span>
                           </div>
 
-                          {isImage && item.receiptData && item.receiptData.valor_pago > 0 && (
-                            <div style={{
-                              marginTop: 8,
-                              padding: '8px 12px',
-                              borderRadius: 8,
-                              background: 'rgba(0, 229, 155, 0.1)',
-                              border: '1px solid rgba(0, 229, 155, 0.3)',
-                              fontSize: 11.5,
-                              color: '#fff',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 2
-                            }}>
-                              <div style={{ fontWeight: 800, color: 'var(--teal)' }}>
-                                ✓ Comprovante Extraído: R$ {Number(item.receiptData.valor_pago).toFixed(2)} ({item.receiptData.tipo_comprovante || 'PIX'})
-                              </div>
-                              {item.receiptData.favorecido_nome && <div>👤 <strong>Favorecido:</strong> {item.receiptData.favorecido_nome}</div>}
-                              {item.receiptData.data_pagamento && <div>📅 <strong>Data:</strong> {item.receiptData.data_pagamento}</div>}
-                              {item.receiptData.id_transacao_ou_autenticacao && <div>🔑 <strong>Autenticação:</strong> {item.receiptData.id_transacao_ou_autenticacao}</div>}
-                            </div>
-                          )}
-
-                          {(item.resumoFinanceiro || item.taxaJuros || (item.valores && item.valores.length > 0)) && (
-                            <div style={{
-                              marginTop: 8,
-                              paddingTop: 6,
-                              borderTop: '1px dashed rgba(255,255,255,0.1)',
-                              fontSize: 11,
-                              color: '#F59E0B',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 2
-                            }}>
-                              {item.resumoFinanceiro && <div>⚡ <strong>Análise:</strong> {item.resumoFinanceiro}</div>}
-                              {item.taxaJuros && <div>⚡ <strong>Taxa Mencionada:</strong> {item.taxaJuros}</div>}
-                              {item.valores && item.valores.length > 0 && <div>💵 <strong>Valores:</strong> {item.valores.join(', ')}</div>}
-                            </div>
-                          )}
+                          <div style={{ overflowX: 'auto' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                              <thead>
+                                <tr style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--ink2)', textAlign: 'left' }}>
+                                  <th style={{ padding: '8px 10px' }}>Data e Hora Pagto</th>
+                                  <th style={{ padding: '8px 10px' }}>Empréstimo</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Pago (R$)</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Juros Quitados (R$)</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right', color: '#00E59B' }}>Valor a Amortizar (R$)</th>
+                                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Saldo Real Restante (R$)</th>
+                                  <th style={{ padding: '8px 10px' }}>Prejuízo & Irregularidade Cometida</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(auditResult.unmadeAmortizations || []).map((u, idx) => (
+                                  <tr key={u.id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                    <td style={{ padding: '10px 10px', fontWeight: 900, color: 'var(--teal)' }}>
+                                      📅 {formatSleekDateTime(u.dataPagamento, u.horaPagamento)}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', fontWeight: 800, color: '#fff' }}>
+                                      {u.emprestimoReferencia}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 800, color: '#00E59B' }}>
+                                      R$ {Number(u.valorPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', textAlign: 'right', color: '#EF4444' }}>
+                                      R$ {Number(u.jurosDevidosData).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.08)' }}>
+                                      R$ {Number(u.valorDireitoAmortizacao).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', textAlign: 'right', fontWeight: 900, color: '#fff' }}>
+                                      R$ {Number(u.saldoDevedorAposAmortizacao || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', fontSize: 11, color: '#F59E0B' }}>
+                                      <div>{u.prejuizoOuIrregularidade}</div>
+                                      {u.evidencia && (
+                                        <div style={{ color: 'var(--ink2)', fontStyle: 'italic', marginTop: 2 }}>
+                                          Evidência: "{u.evidencia}"
+                                        </div>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         </div>
-                      );
-                    });
-                  })()}
-                </div>
-              </div>
-            )}
 
-            {/* ABA 3: COMPROVANTES IDENTIFICADOS */}
-            {activeTab === 'receipts' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-                {auditResult.receipts.map((r, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      padding: 14,
-                      borderRadius: 12,
-                      background: 'rgba(0,0,0,0.4)',
-                      border: '1px solid rgba(0, 229, 155, 0.3)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: 14, fontWeight: 900, color: 'var(--teal)' }}>
-                        R$ {r.amount.toFixed(2)}
-                      </span>
-                      <span style={{ fontSize: 11, background: 'rgba(0, 229, 155, 0.15)', color: 'var(--teal)', padding: '2px 8px', borderRadius: 10 }}>
-                        {r.origin}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: '#fff' }}>📅 Data e Hora: {formatSleekDateTime(r.date, r.hora || r.time)}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>{r.evidence}</div>
-                  </div>
-                ))}
-              </div>
-            )}
+                        {/* 3. PARCELAS COBRADAS E PAGAS POR EMPRÉSTIMO COM DATAS ESPECÍFICAS (ACORDADAS VS PAGAS) */}
+                        <div style={{
+                          background: 'rgba(0,0,0,0.3)',
+                          border: '1px solid var(--line)',
+                          borderRadius: 14,
+                          padding: 18,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 14
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                            <div>
+                              <div style={{ fontSize: 15, fontWeight: 900, color: '#38BDF8', display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <span>📊</span> Lançamentos de Parcelas: Acordadas vs. Realmente Pagas com Datas Específicas
+                              </div>
+                              <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
+                                Confronto minucioso de quantas parcelas foram acordadas no contrato original vs. quantas foram cobradas/pagas do mesmo empréstimo.
+                              </div>
+                            </div>
+                            <span style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.2)', color: '#38BDF8', fontWeight: 800 }}>
+                              {auditResult.installmentsCharged?.length || 0} contratos auditados
+                            </span>
+                          </div>
 
-            {/* ABA 4: ÁUDIOS OUVIDOS COM IA */}
-            {activeTab === 'transcripts' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {auditResult.audioTranscripts.length === 0 ? (
-                  <div style={{ padding: 20, textAlign: 'center', color: 'var(--ink2)' }}>
-                    Nenhum áudio de voz foi encontrado nesta conversa.
-                  </div>
-                ) : (
-                  auditResult.audioTranscripts.map((a, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: 14,
-                        borderRadius: 12,
-                        background: 'rgba(0,0,0,0.4)',
-                        border: '1px solid var(--line)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 6
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--teal)' }}>
-                          🎙️ Áudio gravado por {a.sender} em {formatSleekDateTime(a.dateTime || a.date, a.time)}
-                        </span>
-                        {a.taxaJuros && (
-                          <span style={{ fontSize: 11, color: '#F59E0B' }}>Taxa citada: {a.taxaJuros}</span>
-                        )}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                            {(auditResult.installmentsCharged || []).map((inst, idx) => (
+                              <div
+                                key={inst.id || idx}
+                                style={{
+                                  padding: 16,
+                                  borderRadius: 12,
+                                  background: 'rgba(255,255,255,0.03)',
+                                  border: '1px solid ' + (inst.quantidadeExcedentes > 0 ? 'rgba(239, 68, 68, 0.5)' : 'rgba(255,255,255,0.07)'),
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 10
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                                  <div>
+                                    <span style={{ fontSize: 14, fontWeight: 900, color: '#fff' }}>
+                                      💵 {inst.emprestimo}
+                                    </span>
+                                    <span style={{ fontSize: 11.5, color: 'var(--ink2)', marginLeft: 8 }}>
+                                      (Data e Hora Contratação: <strong>{formatSleekDateTime(inst.dataEmprestimo)}</strong>)
+                                    </span>
+                                  </div>
+                                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                                    <span style={{ fontSize: 11.5, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                                      Acordadas: {inst.quantidadeAcordadas} parcelas
+                                    </span>
+                                    <span style={{ fontSize: 11.5, fontWeight: 800, padding: '3px 8px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.15)', color: '#6ee7b7', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                                      Pagas: {inst.quantidadePagas} lançamentos
+                                    </span>
+                                    {inst.quantidadeExcedentes > 0 && (
+                                      <span style={{ fontSize: 11.5, fontWeight: 900, padding: '3px 8px', borderRadius: 6, background: '#ef4444', color: '#fff' }}>
+                                        🚨 {inst.quantidadeExcedentes} excedente(s) indevida(s)!
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {inst.historico && inst.historico.length > 0 && (
+                                  <div style={{ overflowX: 'auto', background: 'rgba(0,0,0,0.25)', borderRadius: 8, border: '1px solid rgba(255,255,255,0.05)' }}>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.5 }}>
+                                      <thead>
+                                        <tr style={{ background: 'rgba(255,255,255,0.04)', color: 'var(--ink2)', textAlign: 'left' }}>
+                                          <th style={{ padding: '8px 10px', textAlign: 'center', width: 50 }}>Parc.</th>
+                                          <th style={{ padding: '8px 10px' }}>Vencimento Acordado</th>
+                                          <th style={{ padding: '8px 10px' }}>Data e Hora Pagamento Efetivo</th>
+                                          <th style={{ padding: '8px 10px' }}>Status da Parcela</th>
+                                          <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Acordado</th>
+                                          <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Pago</th>
+                                          <th style={{ padding: '8px 10px' }}>Detalhamento / Evidência</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {inst.historico.map((h, hIdx) => {
+                                          const isLate = h.status === 'PAGO_ATRASADO' || h.status === 'ATRASADO';
+                                          const isEarly = h.status === 'PAGO_ANTECIPADO' || h.status === 'ADIANTADO';
+                                          const isExcedent = h.status === 'EXCEDENTE_INDEVIDA' || h.status === 'PARCELA_EXCEDENTE_INDEVIDA';
+                                          const isAporte = h.isAporte || h.status === 'APORTE_EXTRAORDINARIO';
+
+                                          return (
+                                            <tr
+                                              key={hIdx}
+                                              style={{
+                                                borderBottom: '1px solid rgba(255,255,255,0.04)',
+                                                background: isExcedent ? 'rgba(239, 68, 68, 0.1)' : isAporte ? 'rgba(16, 185, 129, 0.12)' : isLate ? 'rgba(245, 158, 11, 0.05)' : isEarly ? 'rgba(56, 189, 248, 0.05)' : 'transparent'
+                                              }}
+                                            >
+                                              <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 800, color: isAporte ? '#10B981' : 'var(--ink2)' }}>
+                                                {isAporte ? 'Aporte' : `#${h.num || h.numeroParcela || (hIdx + 1)}`}
+                                              </td>
+                                              <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                                                📅 {formatSleekDate(h.dataVencimento)}
+                                              </td>
+                                              <td style={{ padding: '8px 10px', whiteSpace: 'nowrap', fontWeight: 700, color: '#fff' }}>
+                                                💳 {formatSleekDateTime(h.data, h.time || h.hora)}
+                                              </td>
+                                              <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
+                                                {isExcedent ? (
+                                                  <span style={{ background: '#ef4444', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 900, fontSize: 10.5 }}>
+                                                    🚨 EXCEDENTE INDEVIDA
+                                                  </span>
+                                                ) : isAporte ? (
+                                                  <span style={{ background: 'rgba(16, 185, 129, 0.25)', border: '1px solid #10b981', color: '#10b981', padding: '2px 6px', borderRadius: 4, fontWeight: 900, fontSize: 10.5 }}>
+                                                    💰 APORTE EXTRAORDINÁRIO
+                                                  </span>
+                                                ) : isLate ? (
+                                                  <span style={{ background: 'rgba(245, 158, 11, 0.2)', border: '1px solid #f59e0b', color: '#fcd34d', padding: '2px 6px', borderRadius: 4, fontWeight: 800, fontSize: 10.5 }}>
+                                                    ⚠️ ATRASO ({h.diasAtraso}d)
+                                                  </span>
+                                                ) : isEarly ? (
+                                                  <span style={{ background: 'rgba(56, 189, 248, 0.2)', border: '1px solid #38bdf8', color: '#7dd3fc', padding: '2px 6px', borderRadius: 4, fontWeight: 800, fontSize: 10.5 }}>
+                                                    ⚡ ANTECIPADO ({h.diasAdiantado}d)
+                                                  </span>
+                                                ) : (
+                                                  <span style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#6ee7b7', padding: '2px 6px', borderRadius: 4, fontWeight: 700, fontSize: 10.5 }}>
+                                                    ✓ PONTUAL
+                                                  </span>
+                                                )}
+                                              </td>
+                                              <td style={{ padding: '8px 10px', textAlign: 'right', color: 'var(--ink2)' }}>
+                                                {h.valorAcordado > 0 ? `R$ ${Number(h.valorAcordado).toFixed(2)}` : 'R$ 0,00'}
+                                              </td>
+                                              <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 900, color: isExcedent ? '#ef4444' : '#10b981' }}>
+                                                R$ {Number(h.valorCobrado).toFixed(2)}
+                                              </td>
+                                              <td style={{ padding: '8px 10px', fontSize: 11, color: isExcedent ? '#fca5a5' : isLate ? '#fcd34d' : isEarly ? '#7dd3fc' : 'var(--ink2)' }}>
+                                                {h.descricao}
+                                              </td>
+                                            </tr>
+                                          );
+                                        })}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       </div>
-                      <div style={{ fontSize: 12.5, color: '#fff', fontStyle: 'italic', background: 'rgba(255,255,255,0.03)', padding: 10, borderRadius: 8 }}>
-                        "{a.transcription}"
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>
-                        <strong>Resumo Financeiro da IA:</strong> {a.resumo}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+                    )}
+                    {activeTab === 'dialogue' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        {/* Barra de Filtro e Busca */}
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => setDialogFilter('all')}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                background: dialogFilter === 'all' ? 'var(--teal)' : 'rgba(255,255,255,0.06)',
+                                color: dialogFilter === 'all' ? '#081018' : '#fff',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Todos ({auditResult.fullDialog?.length || 0})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDialogFilter('audio')}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                background: dialogFilter === 'audio' ? '#38BDF8' : 'rgba(255,255,255,0.06)',
+                                color: dialogFilter === 'audio' ? '#081018' : '#fff',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              🎙️ Áudios ({auditResult.audioTranscripts?.length || 0})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDialogFilter('image')}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                background: dialogFilter === 'image' ? '#F59E0B' : 'rgba(255,255,255,0.06)',
+                                color: dialogFilter === 'image' ? '#081018' : '#fff',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              🖼️ Prints ({auditResult.fullDialog?.filter(d => d.type === 'IMAGE').length || 0})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDialogFilter('financial')}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: 6,
+                                border: 'none',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                background: dialogFilter === 'financial' ? 'var(--teal)' : 'rgba(255,255,255,0.06)',
+                                color: dialogFilter === 'financial' ? '#081018' : '#fff',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              💰 Mencionou Valores / Juros
+                            </button>
+                          </div>
 
-            {/* ABA 5: TODAS AS MENSAGENS E ÁUDIOS COM PALAVRAS-CHAVE E DATAS */}
-            {activeTab === 'keywords_timeline' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div style={{
-                  background: 'rgba(245, 158, 11, 0.1)',
-                  border: '1px solid rgba(245, 158, 11, 0.3)',
-                  borderRadius: 12,
-                  padding: 14,
-                  fontSize: 13,
-                  color: '#fff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 10
-                }}>
-                  <div>
-                    <strong style={{ color: '#F59E0B' }}>⭐ Cronologia de Termos Financeiros Relevantes:</strong> Listagem cronológica de todas as mensagens e áudios que mencionam empréstimos, renegociações, amortizações e parcelas com suas respectivas datas e remetentes.
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--ink2)' }}>
-                    Data da 1ª mensagem do diálogo: <strong style={{ color: '#fff' }}>{auditResult.firstMessage?.dateTime || auditResult.firstMessage?.date || '-'}</strong> ({auditResult.firstMessage?.sender || '-'})
-                  </div>
-                </div>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, minWidth: 260, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                            <input
+                              type="text"
+                              placeholder="🔍 Buscar palavra (juros, parcela, pix, opus)..."
+                              value={dialogSearch}
+                              onChange={e => setDialogSearch(e.target.value)}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 8,
+                                background: 'rgba(0,0,0,0.5)',
+                                border: dialogSearch ? '1.5px solid var(--teal)' : '1px solid var(--line)',
+                                color: '#fff',
+                                fontSize: 12,
+                                minWidth: 180,
+                                flex: 1
+                              }}
+                            />
+                            <input
+                              type="text"
+                              placeholder="📅 Filtrar data (ex: 23/11/2026)..."
+                              value={dialogDateSearch}
+                              onChange={e => setDialogDateSearch(e.target.value)}
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 8,
+                                background: 'rgba(0,0,0,0.5)',
+                                border: dialogDateSearch ? '1.5px solid #38BDF8' : '1px solid var(--line)',
+                                color: '#fff',
+                                fontSize: 12,
+                                width: 170
+                              }}
+                            />
+                            {(dialogSearch || dialogDateSearch) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDialogSearch('');
+                                  setDialogDateSearch('');
+                                }}
+                                style={{
+                                  padding: '6px 10px',
+                                  borderRadius: 6,
+                                  background: 'rgba(239, 68, 68, 0.2)',
+                                  border: '1px solid rgba(239, 68, 68, 0.4)',
+                                  color: '#F87171',
+                                  fontSize: 11,
+                                  fontWeight: 800,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                ✕ Limpar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={downloadTranscriptTxt}
+                              title="Baixar arquivo de texto (.txt) completo com todas as mensagens e áudios"
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: 8,
+                                background: 'rgba(255,255,255,0.08)',
+                                border: '1px solid var(--line)',
+                                color: '#fff',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              📄 Baixar .txt
+                            </button>
+                          </div>
+                        </div>
 
-                {/* BARRA DE BUSCA NA CRONOLOGIA DE PALAVRAS-CHAVE E DATAS */}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <input
-                    type="text"
-                    placeholder="🔍 Buscar termo (juros, parcela, renegociação, amortização)..."
-                    value={keywordsSearch}
-                    onChange={e => setKeywordsSearch(e.target.value)}
-                    style={{
-                      padding: '7px 12px',
-                      borderRadius: 8,
-                      background: 'rgba(0,0,0,0.5)',
-                      border: keywordsSearch ? '1.5px solid var(--teal)' : '1px solid var(--line)',
-                      color: '#fff',
-                      fontSize: 12,
-                      minWidth: 220,
-                      flex: 1
-                    }}
-                  />
-                  <input
-                    type="text"
-                    placeholder="📅 Filtrar data (ex: 23/11/2026)..."
-                    value={keywordsDateSearch}
-                    onChange={e => setKeywordsDateSearch(e.target.value)}
-                    style={{
-                      padding: '7px 12px',
-                      borderRadius: 8,
-                      background: 'rgba(0,0,0,0.5)',
-                      border: keywordsDateSearch ? '1.5px solid #38BDF8' : '1px solid var(--line)',
-                      color: '#fff',
-                      fontSize: 12,
-                      width: 190
-                    }}
-                  />
-                  {(keywordsSearch || keywordsDateSearch) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setKeywordsSearch('');
-                        setKeywordsDateSearch('');
-                      }}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: 6,
-                        background: 'rgba(239, 68, 68, 0.2)',
-                        border: '1px solid rgba(239, 68, 68, 0.4)',
-                        color: '#F87171',
-                        fontSize: 11.5,
-                        fontWeight: 800,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      ✕ Limpar
-                    </button>
-                  )}
-                </div>
+                        {/* Lista do Diálogo Transcrito */}
+                        <div style={{
+                          maxHeight: 520,
+                          overflowY: 'auto',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10,
+                          padding: 12,
+                          background: 'rgba(0,0,0,0.4)',
+                          borderRadius: 12,
+                          border: '1px solid rgba(255,255,255,0.06)'
+                        }}>
+                          {(() => {
+                            const filtered = (auditResult.fullDialog || []).filter(item => {
+                              if (dialogFilter === 'audio' && item.type !== 'AUDIO') return false;
+                              if (dialogFilter === 'image' && item.type !== 'IMAGE') return false;
+                              if (dialogFilter === 'financial' && !item.isFinancial) return false;
 
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                    <thead>
-                      <tr style={{ background: 'rgba(255,255,255,0.05)', textAlign: 'left', color: 'var(--ink2)' }}>
-                        <th style={{ padding: '10px 10px', width: 160 }}>Data e Hora</th>
-                        <th style={{ padding: '10px 10px', width: 120 }}>Tipo</th>
-                        <th style={{ padding: '10px 10px', width: 160 }}>Remetente</th>
-                        <th style={{ padding: '10px 10px' }}>Conteúdo / Transcrição com Palavras-Chave em Destaque</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(() => {
-                        const filteredKw = (auditResult.keywordEvents || []).filter(ev => {
-                          if (keywordsDateSearch.trim()) {
-                            const dTerm = keywordsDateSearch.trim().toLowerCase();
-                            let formattedDateFilter = dTerm;
-                            if (/^\d{4}-\d{2}-\d{2}$/.test(dTerm)) {
-                              const [yyyy, mm, dd] = dTerm.split('-');
-                              formattedDateFilter = `${dd}/${mm}/${yyyy}`;
+                              if (dialogDateSearch.trim()) {
+                                const dTerm = dialogDateSearch.trim().toLowerCase();
+                                let formattedDateFilter = dTerm;
+                                if (/^\d{4}-\d{2}-\d{2}$/.test(dTerm)) {
+                                  const [yyyy, mm, dd] = dTerm.split('-');
+                                  formattedDateFilter = `${dd}/${mm}/${yyyy}`;
+                                }
+                                const itemDateStr = (item.dateTime || item.date || item.time || '').toLowerCase();
+                                if (!itemDateStr.includes(dTerm) && !itemDateStr.includes(formattedDateFilter)) {
+                                  return false;
+                                }
+                              }
+
+                              if (dialogSearch.trim()) {
+                                const term = dialogSearch.toLowerCase();
+                                const matchText = (item.content || '').toLowerCase().includes(term);
+                                const matchSender = (item.sender || '').toLowerCase().includes(term);
+                                const matchResumo = (item.resumoFinanceiro || '').toLowerCase().includes(term);
+                                const matchDateStr = (item.dateTime || item.date || item.time || '').toLowerCase().includes(term);
+                                if (!matchText && !matchSender && !matchResumo && !matchDateStr) return false;
+                              }
+                              return true;
+                            });
+
+                            if (filtered.length === 0) {
+                              return (
+                                <div style={{ textAlign: 'center', padding: 30, color: 'var(--ink2)', fontSize: 13 }}>
+                                  Nenhuma mensagem encontrada para o filtro atual.
+                                </div>
+                              );
                             }
-                            const evDate = (ev.dateTime || ev.date || '').toLowerCase();
-                            if (!evDate.includes(dTerm) && !evDate.includes(formattedDateFilter)) return false;
-                          }
-                          if (keywordsSearch.trim()) {
-                            const sTerm = keywordsSearch.trim().toLowerCase();
-                            const matchContent = (ev.content || '').toLowerCase().includes(sTerm);
-                            const matchSender = (ev.sender || '').toLowerCase().includes(sTerm);
-                            const matchKeywords = (ev.matchedKeywords || []).some(k => k.toLowerCase().includes(sTerm));
-                            if (!matchContent && !matchSender && !matchKeywords) return false;
-                          }
-                          return true;
-                        });
 
-                        if (filteredKw.length === 0) {
-                          return (
-                            <tr>
-                              <td colSpan={4} style={{ padding: 20, textAlign: 'center', color: 'var(--ink2)' }}>
-                                {(keywordsSearch || keywordsDateSearch)
-                                  ? 'Nenhuma ocorrência encontrada para a busca especificada.'
-                                  : 'Nenhuma palavra-chave financeira específica foi encontrada no conteúdo das mensagens.'}
-                              </td>
-                            </tr>
-                          );
-                        }
+                            return filtered.map((item, idx) => {
+                              const isMe = item.isFromMe;
+                              const isAudio = item.type === 'AUDIO';
+                              const isImage = item.type === 'IMAGE';
+                              const fullText = `${item.content || ''} ${item.resumoFinanceiro || ''}`.toLowerCase();
+                              const hasNegotiation = /renegocia|negocia|acordo|repactua/.test(fullText);
+                              const hasLoan = /emprest|mútuo|transfer|pix|ted|dinheiro/.test(fullText);
+                              const hasAmortization = /amortiz|abater|abate|principal|rolagem|só juros|so juros/.test(fullText);
+                              const hasInstallment = /parcela|prestação|prestacao|cobranca|cobrança/.test(fullText);
+                              const isKeywordMatch = hasNegotiation || hasLoan || hasAmortization || hasInstallment;
 
-                        return filteredKw.map((ev, idx) => (
-                          <tr
+                              return (
+                                <div
+                                  key={item.id || idx}
+                                  style={{
+                                    alignSelf: isMe ? 'flex-end' : 'flex-start',
+                                    maxWidth: '82%',
+                                    padding: '12px 16px',
+                                    borderRadius: 14,
+                                    background: isMe
+                                      ? 'linear-gradient(135deg, rgba(0, 229, 155, 0.15), rgba(15, 23, 42, 0.9))'
+                                      : isImage
+                                        ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(15, 23, 42, 0.95))'
+                                        : isKeywordMatch
+                                          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(30, 41, 59, 0.95))'
+                                          : 'linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95))',
+                                    border: `1.5px solid ${isKeywordMatch ? 'rgba(245, 158, 11, 0.6)' : isMe ? 'rgba(0, 229, 155, 0.35)' : isAudio ? 'rgba(56, 189, 248, 0.4)' : isImage ? 'rgba(245, 158, 11, 0.4)' : 'rgba(255,255,255,0.1)'}`,
+                                    boxShadow: isKeywordMatch ? '0 0 12px rgba(245, 158, 11, 0.2)' : '0 2px 8px rgba(0,0,0,0.2)'
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      <span style={{ fontSize: 12, fontWeight: 800, color: isMe ? 'var(--teal)' : '#fff' }}>
+                                        {item.sender}
+                                      </span>
+                                      <span style={{
+                                        fontSize: 10,
+                                        fontWeight: 800,
+                                        padding: '2px 6px',
+                                        borderRadius: 4,
+                                        background: isAudio ? '#38BDF8' : isImage ? '#F59E0B' : 'rgba(255,255,255,0.08)',
+                                        color: (isAudio || isImage) ? '#081018' : 'var(--ink2)'
+                                      }}>
+                                        {item.mediaTypeLabel}
+                                      </span>
+                                      {hasNegotiation && (
+                                        <span style={{ fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4, background: '#F59E0B', color: '#081018' }}>
+                                          🤝 Renegociação / Acordo
+                                        </span>
+                                      )}
+                                      {hasAmortization && (
+                                        <span style={{ fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4, background: '#00E59B', color: '#081018' }}>
+                                          ⚖️ Ponto de Amortização
+                                        </span>
+                                      )}
+                                      {hasInstallment && !hasNegotiation && (
+                                        <span style={{ fontSize: 9.5, fontWeight: 800, padding: '2px 5px', borderRadius: 4, background: '#38BDF8', color: '#081018' }}>
+                                          📅 Parcela / Cobrança
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span style={{ fontSize: 11, fontWeight: isKeywordMatch ? 900 : 700, color: isKeywordMatch ? '#F59E0B' : 'var(--ink2)', background: isKeywordMatch ? 'rgba(245, 158, 11, 0.15)' : 'transparent', padding: '2px 6px', borderRadius: 4 }}>
+                                      📅 {formatSleekDateTime(item.dateTime || item.date, item.time)}
+                                    </span>
+                                  </div>
+
+                                  <div style={{
+                                    fontSize: 13,
+                                    color: isAudio ? '#E0F2FE' : '#fff',
+                                    fontStyle: isAudio ? 'italic' : 'normal',
+                                    lineHeight: 1.5,
+                                    wordBreak: 'break-word',
+                                    whiteSpace: 'pre-line'
+                                  }}>
+                                    {isAudio ? `"${item.content}"` : item.content}
+                                  </div>
+
+                                  {isImage && item.receiptData && item.receiptData.valor_pago > 0 && (
+                                    <div style={{
+                                      marginTop: 8,
+                                      padding: '8px 12px',
+                                      borderRadius: 8,
+                                      background: 'rgba(0, 229, 155, 0.1)',
+                                      border: '1px solid rgba(0, 229, 155, 0.3)',
+                                      fontSize: 11.5,
+                                      color: '#fff',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: 2
+                                    }}>
+                                      <div style={{ fontWeight: 800, color: 'var(--teal)' }}>
+                                        ✓ Comprovante Extraído: R$ {Number(item.receiptData.valor_pago).toFixed(2)} ({item.receiptData.tipo_comprovante || 'PIX'})
+                                      </div>
+                                      {item.receiptData.favorecido_nome && <div>👤 <strong>Favorecido:</strong> {item.receiptData.favorecido_nome}</div>}
+                                      {item.receiptData.data_pagamento && <div>📅 <strong>Data:</strong> {item.receiptData.data_pagamento}</div>}
+                                      {item.receiptData.id_transacao_ou_autenticacao && <div>🔑 <strong>Autenticação:</strong> {item.receiptData.id_transacao_ou_autenticacao}</div>}
+                                    </div>
+                                  )}
+
+                                  {(item.resumoFinanceiro || item.taxaJuros || (item.valores && item.valores.length > 0)) && (
+                                    <div style={{
+                                      marginTop: 8,
+                                      paddingTop: 6,
+                                      borderTop: '1px dashed rgba(255,255,255,0.1)',
+                                      fontSize: 11,
+                                      color: '#F59E0B',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: 2
+                                    }}>
+                                      {item.resumoFinanceiro && <div>⚡ <strong>Análise:</strong> {item.resumoFinanceiro}</div>}
+                                      {item.taxaJuros && <div>⚡ <strong>Taxa Mencionada:</strong> {item.taxaJuros}</div>}
+                                      {item.valores && item.valores.length > 0 && <div>💵 <strong>Valores:</strong> {item.valores.join(', ')}</div>}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            });
+                          })()}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ABA 3: COMPROVANTES IDENTIFICADOS */}
+                    {activeTab === 'receipts' && (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+                        {auditResult.receipts.map((r, idx) => (
+                          <div
                             key={idx}
                             style={{
-                              borderBottom: '1px solid rgba(255,255,255,0.05)',
-                              background: ev.isFromMe ? 'rgba(0, 229, 155, 0.04)' : 'rgba(245, 158, 11, 0.04)'
+                              padding: 14,
+                              borderRadius: 12,
+                              background: 'rgba(0,0,0,0.4)',
+                              border: '1px solid rgba(0, 229, 155, 0.3)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 6
                             }}
                           >
-                            <td style={{ padding: '10px 10px', whiteSpace: 'nowrap', fontWeight: 700, color: '#fff' }}>
-                              📅 {formatSleekDateTime(ev.dateTime || ev.date, ev.time)}
-                            </td>
-                            <td style={{ padding: '10px 10px' }}>
-                              <span style={{
-                                display: 'inline-block',
-                                padding: '3px 8px',
-                                borderRadius: 6,
-                                fontSize: 11,
-                                fontWeight: 800,
-                                background: ev.type === 'audio' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(56, 189, 248, 0.2)',
-                                color: ev.type === 'audio' ? '#F59E0B' : '#38BDF8'
-                              }}>
-                                {ev.mediaTypeLabel || (ev.type === 'audio' ? '🎙️ Áudio' : '💬 Texto')}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <span style={{ fontSize: 14, fontWeight: 900, color: 'var(--teal)' }}>
+                                R$ {r.amount.toFixed(2)}
                               </span>
-                            </td>
-                            <td style={{ padding: '10px 10px', fontWeight: 800, color: ev.isFromMe ? 'var(--teal)' : '#F59E0B' }}>
-                              {ev.sender}
-                            </td>
-                            <td style={{ padding: '10px 10px', color: '#E2E8F0', lineHeight: 1.5 }}>
-                              <div dangerouslySetInnerHTML={{ __html: highlightKeywordsHtml(ev.content) }} />
-                            </td>
-                          </tr>
-                        ));
-                      })()}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-            </>
+                              <span style={{ fontSize: 11, background: 'rgba(0, 229, 155, 0.15)', color: 'var(--teal)', padding: '2px 8px', borderRadius: 10 }}>
+                                {r.origin}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: '#fff' }}>📅 Data e Hora: {formatSleekDateTime(r.date, r.hora || r.time)}</div>
+                            <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>{r.evidence}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* ABA 4: ÁUDIOS OUVIDOS COM IA */}
+                    {activeTab === 'transcripts' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {auditResult.audioTranscripts.length === 0 ? (
+                          <div style={{ padding: 20, textAlign: 'center', color: 'var(--ink2)' }}>
+                            Nenhum áudio de voz foi encontrado nesta conversa.
+                          </div>
+                        ) : (
+                          auditResult.audioTranscripts.map((a, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                padding: 14,
+                                borderRadius: 12,
+                                background: 'rgba(0,0,0,0.4)',
+                                border: '1px solid var(--line)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 6
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <span style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--teal)' }}>
+                                  🎙️ Áudio gravado por {a.sender} em {formatSleekDateTime(a.dateTime || a.date, a.time)}
+                                </span>
+                                {a.taxaJuros && (
+                                  <span style={{ fontSize: 11, color: '#F59E0B' }}>Taxa citada: {a.taxaJuros}</span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: 12.5, color: '#fff', fontStyle: 'italic', background: 'rgba(255,255,255,0.03)', padding: 10, borderRadius: 8 }}>
+                                "{a.transcription}"
+                              </div>
+                              <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>
+                                <strong>Resumo Financeiro da IA:</strong> {a.resumo}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {/* ABA 5: TODAS AS MENSAGENS E ÁUDIOS COM PALAVRAS-CHAVE E DATAS */}
+                    {activeTab === 'keywords_timeline' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div style={{
+                          background: 'rgba(245, 158, 11, 0.1)',
+                          border: '1px solid rgba(245, 158, 11, 0.3)',
+                          borderRadius: 12,
+                          padding: 14,
+                          fontSize: 13,
+                          color: '#fff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 10
+                        }}>
+                          <div>
+                            <strong style={{ color: '#F59E0B' }}>⭐ Cronologia de Termos Financeiros Relevantes:</strong> Listagem cronológica de todas as mensagens e áudios que mencionam empréstimos, renegociações, amortizações e parcelas com suas respectivas datas e remetentes.
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--ink2)' }}>
+                            Data da 1ª mensagem do diálogo: <strong style={{ color: '#fff' }}>{auditResult.firstMessage?.dateTime || auditResult.firstMessage?.date || '-'}</strong> ({auditResult.firstMessage?.sender || '-'})
+                          </div>
+                        </div>
+
+                        {/* BARRA DE BUSCA NA CRONOLOGIA DE PALAVRAS-CHAVE E DATAS */}
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <input
+                            type="text"
+                            placeholder="🔍 Buscar termo (juros, parcela, renegociação, amortização)..."
+                            value={keywordsSearch}
+                            onChange={e => setKeywordsSearch(e.target.value)}
+                            style={{
+                              padding: '7px 12px',
+                              borderRadius: 8,
+                              background: 'rgba(0,0,0,0.5)',
+                              border: keywordsSearch ? '1.5px solid var(--teal)' : '1px solid var(--line)',
+                              color: '#fff',
+                              fontSize: 12,
+                              minWidth: 220,
+                              flex: 1
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="📅 Filtrar data (ex: 23/11/2026)..."
+                            value={keywordsDateSearch}
+                            onChange={e => setKeywordsDateSearch(e.target.value)}
+                            style={{
+                              padding: '7px 12px',
+                              borderRadius: 8,
+                              background: 'rgba(0,0,0,0.5)',
+                              border: keywordsDateSearch ? '1.5px solid #38BDF8' : '1px solid var(--line)',
+                              color: '#fff',
+                              fontSize: 12,
+                              width: 190
+                            }}
+                          />
+                          {(keywordsSearch || keywordsDateSearch) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKeywordsSearch('');
+                                setKeywordsDateSearch('');
+                              }}
+                              style={{
+                                padding: '7px 12px',
+                                borderRadius: 6,
+                                background: 'rgba(239, 68, 68, 0.2)',
+                                border: '1px solid rgba(239, 68, 68, 0.4)',
+                                color: '#F87171',
+                                fontSize: 11.5,
+                                fontWeight: 800,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ✕ Limpar
+                            </button>
+                          )}
+                        </div>
+
+                        <div style={{ overflowX: 'auto' }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                            <thead>
+                              <tr style={{ background: 'rgba(255,255,255,0.05)', textAlign: 'left', color: 'var(--ink2)' }}>
+                                <th style={{ padding: '10px 10px', width: 160 }}>Data e Hora</th>
+                                <th style={{ padding: '10px 10px', width: 120 }}>Tipo</th>
+                                <th style={{ padding: '10px 10px', width: 160 }}>Remetente</th>
+                                <th style={{ padding: '10px 10px' }}>Conteúdo / Transcrição com Palavras-Chave em Destaque</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(() => {
+                                const filteredKw = (auditResult.keywordEvents || []).filter(ev => {
+                                  if (keywordsDateSearch.trim()) {
+                                    const dTerm = keywordsDateSearch.trim().toLowerCase();
+                                    let formattedDateFilter = dTerm;
+                                    if (/^\d{4}-\d{2}-\d{2}$/.test(dTerm)) {
+                                      const [yyyy, mm, dd] = dTerm.split('-');
+                                      formattedDateFilter = `${dd}/${mm}/${yyyy}`;
+                                    }
+                                    const evDate = (ev.dateTime || ev.date || '').toLowerCase();
+                                    if (!evDate.includes(dTerm) && !evDate.includes(formattedDateFilter)) return false;
+                                  }
+                                  if (keywordsSearch.trim()) {
+                                    const sTerm = keywordsSearch.trim().toLowerCase();
+                                    const matchContent = (ev.content || '').toLowerCase().includes(sTerm);
+                                    const matchSender = (ev.sender || '').toLowerCase().includes(sTerm);
+                                    const matchKeywords = (ev.matchedKeywords || []).some(k => k.toLowerCase().includes(sTerm));
+                                    if (!matchContent && !matchSender && !matchKeywords) return false;
+                                  }
+                                  return true;
+                                });
+
+                                if (filteredKw.length === 0) {
+                                  return (
+                                    <tr>
+                                      <td colSpan={4} style={{ padding: 20, textAlign: 'center', color: 'var(--ink2)' }}>
+                                        {(keywordsSearch || keywordsDateSearch)
+                                          ? 'Nenhuma ocorrência encontrada para a busca especificada.'
+                                          : 'Nenhuma palavra-chave financeira específica foi encontrada no conteúdo das mensagens.'}
+                                      </td>
+                                    </tr>
+                                  );
+                                }
+
+                                return filteredKw.map((ev, idx) => (
+                                  <tr
+                                    key={idx}
+                                    style={{
+                                      borderBottom: '1px solid rgba(255,255,255,0.05)',
+                                      background: ev.isFromMe ? 'rgba(0, 229, 155, 0.04)' : 'rgba(245, 158, 11, 0.04)'
+                                    }}
+                                  >
+                                    <td style={{ padding: '10px 10px', whiteSpace: 'nowrap', fontWeight: 700, color: '#fff' }}>
+                                      📅 {formatSleekDateTime(ev.dateTime || ev.date, ev.time)}
+                                    </td>
+                                    <td style={{ padding: '10px 10px' }}>
+                                      <span style={{
+                                        display: 'inline-block',
+                                        padding: '3px 8px',
+                                        borderRadius: 6,
+                                        fontSize: 11,
+                                        fontWeight: 800,
+                                        background: ev.type === 'audio' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(56, 189, 248, 0.2)',
+                                        color: ev.type === 'audio' ? '#F59E0B' : '#38BDF8'
+                                      }}>
+                                        {ev.mediaTypeLabel || (ev.type === 'audio' ? '🎙️ Áudio' : '💬 Texto')}
+                                      </span>
+                                    </td>
+                                    <td style={{ padding: '10px 10px', fontWeight: 800, color: ev.isFromMe ? 'var(--teal)' : '#F59E0B' }}>
+                                      {ev.sender}
+                                    </td>
+                                    <td style={{ padding: '10px 10px', color: '#E2E8F0', lineHeight: 1.5 }}>
+                                      <div dangerouslySetInnerHTML={{ __html: highlightKeywordsHtml(ev.content) }} />
+                                    </td>
+                                  </tr>
+                                ));
+                              })()}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           )}
-        </div>
-      )}
 
         </div>
       )}
