@@ -287,9 +287,10 @@ function buildDynamicContractsFromMentions(mentions = []) {
 
       // Mesmo contrato se:
       // (a) Mesmo valor de parcela (±2%) na mesma janela temporal, OU
-      // (b) Mesma instituição específica (ex: Cartão Renner) + mesmo N + variação de valor até 10% (detecta valor inflado!)
+      // (b) Mesma instituição ESPECÍFICA (nunca rótulo genérico 'Renovação'/'Empréstimo' que mistura Nubank com BB!) + mesmo N + variação de valor até 10%
       const valMatches = valDiffPct <= 0.02;
-      const inflatedSameInst = sameInst && m.nTotal === c.baseN && valDiffPct <= 0.10;
+      const isSpecificBankInst = sameInst && !/^(empr[eé]stimo|renova[çc][aã]o)$/i.test(c.institution || '');
+      const inflatedSameInst = isSpecificBankInst && m.nTotal === c.baseN && valDiffPct <= 0.10;
       if (!valMatches && !inflatedSameInst) continue;
 
       // Evita juntar contratos de instituições explicitamente conflitantes (ex: BB vs Pan, Renovação vs Vagner)

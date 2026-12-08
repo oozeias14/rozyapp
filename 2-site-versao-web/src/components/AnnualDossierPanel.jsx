@@ -335,17 +335,96 @@ export default function AnnualDossierPanel({
                       lineHeight: 1.5
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 5 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <strong style={{ color: '#FCD34D', fontSize: 13 }}>📅 {r.dateBr} ({r.time}) — {r.titulo}</strong>
                         <span style={{ padding: '2px 7px', borderRadius: 5, background: 'rgba(16,185,129,0.2)', color: '#34D399', fontSize: 10.5, fontWeight: 800 }}>
                           ✅ CONCRETIZADA E COBRADA
                         </span>
+                        {r.qtdEmprestimosJuntados > 0 && (
+                          <span style={{ padding: '2px 7px', borderRadius: 5, background: 'rgba(56,189,248,0.2)', color: '#7DD3FC', fontSize: 10.5, fontWeight: 800 }}>
+                            🔗 {r.qtdEmprestimosJuntados} empréstimo(s) juntado(s)
+                          </span>
+                        )}
                       </div>
                       <span style={{ fontWeight: 800, color: '#FDA4AF' }}>
                         Mensal: {r.valorMensalAntes > 0 ? `R$ ${fmtMoney(r.valorMensalAntes)} → ` : ''}R$ {fmtMoney(r.valorMensalDepois)}/mês
                       </span>
                     </div>
+
+                    {/* RAIO-X DOS EMPRÉSTIMOS DE ORIGEM QUE FORAM JUNTADOS NESTA RENEGOCIAÇÃO */}
+                    {Array.isArray(r.emprestimosOrigem) && r.emprestimosOrigem.length > 0 && (
+                      <div style={{ margin: '8px 0', background: 'rgba(0,0,0,0.32)', border: '1px solid rgba(56,189,248,0.25)', borderRadius: 8, padding: '8px 10px' }}>
+                        <div style={{ fontSize: 11, fontWeight: 900, color: '#7DD3FC', marginBottom: 5 }}>
+                          📋 Origem Exata — {r.emprestimosOrigem.length} item(ns) que compõem esta renegociação:
+                        </div>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.2 }}>
+                          <thead>
+                            <tr style={{ color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.1)', textAlign: 'left' }}>
+                              <th style={{ padding: '4px 6px' }}>Empréstimo de Origem</th>
+                              <th style={{ padding: '4px 6px', textAlign: 'center' }}>Data Origem</th>
+                              <th style={{ padding: '4px 6px', textAlign: 'right' }}>Principal Orig.</th>
+                              <th style={{ padding: '4px 6px' }}>Condição / Pagas Antes</th>
+                              <th style={{ padding: '4px 6px', textAlign: 'right' }}>Já Pago Antes</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {r.emprestimosOrigem.map((orig, oIdx) => (
+                              <tr key={oIdx} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                                <td style={{ padding: '4px 6px', color: '#fff', fontWeight: 700 }}>{orig.nome}</td>
+                                <td style={{ padding: '4px 6px', textAlign: 'center', color: '#CBD5E1' }}>{orig.dataOrigem}</td>
+                                <td style={{ padding: '4px 6px', textAlign: 'right', color: '#38BDF8', fontWeight: 800 }}>R$ {fmtMoney(orig.principalOriginal)}</td>
+                                <td style={{ padding: '4px 6px', color: '#CBD5E1' }}>{orig.condicaoPactuada} • <strong style={{ color: '#A7F3D0' }}>{orig.parcelasPagasAntes}</strong></td>
+                                <td style={{ padding: '4px 6px', textAlign: 'right', color: '#34D399', fontWeight: 800 }}>R$ {fmtMoney(orig.valorPagoAntes)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {/* QUADRO DE FECHAMENTO: DESCONTO DEVIDO × DESCONTO DADO × INDEVIDO */}
+                    {r.formulaFechamento && (
+                      <div style={{
+                        margin: '8px 0',
+                        padding: '8px 11px',
+                        borderRadius: 8,
+                        background: 'rgba(244, 63, 94, 0.12)',
+                        border: '1px solid rgba(244, 63, 94, 0.35)',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                        gap: 8
+                      }}>
+                        <div>
+                          <div style={{ fontSize: 10, color: '#94A3B8', fontWeight: 800 }}>ORIGEM (PRINCIPAL)</div>
+                          <div style={{ fontSize: 13, color: '#38BDF8', fontWeight: 900 }}>R$ {fmtMoney(r.valorTotalOrigemPrincipal)}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: '#A7F3D0', fontWeight: 800 }}>DESCONTO DEVIDO (JÁ PAGO)</div>
+                          <div style={{ fontSize: 13, color: '#34D399', fontWeight: 900 }}>R$ {fmtMoney(r.descontoDevidoAmortizacao)}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: '#BAE6FD', fontWeight: 800 }}>SALDO DEVIDO REAL</div>
+                          <div style={{ fontSize: 13, color: '#fff', fontWeight: 900 }}>R$ {fmtMoney(r.saldoDevidoReal)}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: '#FDE68A', fontWeight: 800 }}>COBRADO PELA ESTELA</div>
+                          <div style={{ fontSize: 13, color: '#FBBF24', fontWeight: 900 }}>R$ {fmtMoney(r.valorRenegociadoCobradoEstela)}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: '#CBD5E1', fontWeight: 800 }}>DESCONTO DADO ESTELA</div>
+                          <div style={{ fontSize: 13, color: r.descontoEfetivamenteDadoEstela > 0 ? '#FCD34D' : '#FB7185', fontWeight: 900 }}>R$ {fmtMoney(r.descontoEfetivamenteDadoEstela)}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: '#FDA4AF', fontWeight: 800 }}>COBRADO INDEVIDO</div>
+                          <div style={{ fontSize: 13.5, color: '#FB7185', fontWeight: 900 }}>R$ {fmtMoney(r.valorCobradoIndevido)}</div>
+                        </div>
+                        <div style={{ gridColumn: '1 / -1', fontSize: 11, color: '#FECDD3', borderTop: '1px solid rgba(244,63,94,0.25)', paddingTop: 5 }}>
+                          <strong>🧮 Fechamento da conta:</strong> {r.formulaFechamento}
+                        </div>
+                      </div>
+                    )}
+
                     <div><strong style={{ color: '#7DD3FC' }}>De onde partiu:</strong> {r.deOndePartiu}</div>
                     <div style={{ marginTop: 3 }}><strong style={{ color: '#A7F3D0' }}>Como ocorreu:</strong> {r.comoOcorreu}</div>
                     {r.provaExecucao && (
@@ -354,9 +433,6 @@ export default function AnnualDossierPanel({
                     <div style={{ marginTop: 5, display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 11.5, color: '#CBD5E1' }}>
                       <span>• <strong>Antes:</strong> {r.parcelasAntes}</span>
                       <span>• <strong>Depois:</strong> {r.parcelasDepois}</span>
-                      {r.diferencaNominal > 0 && (
-                        <span style={{ color: '#FB7185', fontWeight: 800 }}>• Diferença nominal: +R$ {fmtMoney(r.diferencaNominal)}</span>
-                      )}
                     </div>
                     <div style={{ marginTop: 5, fontSize: 11, color: '#94A3B8', fontStyle: 'italic' }}>
                       Prova literal: {r.evidenciaLiteral}

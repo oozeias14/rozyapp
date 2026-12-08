@@ -914,8 +914,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. Parcela a Parcela até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
     <div class="callout warn">
       Foram auditados <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong>.${m.withoutFivePctInterest
-        ? ` No modo <strong>SEM OS 5% (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
-        : ` Aplicando <strong>JUROS COMPOSTOS (5% a.m. — juro sobre juro, parcela a parcela a partir do vencimento logo após a última parcela justa, acumulando mês a mês até ${escHtml(m.parcelasEsticadasRefBr)})</strong>, sem dobra, os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, elevando o total atualizado para <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>.`}
+      ? ` No modo <strong>SEM OS 5% (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
+      : ` Aplicando <strong>JUROS COMPOSTOS (5% a.m. — juro sobre juro, parcela a parcela a partir do vencimento logo após a última parcela justa, acumulando mês a mês até ${escHtml(m.parcelasEsticadasRefBr)})</strong>, sem dobra, os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, elevando o total atualizado para <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>.`}
     </div>
     <table class="compact">
       <thead>
@@ -934,26 +934,26 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </thead>
       <tbody>
         ${m.irregularContracts.map((c, i) => {
-    const nNeg = c.parcelasNegociadas ?? c.qtdNegociada ?? c.qtdPactuada ?? '-';
-    const vNeg = Number(c.valorParcelaNegociado ?? c.valorParcelaNegociada ?? c.valorParcela ?? 0);
-    const nCob = c.parcelasCobradas ?? c.qtdCobrada ?? '-';
-    const vCob = Number(c.valorParcelaCobrado ?? c.valorParcelaCobrada ?? vNeg);
-    const origLabel = `${nNeg}x R$ ${fmtMoney(vNeg)}`;
-    const billLabel = `${nCob}x R$ ${fmtMoney(vCob)}`;
-    const extraQtd = Number(c.parcelasExcedentes || 0);
-    const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
-    const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
-    const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
-    const dias = Number(c.diasCorridosAteHoje || 0);
-    const meses = Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-    const ultJusta = c.dataUltimaParcelaJustaBr || c.dataNegociacaoBr || '-';
-    const primExtra = c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr || '-';
-    const subParcHtml = Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0
-      ? `<div style="font-size:6.5pt;color:#475569;margin-top:2px;line-height:1.35;">${c.parcelasExtrasDetalhadas.map(p =>
-          `<strong>${escHtml(p.labelParcela.replace(/ \(Extra #\d+\)/, ''))}</strong> (${escHtml(p.dataVencimentoBr)}): R$ ${fmtMoney(p.valorNominal)}${!m.withoutFivePctInterest ? ` → <strong>R$ ${fmtMoney(p.valorAtualizadoHoje)}</strong>` : ''}`
-        ).join(' • ')}</div>`
-      : '';
-    return `
+        const nNeg = c.parcelasNegociadas ?? c.qtdNegociada ?? c.qtdPactuada ?? '-';
+        const vNeg = Number(c.valorParcelaNegociado ?? c.valorParcelaNegociada ?? c.valorParcela ?? 0);
+        const nCob = c.parcelasCobradas ?? c.qtdCobrada ?? '-';
+        const vCob = Number(c.valorParcelaCobrado ?? c.valorParcelaCobrada ?? vNeg);
+        const origLabel = `${nNeg}x R$ ${fmtMoney(vNeg)}`;
+        const billLabel = `${nCob}x R$ ${fmtMoney(vCob)}`;
+        const extraQtd = Number(c.parcelasExcedentes || 0);
+        const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
+        const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
+        const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+        const dias = Number(c.diasCorridosAteHoje || 0);
+        const meses = Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+        const ultJusta = c.dataUltimaParcelaJustaBr || c.dataNegociacaoBr || '-';
+        const primExtra = c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr || '-';
+        const subParcHtml = Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0
+          ? `<div style="font-size:6.5pt;color:#475569;margin-top:2px;line-height:1.35;">${c.parcelasExtrasDetalhadas.map(p =>
+            `<strong>${escHtml(p.labelParcela.replace(/ \(Extra #\d+\)/, ''))}</strong> (${escHtml(p.dataVencimentoBr)}): R$ ${fmtMoney(p.valorNominal)}${!m.withoutFivePctInterest ? ` → <strong>R$ ${fmtMoney(p.valorAtualizadoHoje)}</strong>` : ''}`
+          ).join(' • ')}</div>`
+          : '';
+        return `
             <tr>
               <td class="ctr"><strong>${i + 1}</strong></td>
               <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong>${subParcHtml}</td>
@@ -967,7 +967,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
               <td class="num" style="color:#047857;"><strong>R$ ${fmtMoney(totalComp)}</strong></td>
             </tr>
           `;
-  }).join('')}
+      }).join('')}
       </tbody>
       <tfoot>
         <tr>
@@ -991,38 +991,44 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
   const renegociacoesVerificadasHtml = dossierAmorts.length > 0 ? `
     <div class="sec-title"><span class="sec-num">03B</span> Auditoria Verificada das Renegociações &amp; Amortizações (${dossierRenegs.length}/${dossierRenegs.length} Conferidas no WhatsApp)</div>
     <div class="callout danger">
-      <strong>Verificação Documental &amp; Matemática Concluída:</strong> Todas as <strong>${dossierRenegs.length} renegociações realmente ocorreram e foram cobradas</strong> por ${escHtml(m.targetName)} (comprovadas por progressão literal k/N nas tabelas mensais do WhatsApp). Em <strong>${qtdOmitTotal} delas a amortização foi 100% OMITIDA (R$ 0,00 abatidos)</strong>${qtdParcialInf > 0 ? ` e em <strong>${qtdParcialInf} foi PARCIAL ÍNFIMA (apenas R$ 400,00 abatidos de R$ 32.750,00 já pagos em 5/11 ok no Jhony R$ 50k)</strong>` : ''}. Todos os cálculos foram auditados contra o histórico literal (incluindo correção do Jhony 5/11 = R$ 32.750,00 e contagem literal de 17 meses do Empréstimo Direto Stella = R$ 28.292,00), apurando <strong>R$ ${fmtMoney(totalAmortOmitidasVerif)} em amortizações omitidas (valor nominal)</strong>.
+      <strong>Raio-X Contábil Verificado (Origem × Desconto Devido × Cobrado Indevido — Sem Duplicidade):</strong> Todas as <strong>${dossierRenegs.length} renegociações realmente ocorreram e foram cobradas</strong> por ${escHtml(m.targetName)}. Cada linha abaixo discrimina quantos empréstimos foram juntados, o capital original, o <strong>desconto devido</strong> pelo que já foi pago antes, o <strong>saldo devido real</strong>, o valor cobrado por ${escHtml(m.targetName)}, o desconto efetivamente dado (${qtdOmitTotal} com <strong>R$ 0,00</strong>${qtdParcialInf > 0 ? ` e ${qtdParcialInf} com apenas <strong>R$ 400,00</strong>` : ''}) e o <strong>valor cobrado indevidamente</strong>, fechando exatamente no centavo em <strong>R$ ${fmtMoney(totalAmortOmitidasVerif)}</strong>.
     </div>
     <table class="compact">
       <thead>
         <tr>
-          <th class="ctr" width="9%">Data</th>
-          <th width="34%">Renegociação &amp; Comprovação Real</th>
-          <th class="ctr" width="13%">Execução / Amort.</th>
-          <th class="num" width="11%">Já Pago</th>
-          <th class="num" width="11%">Saldo Real</th>
-          <th class="num" width="11%">Cobrado</th>
-          <th class="num" width="11%">Omitido</th>
+          <th class="ctr" width="8%">Data</th>
+          <th width="36%">Renegociação, Empréstimos Juntados (Origem) &amp; Equação</th>
+          <th class="num" width="10%">Origem</th>
+          <th class="num" width="10%">Desc. Devido</th>
+          <th class="num" width="9%">Saldo Real</th>
+          <th class="num" width="10%">Cobrado</th>
+          <th class="ctr" width="7%">Dado</th>
+          <th class="num" width="10%">Indevido</th>
         </tr>
       </thead>
       <tbody>
         ${dossierAmorts.map((a, idx) => {
     const r = dossierRenegs[idx] || {};
-    const isParcial = a.statusAmortizacao === 'PARCIAL_INFIMA';
+    const origs = a.emprestimosOrigem || r.emprestimosOrigem || [];
+    const origHtml = origs.length > 0
+      ? `<div style="font-size:6.4pt;color:#334155;margin-top:2px;"><strong>Origem (${origs.length}):</strong> ${origs.map(o => `${escHtml(o.nome)} (R$ ${fmtMoney(o.principalOriginal)}${o.valorPagoAntes > 0 ? `, pago R$ ${fmtMoney(o.valorPagoAntes)}` : ''})`).join(' + ')}</div>`
+      : '';
+    const eqHtml = a.formulaFechamento
+      ? `<div style="font-size:6.3pt;color:#9f1239;margin-top:1px;"><em>${escHtml(a.formulaFechamento)}</em></div>`
+      : '';
     return `
             <tr>
               <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(a.dateBr || r.dateBr)}</strong></td>
               <td>
-                <strong>${escHtml(a.renegociacaoTitulo || r.titulo)}</strong><br>
-                <span style="font-size:7pt;color:#475569;">${escHtml(r.provaExecucao || a.evidenciaLiteral || '')}</span>
+                <strong>${escHtml(a.renegociacaoTitulo || r.titulo)}</strong>
+                ${origHtml}
+                ${eqHtml}
               </td>
-              <td class="ctr">
-                <span class="pill pill-emerald" style="display:inline-block;margin-bottom:2px;">CONCRETIZADA</span><br>
-                <span class="pill ${isParcial ? 'pill-amber' : 'pill-red'}">${isParcial ? `PARCIAL (R$ ${fmtMoney(a.amortizacaoEfetuada)})` : 'AMORT. OMITIDA'}</span>
-              </td>
-              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(a.valorJaPagoAntes || 0)}</td>
-              <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(a.saldoNominalCorreto || 0)}</td>
+              <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(a.valorTotalOrigemPrincipal || 0)}</td>
+              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes ?? 0)}</td>
+              <td class="num" style="font-weight:700;">R$ ${fmtMoney(a.saldoNominalCorreto || 0)}</td>
               <td class="num" style="color:#b45309;font-weight:700;">R$ ${fmtMoney(a.saldoCobradoEstela || 0)}</td>
+              <td class="ctr"><span class="pill ${a.amortizacaoEfetuada > 0 ? 'pill-amber' : 'pill-red'}">R$ ${fmtMoney(a.amortizacaoEfetuada || 0)}</span></td>
               <td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(a.amortizacaoOmitidaNominal || 0)}</td>
             </tr>
           `;
@@ -1030,7 +1036,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="6">TOTAL VERIFICADO DE AMORTIZAÇÕES OMITIDAS NAS ${dossierAmorts.length} RENEGOCIAÇÕES (VALOR NOMINAL)</td>
+          <td colspan="7">TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS (${dossierAmorts.length} RENEGOCIAÇÕES — FECHADO NO CENTAVO)</td>
           <td class="num" style="color:#be123c;">R$ ${fmtMoney(totalAmortOmitidasVerif)}</td>
         </tr>
       </tfoot>
@@ -1677,21 +1683,36 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
         B) Renegociações de ${escHtml(y.year)} — Como e De Onde Partiu Cada Uma (Datas e Valores Mensais)
       </div>
       ${y.renegotiations.map((r, rIdx) => {
-        const linkedAmort = y.omittedAmortizations?.[rIdx] || {};
-        const isParcial = linkedAmort.statusAmortizacao === 'PARCIAL_INFIMA';
-        return `
+    const linkedAmort = y.omittedAmortizations?.[rIdx] || {};
+    const isParcial = linkedAmort.statusAmortizacao === 'PARCIAL_INFIMA';
+    const origs = r.emprestimosOrigem || [];
+    const origListHtml = origs.length > 0
+      ? `<div style="margin:4px 0;padding:5px 7px;background:#ffffff;border:1px solid #cbd5e1;border-radius:4px;font-size:7pt;">
+          <strong>Origem Exata (${r.qtdEmprestimosJuntados || origs.length} empréstimo(s) juntado(s)):</strong><br>
+          ${origs.map(o => `• <strong>${escHtml(o.nome)}</strong> (${escHtml(o.dataOrigem)}): Principal R$ ${fmtMoney(o.principalOriginal)} | ${escHtml(o.condicaoPactuada)} | Pago antes: <strong>R$ ${fmtMoney(o.valorPagoAntes)}</strong>`).join('<br>')}
+        </div>`
+      : '';
+    const fechHtml = r.formulaFechamento
+      ? `<div style="margin:4px 0;padding:4px 7px;background:#fff1f2;border:1px solid #fecdd3;border-radius:4px;font-size:7.1pt;color:#9f1239;">
+          <strong>Fechamento Contábil:</strong> Origem R$ ${fmtMoney(r.valorTotalOrigemPrincipal)} | Desconto Devido (Já Pago): R$ ${fmtMoney(r.descontoDevidoAmortizacao)} | Saldo Devido: R$ ${fmtMoney(r.saldoDevidoReal)} | Cobrado Estela: R$ ${fmtMoney(r.valorRenegociadoCobradoEstela)} | Desconto Dado: R$ ${fmtMoney(r.descontoEfetivamenteDadoEstela)} | <strong>Indevido: R$ ${fmtMoney(r.valorCobradoIndevido)}</strong><br>
+          <em>${escHtml(r.formulaFechamento)}</em>
+        </div>`
+      : '';
+    return `
         <div class="callout warn" style="margin-bottom:6px;">
           <strong>${escHtml(r.dateBr)} (${escHtml(r.time)}) — ${escHtml(r.titulo)}</strong>
           <span class="pill pill-emerald" style="margin-left:6px;">CONCRETIZADA E COBRADA</span>
-          <span class="pill ${isParcial ? 'pill-amber' : 'pill-red'}" style="margin-left:4px;">${isParcial ? `AMORT. PARCIAL ÍNFIMA (R$ ${fmtMoney(linkedAmort.amortizacaoEfetuada)})` : 'AMORT. 100% OMITIDA'}</span><br>
+          <span class="pill ${isParcial ? 'pill-amber' : 'pill-red'}" style="margin-left:4px;">${isParcial ? `DESC. DADO: R$ ${fmtMoney(linkedAmort.amortizacaoEfetuada)}` : 'DESC. DADO: R$ 0,00'}</span><br>
+          ${origListHtml}
+          ${fechHtml}
           <strong>De onde partiu:</strong> ${escHtml(r.deOndePartiu)}<br>
           <strong>Como ocorreu:</strong> ${escHtml(r.comoOcorreu)}<br>
           ${r.provaExecucao ? `<strong>Comprovação real no WhatsApp:</strong> ${escHtml(r.provaExecucao)}<br>` : ''}
-          <strong>Valores mensais:</strong> Antes: ${escHtml(r.parcelasAntes)} | Depois: ${escHtml(r.parcelasDepois)} (Mensal: R$ ${fmtMoney(r.valorMensalDepois)}/mês${r.diferencaNominal > 0 ? ` | Diferença nominal: +R$ ${fmtMoney(r.diferencaNominal)}` : ''})<br>
-          <span style="font-size:7.2pt;color:#475569;"><em>Prova literal: ${escHtml(r.evidenciaLiteral)}</em></span>
+          <strong>Valores mensais:</strong> Antes: ${escHtml(r.parcelasAntes)} | Depois: ${escHtml(r.parcelasDepois)} (Mensal: R$ ${fmtMoney(r.valorMensalDepois)}/mês)<br>
+          <span style="font-size:7pt;color:#475569;"><em>Prova literal: ${escHtml(r.evidenciaLiteral)}</em></span>
         </div>
       `;
-      }).join('')}
+  }).join('')}
     ` : ''}
 
     ${y.omittedAmortizations.length > 0 ? `

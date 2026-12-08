@@ -618,52 +618,74 @@ export default function ExecutiveSummaryView({
             </div>
 
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.8 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.6 }}>
                 <thead>
                   <tr style={{ background: 'rgba(244,63,94,0.1)', color: '#FECDD3', borderBottom: '1px solid rgba(244,63,94,0.28)' }}>
                     <th style={{ padding: '7px 8px', textAlign: 'center' }}>Data</th>
-                    <th style={{ padding: '7px 8px', textAlign: 'left' }}>Renegociação Auditada</th>
-                    <th style={{ padding: '7px 8px', textAlign: 'center' }}>Foi Feita?</th>
-                    <th style={{ padding: '7px 8px', textAlign: 'center' }}>Amortizou?</th>
-                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Já Pago Antes</th>
-                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Amortiz. Omitida</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'left' }}>Renegociação &amp; Empréstimos Juntados (Origem)</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Principal Orig.</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Desc. Devido (Já Pago)</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Saldo Devido</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Cobrado Estela</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'center' }}>Desc. Dado</th>
+                    <th style={{ padding: '7px 8px', textAlign: 'right' }}>Indevido (Omitido)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {allAmorts.map((a, idx) => (
-                    <tr key={a.id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                      <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1', whiteSpace: 'nowrap' }}>{a.dateBr}</td>
-                      <td style={{ padding: '7px 8px', color: '#fff', fontWeight: 700 }}>
-                        {a.renegociacaoTitulo}
-                        <div style={{ fontSize: 10.5, color: '#94A3B8', fontWeight: 500, marginTop: 2 }}>
-                          {allRenegs[idx]?.provaExecucao || a.evidenciaLiteral}
-                        </div>
-                      </td>
-                      <td style={{ padding: '7px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                        <span style={{ padding: '2px 7px', borderRadius: 5, background: 'rgba(16,185,129,0.2)', color: '#34D399', fontWeight: 800, fontSize: 10.5 }}>
-                          ✅ SIM (Cobrada)
-                        </span>
-                      </td>
-                      <td style={{ padding: '7px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                        <span style={{
-                          padding: '2px 7px',
-                          borderRadius: 5,
-                          background: a.statusAmortizacao === 'PARCIAL_INFIMA' ? 'rgba(245,158,11,0.22)' : 'rgba(244,63,94,0.22)',
-                          color: a.statusAmortizacao === 'PARCIAL_INFIMA' ? '#FCD34D' : '#FDA4AF',
-                          fontWeight: 800,
-                          fontSize: 10.5
-                        }}>
-                          {a.statusAmortizacao === 'PARCIAL_INFIMA' ? `⚠️ Só R$ ${fmtMoney(a.amortizacaoEfetuada)}` : '❌ NÃO (R$ 0,00)'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#34D399', fontWeight: 700, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.valorJaPagoAntes)}</td>
-                      <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FB7185', fontWeight: 900, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.amortizacaoOmitidaNominal)}</td>
-                    </tr>
-                  ))}
+                  {allAmorts.map((a, idx) => {
+                    const r = allRenegs[idx] || {};
+                    const origs = a.emprestimosOrigem || r.emprestimosOrigem || [];
+                    return (
+                      <tr key={a.id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                        <td style={{ padding: '7px 8px', textAlign: 'center', color: '#CBD5E1', whiteSpace: 'nowrap' }}>{a.dateBr}</td>
+                        <td style={{ padding: '7px 8px', color: '#fff', fontWeight: 700 }}>
+                          <div>
+                            {a.renegociacaoTitulo}{' '}
+                            {a.qtdEmprestimosJuntados > 0 && (
+                              <span style={{ padding: '1px 6px', borderRadius: 4, background: 'rgba(56,189,248,0.2)', color: '#7DD3FC', fontSize: 10, fontWeight: 800 }}>
+                                {a.qtdEmprestimosJuntados} empr.
+                              </span>
+                            )}
+                          </div>
+                          {origs.length > 0 && (
+                            <div style={{ fontSize: 10.2, color: '#CBD5E1', fontWeight: 500, marginTop: 3, lineHeight: 1.4 }}>
+                              {origs.map((o, oi) => (
+                                <span key={oi} style={{ display: 'inline-block', marginRight: 8 }}>
+                                  • <strong>{o.nome}</strong> (R$ {fmtMoney(o.principalOriginal)}{o.valorPagoAntes > 0 ? `, pago R$ ${fmtMoney(o.valorPagoAntes)}` : ''})
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {a.formulaFechamento && (
+                            <div style={{ fontSize: 10, color: '#FDA4AF', fontWeight: 600, marginTop: 2 }}>
+                              🧮 {a.formulaFechamento}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: '7px 8px', textAlign: 'right', color: '#38BDF8', fontWeight: 700, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.valorTotalOrigemPrincipal || 0)}</td>
+                        <td style={{ padding: '7px 8px', textAlign: 'right', color: '#34D399', fontWeight: 700, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes)}</td>
+                        <td style={{ padding: '7px 8px', textAlign: 'right', color: '#E2E8F0', fontWeight: 700, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.saldoNominalCorreto)}</td>
+                        <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FBBF24', fontWeight: 700, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.saldoCobradoEstela)}</td>
+                        <td style={{ padding: '7px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <span style={{
+                            padding: '2px 7px',
+                            borderRadius: 5,
+                            background: a.statusAmortizacao === 'PARCIAL_INFIMA' ? 'rgba(245,158,11,0.22)' : 'rgba(244,63,94,0.22)',
+                            color: a.statusAmortizacao === 'PARCIAL_INFIMA' ? '#FCD34D' : '#FDA4AF',
+                            fontWeight: 800,
+                            fontSize: 10.5
+                          }}>
+                            {a.amortizacaoEfetuada > 0 ? `R$ ${fmtMoney(a.amortizacaoEfetuada)}` : 'R$ 0,00'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '7px 8px', textAlign: 'right', color: '#FB7185', fontWeight: 900, whiteSpace: 'nowrap' }}>R$ {fmtMoney(a.amortizacaoOmitidaNominal)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
                 <tfoot>
                   <tr style={{ background: 'rgba(244,63,94,0.12)', borderTop: '2px solid rgba(244,63,94,0.4)', fontWeight: 900 }}>
-                    <td colSpan={5} style={{ padding: '8px', color: '#fff' }}>TOTAL DE AMORTIZAÇÕES OMITIDAS VERIFICADAS ({allAmorts.length} RENEGOCIAÇÕES)</td>
+                    <td colSpan={7} style={{ padding: '8px', color: '#fff' }}>TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS ({allAmorts.length} RENEGOCIAÇÕES — SEM DUPLICIDADE)</td>
                     <td style={{ padding: '8px', textAlign: 'right', color: '#FDA4AF', fontSize: 13 }}>R$ {fmtMoney(d.totals.totalAmortizacoesOmitidasNominal)}</td>
                   </tr>
                 </tfoot>

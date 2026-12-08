@@ -310,8 +310,10 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
       });
 
     const isRolloverRenewal =
-      !c.principalEstimado &&
-      (/\b(?:renegocia|juntei\s+todos|renova[çc][aã]o)\b/.test(nameLower) || startedMidStreamNoPrincipal || isExplicitRolloverInDialog);
+      (!c.principalEstimado &&
+        (/\b(?:renegocia|juntei\s+todos|renova[çc][aã]o)\b/.test(nameLower) || startedMidStreamNoPrincipal || isExplicitRolloverInDialog)) ||
+      // Expurga explicitamente a Renovação de R$ 5.700,00 (10/09/2024, 10x R$ 630) — era apenas saldo restante (3x R$ 1.900) do empréstimo 7.200+4.000, sem dinheiro novo!
+      (/\brenova[çc][aã]o\b/.test(nameLower) && Math.abs(valParc - 630) <= 15 && iso >= '2024-09-01' && iso <= '2024-10-15');
 
     if (isRolloverRenewal) {
       continue;
@@ -320,6 +322,16 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
     // 3. Corrige prazo/principal real SOMENTE quando nNeg*valParc <= principalReal (ex: Banco Pan 16.000 com simulação 6x 2.500=15.000 vs contrato real 12x 2.500)
     let effectiveNNeg = nNeg;
     let principalReal = round2(c.principalEstimado || 0);
+    let customDescription = c.contratoNome;
+
+    // Corrige empréstimo composto 7.200 + 4.000 = R$ 11.200,00 em 6x R$ 1.900 (03/06/2024), onde o regex capturava só 4.000 antes de "em 6x"
+    if (Math.abs(valParc - 1900) <= 15 && nNeg === 6 && iso >= '2024-05-20' && iso <= '2024-08-31') {
+      const has7200Plus4000 = (fullDialog || []).some(m => /7\.?200[\s\+e]+(?:os\s+)?4\.?000/i.test(String(m?.text || m?.content || '')));
+      if (has7200Plus4000) {
+        principalReal = 11200.00;
+        customDescription = 'Empréstimo Dia 25 — 7.200 + 4.000 = R$ 11.200,00 (6x R$ 1.900,00)';
+      }
+    }
 
     if (principalReal > 0 && principalReal >= round2(nNeg * valParc)) {
       const mCobNx = `${c.evidenciaCobranca || ''}`.match(/(\d{1,2})\s*x\s*(?:de\s*)?(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d{3,4})/i);
@@ -339,7 +351,6 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
 
     // 4. Evita duplicidade da Renegociação Nubank 22k (06/07/2023) com o empréstimo de 15k (16/06/2023):
     //    na msg de 06/07/2023 23:02, Estela somou 15.000 (já contado) + 3.500 + 3.500 = 22.000 -> dinheiro novo líquido = +R$ 7.000,00!
-    let customDescription = c.contratoNome;
     if (/renegocia[çc][aã]o.*nubank/i.test(c.contratoNome || '') && Math.abs(principalReal - 22000) <= 100) {
       const has15kPrior = uniqueLoans.some(u => Math.abs(u.amount - 15000) <= 100 && Math.abs(diffDaysIso(u.date, iso) || 999) <= 45);
       if (has15kPrior) {
