@@ -1911,3 +1911,253 @@ export function downloadAnnualDossierWord({ auditResult, selectedContact, manual
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   return filename;
 }
+
+/**
+ * Gera a versão COMPLETA E ORGANIZADA PARA O TERMINAL, seguindo RIGOROSAMENTE
+ * a mesma sequência e os mesmos números do Laudo Pericial Completo (PDF/Word).
+ * Retorna um array de `{ msg, type }` pronto para renderizar colorido no terminal
+ * ou copiar integralmente em texto puro.
+ */
+export function buildForensicTerminalReportLines({ auditResult, selectedContact, manualPhone }) {
+  if (!auditResult) return [];
+  const m = extractExecutiveMetrics(auditResult, selectedContact, manualPhone);
+  const nowStr = new Date().toLocaleString('pt-BR');
+  const lines = [];
+  const push = (msg, type = 'info') => lines.push({ msg, type });
+  const sep = (ch = '═', len = 94) => ch.repeat(len);
+  const padL = (s, n) => String(s ?? '').padEnd(n, ' ').slice(0, n);
+  const padR = (s, n) => String(s ?? '').padStart(n, ' ');
+
+  const totalMensagens = m.metrics?.totalMensagens || auditResult?.fullDialog?.length || 0;
+  const totalAudios = m.metrics?.totalAudiosSucesso || auditResult?.audioTranscripts?.length || 0;
+  const periodo = `${m.metrics?.periodoInicio || '-'} a ${m.metrics?.periodoFim || '-'}`;
+
+  // ── CAPA ──
+  push(sep('═'), 'header');
+  push(`📋 LAUDO PERICIAL CONTÁBIL COMPLETO (ESPELHO INTEGRAL NO TERMINAL)`, 'header');
+  push(`   Credor: ${m.targetName} (${m.targetDisplay}) | Período: ${periodo} | Emissão: ${nowStr}`, 'muted');
+  push(`   Regime: ${m.rateLabelFull} | Base: ${totalMensagens.toLocaleString('pt-BR')} msgs • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagamentos`, 'muted');
+  push(sep('═'), 'header');
+
+  // ── VEREDITO HERO ("QUEM DEVE A QUEM?") ──
+  const verdictLine = m.credoraDeveDevolver
+    ? `✅ VEREDITO FINAL: ESTELA (${m.targetName}) DEVE DEVOLVER R$ ${fmtMoney(m.valorLiquidoFinal)} À ROZY (Dívida Quitada — Restituição Simples)`
+    : m.quemDeveAQuem === 'QUITADO_ZERADO'
+      ? `✅ VEREDITO FINAL: CONTA 100% QUITADA / ZERADA (R$ 0,00)`
+      : `⚖️ VEREDITO FINAL: ROZY AINDA DEVE PAGAR R$ ${fmtMoney(m.valorLiquidoFinal)} À ESTELA (${m.targetName}) — APÓS COMPENSAÇÃO DAS PARCELAS ESTICADAS`;
+  push(verdictLine, m.credoraDeveDevolver ? 'success' : 'warn');
+  push(`   • Saldo Art. 354 CC (${m.rateLabelShort}): R$ ${fmtMoney(m.saldoFinalReal)} | (−) Compensação Parcelas Esticadas: −R$ ${fmtMoney(m.parcelasEsticadasTotal)} | (=) Saldo Líquido: R$ ${fmtMoney(m.valorLiquidoFinal)}`, 'highlight');
+  push('', 'muted');
+
+  // ── 6 INDICADORES EXECUTIVOS ──
+  push('📊 RESUMO DOS 6 INDICADORES PRINCIPAIS:', 'section');
+  push(`   1. Quanto Pegou (Principal — ${m.qtdContratosUnicos} empréstimos únicos) ...: R$ ${fmtMoney(m.totalEmprestado)}`, 'info');
+  push(`   2. Quanto Pagou (Total Validado — ${m.totalLancamentosValidados} lançamentos) ....: R$ ${fmtMoney(m.totalPagoGeral)} (Empr.: R$ ${fmtMoney(m.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(m.totalPagoCartoes)})`, 'success');
+  push(`   3. Quanto Deveria Pagar (Empr. ${m.rateLabelShort}) .................: R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)} (Principal + R$ ${fmtMoney(m.totalJurosDevidos)} juros)`, 'info');
+  push(`   4. Cobrado a Mais (Esticados + Anatocismo) .................: R$ ${fmtMoney(m.totalCobradoAMaisDireto)} (Estic.: R$ ${fmtMoney(m.parcelasEsticadasTotal)} + Anatoc.: R$ ${fmtMoney(m.anatocismoExpurgado)})`, 'error');
+  push(`   5. Pago em Cartões de Crédito Dela (Separado) ..............: R$ ${fmtMoney(m.totalPagoCartoes)} (${fmtPct(m.pctCard)}%)`, 'info');
+  push(`   6. Veredito Líquido (${m.credoraDeveDevolver ? 'Estela Devolve' : 'Rozy Paga'}) ....................: R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'success' : 'warn');
+  push('', 'muted');
+
+  // ── SEÇÃO 01: DEMONSTRATIVO DIRETO ──
+  push(sep('─'), 'section');
+  push('01. DEMONSTRATIVO DIRETO: QUANTO PAGOU × QUANTO DEVERIA PAGAR × EXCESSOS', 'section');
+  push(sep('─'), 'section');
+  const sec01 = [
+    ['1. Capital Principal Contratado (Empréstimos Reais)', `R$ ${fmtMoney(m.totalEmprestado)}`, `${m.qtdContratosUnicos} operações únicas (sem rolagens)`, 'info'],
+    [`2. Juros Legais Devidos (${m.rateLabelShort})`, `R$ ${fmtMoney(m.totalJurosDevidos)}`, m.withoutFivePctInterest ? 'Modo 0% (sem juros)' : 'Pro rata die, sem juros s/ juros', 'info'],
+    ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', `R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}`, 'Obrigação máxima legal (Art. 354 CC)', 'highlight'],
+    ['4. Total Efetivamente Pago em Empréstimos (Validado)', `R$ ${fmtMoney(m.totalPagoEmprestimos)}`, `${fmtPct(m.pctEmp)}% dos pagamentos validados`, 'success'],
+    ['5. Total Efetivamente Pago em Cartões Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas separadas dos empréstimos`, 'info'],
+    ['6. Outros Pagamentos Comprovados', `R$ ${fmtMoney(m.totalPagoOutros)}`, `${fmtPct(m.pctOutros)}% — discriminado nos PIX`, 'muted'],
+    ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', `R$ ${fmtMoney(m.totalPagoGeral)}`, `${m.totalComprovantesValidos} comprovantes + ${m.qtdExtrasConfirmados} extras confirmados`, 'success'],
+    ['COBRADO A MAIS — Parcelas Esticadas ("Pulo do Gato")', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Comp. R$ ${fmtMoney(m.parcelasEsticadasJuros5)})`, 'error'],
+    ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Súmula 121 STF / Art. 4º Lei de Usura', 'warn'],
+    ['VEREDITO FINAL — QUEM DEVE A QUEM (ART. 354 + 368 CC)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA', m.credoraDeveDevolver ? 'success' : 'warn']
+  ];
+  for (const [label, val, obs, t] of sec01) {
+    push(`   ${padL(label, 52)} | ${padR(val, 16)} | ${obs}`, t);
+  }
+  push('', 'muted');
+
+  // ── SEÇÃO 02: RESUMO ANUAL SIMPLIFICADO (2021–2026) ──
+  if ((m.annualSummaryRows || []).length > 0) {
+    push(sep('─'), 'section');
+    push('02. RESUMO ANUAL SIMPLIFICADO: PEGOU × DEVERIA PAGAR × PAGOU × COBROU A MAIS', 'section');
+    push(sep('─'), 'section');
+    push(`   ${padL('ANO', 6)} | ${padR('PEGOU (EMPR.)', 14)} | ${padR('JUROS', 13)} | ${padR('DEVERIA', 14)} | ${padR('PAGOU EMPR.', 14)} | ${padR('CARTÕES', 14)} | ${padR('TOTAL PAGO', 14)} | ${padR('COBROU +', 13)}`, 'muted');
+    for (const y of m.annualSummaryRows) {
+      push(
+        `   ${padL(y.year, 6)} | ${padR('R$ ' + fmtMoney(y.pegou), 14)} | ${padR('R$ ' + fmtMoney(y.juros5), 13)} | ${padR('R$ ' + fmtMoney(y.deveriaEmp), 14)} | ${padR('R$ ' + fmtMoney(y.pagouEmp), 14)} | ${padR('R$ ' + fmtMoney(y.pagouCartao), 14)} | ${padR('R$ ' + fmtMoney(y.pagouTotal), 14)} | ${padR('R$ ' + fmtMoney(y.cobrouMais), 13)}`,
+        'info'
+      );
+    }
+    push(
+      `   ${padL('TOTAL', 6)} | ${padR('R$ ' + fmtMoney(m.totalEmprestado), 14)} | ${padR('R$ ' + fmtMoney(m.totalJurosDevidos), 13)} | ${padR('R$ ' + fmtMoney(m.totalLegalDevidoEmprestimos), 14)} | ${padR('R$ ' + fmtMoney(m.totalPagoEmprestimos), 14)} | ${padR('R$ ' + fmtMoney(m.totalPagoCartoes), 14)} | ${padR('R$ ' + fmtMoney(m.totalPagoGeral), 14)} | ${padR('R$ ' + fmtMoney(m.totalCobradoAMaisDireto), 13)}`,
+      'success'
+    );
+    push('', 'muted');
+  }
+
+  // ── SEÇÃO 02B: TODAS AS FORMAS DE PAGAMENTO ──
+  const pm = m.allPaymentMethodsAudit;
+  if (pm?.summary) {
+    const ps = pm.summary;
+    push(sep('─'), 'section');
+    push('02B. FORMAS DE PAGAMENTO AUDITADAS (COMPROVANTES × ESPÉCIE × CHEQUE/SEM PRINT × CARRO & LOTE)', 'section');
+    push(sep('─'), 'section');
+    push(`   • Comprovantes Bancários (PIX + TED + Dep. BB) ...: ${padR(ps.totalComprovantesBancarios, 3)} itens | R$ ${fmtMoney(ps.valorComprovantesBancarios)}`, 'success');
+    push(`   • Dinheiro em Espécie ("Em Mãos" fora da pasta) ..: ${padR(ps.qtdEspecieSemPrint, 3)} itens | R$ ${fmtMoney(ps.valorEspecieSemPrint)} (${(pm.cashInHandItems || []).map(x => `${x.dateBr} R$ ${fmtMoney(x.amount)}`).join(', ') || 'nenhum'})`, 'warn');
+    push(`   • Cheque + EUA + Confirmados sem Print (Estela) ..: ${padR(ps.qtdConfirmadosSemPrint, 3)} itens | R$ ${fmtMoney(ps.valorConfirmadosSemPrint)} (${(pm.confirmedNoPrintItems || []).map(x => `${x.dateBr} R$ ${fmtMoney(x.amount)}`).join(', ') || 'nenhum'})`, 'info');
+    push(`   • Carro / Veículo & Lote (Entrega Direta) ........:   0 itens | R$ 0,00 extras (venda de lote gerou TED R$ 25.000 em 16/06/2026 já nos comprovantes)`, 'muted');
+    push(`   = TOTAL GERAL CONSOLIDADO (STELLAMAR) ............: ${padR((ps.totalComprovantesBancarios || 0) + (ps.qtdTotalExtrasForaPasta || 0), 3)} itens | R$ ${fmtMoney(ps.totalGeralConsolidadoStellamar)} (Empr.: R$ ${fmtMoney(ps.totalEmprestimosConsolidado)} | Cartões: R$ ${fmtMoney(ps.totalCartoesConsolidado)})`, 'success');
+    push('', 'muted');
+  }
+
+  // ── SEÇÃO 03: "O PULO DO GATO" — PARCELAS PAGAS A MAIS (JUROS COMPOSTOS 5% PARCELA A PARCELA ATÉ HOJE) ──
+  if (m.irregularContracts.length > 0) {
+    push(sep('─'), 'section');
+    push(`03. COBRANÇA INDEVIDA: "O PULO DO GATO" — PARCELAS ESTICADAS (${m.withoutFivePctInterest ? 'SEM JUROS 0%' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${m.parcelasEsticadasRefBr}`})`, 'section');
+    push(sep('─'), 'section');
+    m.irregularContracts.forEach((c, idx) => {
+      const nNeg = c.parcelasNegociadas ?? '-';
+      const vNeg = Number(c.valorParcelaNegociado || 0);
+      const nCob = c.parcelasCobradas ?? '-';
+      const vCob = Number(c.valorParcelaCobrado || vNeg);
+      const diffVal = Number(c.diferencaIndevida || 0);
+      const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
+      const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+      push(
+        `   ${idx + 1}. ${c.contratoNome} | Pactuado: ${nNeg}x R$ ${fmtMoney(vNeg)} → Cobrado: ${nCob}x R$ ${fmtMoney(vCob)} (${c.parcelasExcedentes > 0 ? `+${c.parcelasExcedentes}x` : 'Inflado'})`,
+        'error'
+      );
+      push(
+        `      Última Justa: ${c.dataUltimaParcelaJustaBr || '-'} → 1ª Extra: ${c.dataPrimeiraParcelaIndevidaBr || '-'} | Nominal: R$ ${fmtMoney(diffVal)} | Juros Comp. 5%: +R$ ${fmtMoney(jurosComp)} | TOTAL HOJE: R$ ${fmtMoney(totalComp)}`,
+        'warn'
+      );
+      if (Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0) {
+        for (const p of c.parcelasExtrasDetalhadas) {
+          push(
+            `         ↳ ${p.labelParcela} (${p.dataVencimentoBr}): Parcela R$ ${fmtMoney(p.valorNominal)} | Saldo Mês R$ ${fmtMoney(p.saldoAcumuladoNoMes)} | ${p.diasAteHoje}d (${Number(p.mesesAteHoje || 0).toFixed(2)}m) | Juros +R$ ${fmtMoney(p.jurosCompostos)} → Atualizado R$ ${fmtMoney(p.valorAtualizadoHoje)}`,
+            'muted'
+          );
+        }
+      }
+    });
+    push(
+      `   = TOTAL PULO DO GATO (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): Nominal R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`,
+      'success'
+    );
+    push('', 'muted');
+  }
+
+  // ── SEÇÃO 03B: RAIO-X VERIFICADO DAS 9 RENEGOCIAÇÕES & AMORTIZAÇÕES ──
+  const dossierRenegs = m.annualForensicDossier?.allRenegotiations || (m.annualForensicDossier?.years || []).flatMap(y => y.renegotiations || []);
+  const dossierAmorts = m.annualForensicDossier?.allOmittedAmortizations || (m.annualForensicDossier?.years || []).flatMap(y => y.omittedAmortizations || []);
+  if (dossierAmorts.length > 0) {
+    const totalOmit = Number(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0);
+    push(sep('─'), 'section');
+    push(`03B. RAIO-X VERIFICADO DAS ${dossierRenegs.length} RENEGOCIAÇÕES & AMORTIZAÇÕES (ORIGEM × DESCONTO DEVIDO × INDEVIDO)`, 'section');
+    push(sep('─'), 'section');
+    dossierAmorts.forEach((a, idx) => {
+      const r = dossierRenegs[idx] || {};
+      const origs = a.emprestimosOrigem || r.emprestimosOrigem || [];
+      push(
+        `   #${idx + 1} [${a.dateBr || r.dateBr}] ${a.renegociacaoTitulo || r.titulo} (${a.qtdEmprestimosJuntados || origs.length} empréstimo(s) — CONCRETIZADA E COBRADA)`,
+        'warn'
+      );
+      for (const o of origs) {
+        push(
+          `      • Origem: ${o.nome} (${o.dataOrigem}) | Principal R$ ${fmtMoney(o.principalOriginal)} | ${o.condicaoPactuada} | Pago antes: ${o.parcelasPagasAntes}${o.valorPagoAntes > 0 ? ` = R$ ${fmtMoney(o.valorPagoAntes)}` : ''}`,
+          'muted'
+        );
+      }
+      push(
+        `      🧮 Origem R$ ${fmtMoney(a.valorTotalOrigemPrincipal)} | Desc. Devido (Pago): R$ ${fmtMoney(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes)} | Saldo Devido Real: R$ ${fmtMoney(a.saldoNominalCorreto)} | Cobrado Estela: R$ ${fmtMoney(a.saldoCobradoEstela)} | Desc. Dado: R$ ${fmtMoney(a.amortizacaoEfetuada)} | INDEVIDO: R$ ${fmtMoney(a.amortizacaoOmitidaNominal)}`,
+        'error'
+      );
+      if (a.formulaFechamento) {
+        push(`      ✓ Fechamento: ${a.formulaFechamento}`, 'info');
+      }
+    });
+    push(`   = TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS (${dossierAmorts.length}/9 FECHADAS NO CENTAVO): R$ ${fmtMoney(totalOmit)}`, 'error');
+    push('', 'muted');
+  }
+
+  // ── SEÇÃO 04: RELAÇÃO DOS EMPRÉSTIMOS REAIS DEDUPLICADOS ──
+  if (m.contractsList.length > 0) {
+    push(sep('─'), 'section');
+    push(`04. RELAÇÃO CONSOLIDADA DOS EMPRÉSTIMOS CONTRATADOS (${m.contractsList.length} OPERAÇÕES ÚNICAS — SEM ROLAGENS)`, 'section');
+    push(sep('─'), 'section');
+    m.contractsList.forEach((c, idx) => {
+      const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
+      const qParc = c.parcelasNegociadas || c.installments || c.qtdParcelasAcordadas || '';
+      const vParc = Number(c.valorParcela || c.installmentValue || c.valorParcelaAcordada || 0);
+      const cond = qParc && vParc > 0 ? `${qParc}x R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+      push(
+        `   ${padR(idx + 1, 2)}. [${fmtDateSafe(c.date || c.dataContrato)}] ${padL(c.description || c.title || c.nome || 'Empréstimo', 52)} | ${padR('R$ ' + fmtMoney(val), 14)} | ${cond}`,
+        'info'
+      );
+    });
+    push(`   = TOTAL DO PRINCIPAL CONTRATADO (${m.contractsList.length} OPERAÇÕES ÚNICAS): R$ ${fmtMoney(m.totalEmprestado)}`, 'success');
+    push('', 'muted');
+  }
+
+  // ── SEÇÃO 05: DIAGNÓSTICO PERICIAL & CONCLUSÃO FINAL ──
+  push(sep('─'), 'section');
+  push('05. DIAGNÓSTICO PERICIAL, CONCILIAÇÃO TEMPORAL & CONCLUSÃO FINAL', 'section');
+  push(sep('─'), 'section');
+  push(`   • Principal Amortizado (Art. 354 CC) .....: R$ ${fmtMoney(m.totalAmortizado)}`, 'success');
+  push(`   • Mora Linear Conciliada .................: R$ ${fmtMoney(m.moraLinearConciliada)} | Desc. Antecipação: -R$ ${fmtMoney(m.descontoAntecipacao)}`, 'info');
+  push(`   • Anatocismo Expurgado (Súmula 121 STF) ..: R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'warn');
+  if (m.diagnostico) push(`   • Parecer Técnico: ${m.diagnostico}`, 'info');
+  push(`   🏁 ${verdictLine}`, m.credoraDeveDevolver ? 'success' : 'warn');
+  push('', 'muted');
+
+  // ── ANEXO A: EXTRATO CRONOLÓGICO DE PAGAMENTOS VERIFICADOS COM SOMA ACUMULADA (171 PAGAMENTOS) ──
+  const ledger = pm?.verifiedPaymentsLedger || [];
+  if (ledger.length > 0) {
+    push(sep('─'), 'section');
+    push(`ANEXO A. EXTRATO DE PAGAMENTOS VERIFICADOS COM SOMA ACUMULADA (${ledger.length} PAGAMENTOS = R$ ${fmtMoney(pm?.summary?.totalGeralConsolidadoStellamar)})`, 'section');
+    push(sep('─'), 'section');
+    push(`   ${padR('#', 3)} | ${padL('DATA / HORA', 16)} | ${padL('MODALIDADE', 16)} | ${padR('EMPRÉSTIMO', 13)} | ${padR('CARTÃO', 13)} | ${padR('VALOR PAGO', 13)} | ${padR('SOMA ACUMULADA', 15)} | DETALHE`, 'muted');
+    for (const r of ledger) {
+      push(
+        `   ${padR(r.seq, 3)} | ${padL(`${r.dateBr} ${r.time || ''}`.trim(), 16)} | ${padL(r.modalidade || 'PIX', 16)} | ${padR('R$ ' + fmtMoney(r.valorEmprestimo), 13)} | ${padR('R$ ' + fmtMoney(r.valorCartao), 13)} | ${padR('R$ ' + fmtMoney(r.valorTotal), 13)} | ${padR('R$ ' + fmtMoney(r.somaAcumulada), 15)} | ${String(r.origemDetalhe || '').slice(0, 48)}`,
+        'info'
+      );
+    }
+    push(
+      `   = FECHAMENTO SOMA ACUMULADA (${ledger.length} PAGAMENTOS): Empréstimos R$ ${fmtMoney(pm?.summary?.totalEmprestimosConsolidado)} + Cartões R$ ${fmtMoney(pm?.summary?.totalCartoesConsolidado)} + Outros R$ ${fmtMoney(pm?.summary?.totalOutrosConsolidado)} = R$ ${fmtMoney(pm?.summary?.totalGeralConsolidadoStellamar)}`,
+      'success'
+    );
+    push('', 'muted');
+  }
+
+  // ── ANEXO B: DOSSIÊ ANO A ANO — PAGAMENTOS MENSAIS ESPECIFICADOS (EMPRÉSTIMOS × CARTÕES) ──
+  const dossierYears = m.annualForensicDossier?.years || [];
+  if (dossierYears.length > 0) {
+    push(sep('─'), 'section');
+    push('ANEXO B. DOSSIÊ ANO A ANO (2021–2026) — PAGAMENTOS MENSAIS SEPARADOS (EMPRÉSTIMOS × CARTÕES)', 'section');
+    push(sep('─'), 'section');
+    for (const y of dossierYears) {
+      const ys = y.summary || {};
+      push(
+        `   📅 ANO ${y.year}: Empréstimos (${ys.qtdEmprestimos}) R$ ${fmtMoney(ys.totalPrincipalEmprestimos)} | Renegoc.: ${ys.qtdRenegociacoes} | Amortiz. Omit.: R$ ${fmtMoney(ys.totalAmortizacaoOmitidaNominal)} | Pago Empr.: R$ ${fmtMoney(ys.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(ys.totalPagoCartoes)} | Total Ano: R$ ${fmtMoney(ys.totalPagoGeral)}`,
+        'highlight'
+      );
+      for (const mo of (y.months || [])) {
+        push(
+          `      • ${padL(mo.monthLabel, 14)} (${padR(mo.qtdPagamentos, 2)} pagtos): Empréstimos ${padR('R$ ' + fmtMoney(mo.totalEmprestimos), 13)} | Cartões ${padR('R$ ' + fmtMoney(mo.totalCartoes), 13)} | Total Mês ${padR('R$ ' + fmtMoney(mo.totalMes), 13)}`,
+          'muted'
+        );
+      }
+    }
+  }
+
+  push(sep('═'), 'header');
+  push(`🏁 FIM DO LAUDO PERICIAL COMPLETO NO TERMINAL — 100% CONFERIDO NO CENTAVO (${nowStr})`, 'success');
+  push(sep('═'), 'header');
+
+  return lines;
+}

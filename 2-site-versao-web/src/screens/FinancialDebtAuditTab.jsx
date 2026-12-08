@@ -19,7 +19,8 @@ import {
   openForensicReportPdf,
   downloadForensicReportWord,
   openAnnualDossierPdf,
-  downloadAnnualDossierWord
+  downloadAnnualDossierWord,
+  buildForensicTerminalReportLines
 } from '../utils/forensicReportGenerator';
 import {
   downloadForensicAuditExcel,
@@ -1829,7 +1830,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   // ── RESULTADOS E LAUDO PERICIAL ──
   const [auditResult, setAuditResult] = useState(null);
   const resultsSectionRef = useRef(null);
-  const [resultViewMode, setResultViewMode] = useState('resumida'); // 'resumida' (executiva até 5 págs) | 'completa' (perícia integral)
+  const [resultViewMode, setResultViewMode] = useState('resumida'); // 'resumida' | 'completa' | 'dossie_anual' | 'terminal'
+  const [terminalExpanded, setTerminalExpanded] = useState(true);
+  const [terminalCopied, setTerminalCopied] = useState(false);
+  const [terminalSubMode, setTerminalSubMode] = useState('laudo'); // 'laudo' (Espelho Integral) | 'logs' (Logs de execução)
+  const terminalFullReportLines = useMemo(() => {
+    if (!auditResult) return [];
+    return buildForensicTerminalReportLines({ auditResult, selectedContact, manualPhone });
+  }, [auditResult, selectedContact, manualPhone]);
   const [activeTab, setActiveTab] = useState('confronto_analitico'); // 'confronto_analitico' | 'gatos_audit' | 'delays_snowball' | 'summary' | 'negotiations_audit' | 'dialogue' | 'receipts' | 'transcripts'
   const [confrontoViewMode, setConfrontoViewMode] = useState('cards'); // 'cards' | 'text'
   const [confrontoCopied, setConfrontoCopied] = useState(false);
@@ -5937,15 +5945,19 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       setAuditResult(finalResult);
       setWizardStep(4);
       setActiveTab('confronto_analitico');
+      setTerminalSubMode('laudo');
       setAuditProgress({ current: 100, total: 100, stepLabel: 'Perícia Concluída com Sucesso!' });
-      const _termEsticados = Number(negotiatedVsBilledAudit?.summary?.totalExpurgoComJuros5pct || 0);
-      const _termBruto = finalStatus === 'QUITADO_PAGO_A_MAIS' ? -Math.abs(finalOverpaid) : Math.abs(finalDebtBalance);
-      const _termLiq = Number((_termBruto - _termEsticados).toFixed(2));
-      addLog(
-        `⚖️ RESULTADO FINAL (${excludeFivePercentInterest ? 'SEM OS 5% DE JUROS — 0% a.m.' : 'COM 5% A.M. LINEAR'}): Principal R$ ${totalContracted.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros R$ ${totalInterestDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Pago Empr.: R$ ${totalPaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Parcelas Esticadas: R$ ${_termEsticados.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | QUEM DEVE A QUEM: ${_termLiq < -0.01 ? `ESTELA DEVE DEVOLVER R$ ${Math.abs(_termLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ROZY (Dívida Quitada)` : `ROZY AINDA DEVE PAGAR R$ ${Math.abs(_termLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ESTELA`}.`,
-        _termLiq < -0.01 ? 'success' : 'warn'
-      );
-      addLog('🏁 PERÍCIA FINALIZADA COM SUCESSO! Resultados, planilha Excel e arquivo de transcrição prontos para download.', 'success');
+      const fullTermLines = buildForensicTerminalReportLines({
+        auditResult: finalResult,
+        selectedContact,
+        manualPhone
+      });
+      const nowTimeLog = new Date().toLocaleTimeString('pt-BR');
+      setAuditLogs(prev => [
+        ...prev,
+        ...fullTermLines.map(ln => ({ time: nowTimeLog, msg: ln.msg, type: ln.type }))
+      ]);
+      addLog('🏁 PERÍCIA FINALIZADA COM SUCESSO! Laudo completo impresso no terminal e pronto para download em PDF, Word e Excel.', 'success');
 
       // Fecha automaticamente o pop-up de progresso e leva direto para os resultados e botões de download
       setTimeout(() => {
@@ -10153,89 +10165,195 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           </>
           )}
 
-          {/* PAINEL DE PROGRESSO E LOGS AO VIVO */}
-          {(isAuditing || auditLogs.length > 0) && (
+          {/* PAINEL DE PROGRESSO E TERMINAL FORENSE (ESPELHO DO LAUDO COMPLETO NA MESMA SEQUÊNCIA) */}
+          {(isAuditing || auditLogs.length > 0 || (auditResult && resultViewMode !== 'terminal')) && (
             <div style={{
               background: 'rgba(10, 14, 23, 0.98)',
-              border: '1px solid var(--line)',
+              border: '1.5px solid rgba(56, 189, 248, 0.32)',
               borderRadius: 16,
-              padding: 20,
+              padding: '16px 20px',
               display: 'flex',
               flexDirection: 'column',
-              gap: 12
+              gap: 10
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--teal)' }}>
-                  ⚡ Progresso da Perícia Forense
-                </div>
-                {isAuditing && (
-                  <button
-                    type="button"
-                    onClick={() => { abortAuditRef.current = true; }}
-                    style={{
-                      fontSize: 11,
-                      padding: '4px 10px',
-                      borderRadius: 6,
-                      background: '#EF4444',
-                      color: '#fff',
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontWeight: 800
-                    }}
-                  >
-                    Parar Perícia
-                  </button>
-                )}
-              </div>
-
-              {/* Barra de Progresso */}
-              <div>
-                <div style={{
-                  width: '100%',
-                  height: 8,
-                  borderRadius: 4,
-                  background: 'rgba(255,255,255,0.1)',
-                  overflow: 'hidden'
-                }}>
-                  <div style={{
-                    width: `${auditProgress.current}%`,
-                    height: '100%',
-                    background: 'linear-gradient(90deg, #00E59B, #38BDF8)',
-                    transition: 'width 0.3s ease'
-                  }} />
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 6, fontWeight: 700 }}>
-                  {auditProgress.stepLabel || `${auditProgress.current}%`}
-                </div>
-              </div>
-
-              {/* Terminal de Logs */}
-              <div
-                ref={logEndRef}
-                style={{
-                  height: 160,
-                  overflowY: 'auto',
-                  background: 'rgba(0,0,0,0.6)',
-                  borderRadius: 10,
-                  padding: 12,
-                  fontFamily: 'monospace',
-                  fontSize: 11.5,
-                  lineHeight: 1.5,
-                  border: '1px solid rgba(255,255,255,0.05)'
-                }}
-              >
-                {auditLogs.map((l, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      color: l.type === 'success' ? '#00E59B' : l.type === 'error' ? '#EF4444' : '#E2E8F0'
-                    }}
-                  >
-                    <span style={{ color: 'var(--ink2)', marginRight: 6 }}>[{l.time}]</span>
-                    {l.msg}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: 14, fontWeight: 900, color: '#38BDF8' }}>
+                    {isAuditing ? '⚡ Terminal ao Vivo — Progresso da Perícia' : '💻 Terminal Forense — Laudo Completo na Mesma Sequência'}
                   </div>
-                ))}
+                  {!isAuditing && auditResult && (
+                    <div style={{ display: 'inline-flex', gap: 4, background: 'rgba(0,0,0,0.4)', padding: 3, borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)' }}>
+                      <button
+                        type="button"
+                        onClick={() => setTerminalSubMode('laudo')}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 6,
+                          border: 'none',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          background: terminalSubMode === 'laudo' ? '#0284C7' : 'transparent',
+                          color: terminalSubMode === 'laudo' ? '#fff' : '#94A3B8'
+                        }}
+                      >
+                        📋 Laudo Completo ({terminalFullReportLines.length} linhas)
+                      </button>
+                      {auditLogs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setTerminalSubMode('logs')}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 6,
+                            border: 'none',
+                            fontSize: 11,
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            background: terminalSubMode === 'logs' ? '#059669' : 'transparent',
+                            color: terminalSubMode === 'logs' ? '#fff' : '#94A3B8'
+                          }}
+                        >
+                          ⚡ Logs da Execução ({auditLogs.length})
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {!isAuditing && auditResult && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const txtToCopy = (terminalSubMode === 'laudo' ? terminalFullReportLines : auditLogs)
+                            .map(l => l.msg)
+                            .join('\n');
+                          navigator.clipboard?.writeText(txtToCopy);
+                          setTerminalCopied(true);
+                          setTimeout(() => setTerminalCopied(false), 2200);
+                        }}
+                        style={{
+                          fontSize: 11.5,
+                          padding: '5px 11px',
+                          borderRadius: 7,
+                          background: terminalCopied ? 'rgba(16,185,129,0.25)' : 'rgba(56,189,248,0.16)',
+                          border: `1px solid ${terminalCopied ? '#10B981' : 'rgba(56,189,248,0.4)'}`,
+                          color: terminalCopied ? '#34D399' : '#7DD3FC',
+                          cursor: 'pointer',
+                          fontWeight: 800
+                        }}
+                      >
+                        {terminalCopied ? '✅ Copiado!' : '📋 Copiar Terminal'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTerminalExpanded(prev => !prev)}
+                        style={{
+                          fontSize: 11.5,
+                          padding: '5px 11px',
+                          borderRadius: 7,
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#CBD5E1',
+                          cursor: 'pointer',
+                          fontWeight: 800
+                        }}
+                      >
+                        {terminalExpanded ? '▲ Recolher' : '▼ Expandir Terminal'}
+                      </button>
+                    </>
+                  )}
+                  {isAuditing && (
+                    <button
+                      type="button"
+                      onClick={() => { abortAuditRef.current = true; }}
+                      style={{
+                        fontSize: 11,
+                        padding: '4px 10px',
+                        borderRadius: 6,
+                        background: '#EF4444',
+                        color: '#fff',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontWeight: 800
+                      }}
+                    >
+                      Parar Perícia
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Barra de Progresso (durante execução) */}
+              {isAuditing && (
+                <div>
+                  <div style={{
+                    width: '100%',
+                    height: 8,
+                    borderRadius: 4,
+                    background: 'rgba(255,255,255,0.1)',
+                    overflow: 'hidden'
+                  }}>
+                    <div style={{
+                      width: `${auditProgress.current}%`,
+                      height: '100%',
+                      background: 'linear-gradient(90deg, #00E59B, #38BDF8)',
+                      transition: 'width 0.3s ease'
+                    }} />
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 6, fontWeight: 700 }}>
+                    {auditProgress.stepLabel || `${auditProgress.current}%`}
+                  </div>
+                </div>
+              )}
+
+              {/* Terminal Organizado com Cores Semânticas */}
+              {(isAuditing || terminalExpanded) && (
+                <div
+                  ref={logEndRef}
+                  style={{
+                    height: isAuditing ? 200 : 420,
+                    overflowY: 'auto',
+                    overflowX: 'auto',
+                    background: '#050811',
+                    borderRadius: 10,
+                    padding: '14px 16px',
+                    fontFamily: 'Consolas, "Cascadia Code", "Fira Code", monospace',
+                    fontSize: 11.8,
+                    lineHeight: 1.55,
+                    border: '1px solid rgba(56, 189, 248, 0.2)',
+                    whiteSpace: 'pre'
+                  }}
+                >
+                  {((!isAuditing && auditResult && terminalSubMode === 'laudo') ? terminalFullReportLines : auditLogs).map((l, idx) => {
+                    const colorMap = {
+                      header: '#38BDF8',
+                      section: '#7DD3FC',
+                      success: '#34D399',
+                      warn: '#FBBF24',
+                      error: '#FB7185',
+                      highlight: '#FDE68A',
+                      muted: '#94A3B8',
+                      info: '#E2E8F0'
+                    };
+                    const isBoldLine = l.type === 'header' || l.type === 'section' || l.type === 'highlight';
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          color: colorMap[l.type] || '#E2E8F0',
+                          fontWeight: isBoldLine ? 800 : 400
+                        }}
+                      >
+                        {l.time ? <span style={{ color: '#64748B', marginRight: 6 }}>[{l.time}]</span> : null}
+                        {l.msg || ' '}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -10383,6 +10501,26 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       }}
                     >
                       📂 Dossiê Ano a Ano (Sem Juros)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResultViewMode('terminal')}
+                      style={{
+                        padding: '10px 18px',
+                        borderRadius: 9,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontWeight: 900,
+                        fontSize: 13,
+                        background: resultViewMode === 'terminal'
+                          ? 'linear-gradient(135deg, #0F766E, #0D9488)'
+                          : 'transparent',
+                        color: resultViewMode === 'terminal' ? '#ffffff' : '#5EEAD4',
+                        boxShadow: resultViewMode === 'terminal' ? '0 4px 14px rgba(13, 148, 136, 0.45)' : 'none',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      💻 Terminal (Laudo Completo)
                     </button>
                   </div>
                 </div>
@@ -10633,7 +10771,80 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </div>
               </div>
 
-              {resultViewMode === 'dossie_anual' ? (
+              {resultViewMode === 'terminal' ? (
+                <div style={{
+                  background: '#050811',
+                  border: '1.5px solid rgba(20, 184, 166, 0.45)',
+                  borderRadius: 16,
+                  padding: '18px 20px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 15, fontWeight: 900, color: '#5EEAD4' }}>
+                        💻 Terminal Forense Integral — Mesmas Informações na Sequência do Laudo Completo
+                      </div>
+                      <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>
+                        Veredito → 6 Indicadores → 01 Demonstrativo → 02 Anual → 02B Formas Pagto → 03 Pulo do Gato (Composto 5% Parcela a Parcela) → 03B Raio-X 9 Renegociações → 04 Empréstimos Reais → 05 Parecer → Anexo A (171 Pagamentos Soma Acumulada) → Anexo B (Mês a Mês).
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(terminalFullReportLines.map(l => l.msg).join('\n'));
+                        setTerminalCopied(true);
+                        setTimeout(() => setTerminalCopied(false), 2200);
+                      }}
+                      style={{
+                        padding: '9px 16px',
+                        borderRadius: 9,
+                        border: 'none',
+                        background: terminalCopied ? '#10B981' : 'linear-gradient(135deg, #14B8A6, #0D9488)',
+                        color: '#081018',
+                        fontSize: 12.5,
+                        fontWeight: 900,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {terminalCopied ? '✅ Terminal Copiado!' : '📋 Copiar Todo o Terminal'}
+                    </button>
+                  </div>
+                  <div style={{
+                    maxHeight: '72vh',
+                    overflowY: 'auto',
+                    overflowX: 'auto',
+                    background: '#02040A',
+                    borderRadius: 12,
+                    padding: '16px 18px',
+                    fontFamily: 'Consolas, "Cascadia Code", "Fira Code", monospace',
+                    fontSize: 12,
+                    lineHeight: 1.6,
+                    border: '1px solid rgba(56, 189, 248, 0.2)',
+                    whiteSpace: 'pre'
+                  }}>
+                    {terminalFullReportLines.map((l, idx) => {
+                      const colorMap = {
+                        header: '#38BDF8',
+                        section: '#7DD3FC',
+                        success: '#34D399',
+                        warn: '#FBBF24',
+                        error: '#FB7185',
+                        highlight: '#FDE68A',
+                        muted: '#94A3B8',
+                        info: '#E2E8F0'
+                      };
+                      const isBoldLine = l.type === 'header' || l.type === 'section' || l.type === 'highlight';
+                      return (
+                        <div key={idx} style={{ color: colorMap[l.type] || '#E2E8F0', fontWeight: isBoldLine ? 800 : 400 }}>
+                          {l.msg || ' '}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : resultViewMode === 'dossie_anual' ? (
                 <AnnualDossierPanel
                   dossier={auditResult.annualForensicDossier}
                   allPaymentMethodsAudit={auditResult.allPaymentMethodsAudit}
