@@ -6129,8 +6129,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
         const wsParcelas = XLSX.utils.aoa_to_sheet([
           ['AUDITORIA DE PARCELAS EXCEDENTES COBRADAS A MAIS (CONTRATADO VS EXIGIDO)'],
-          [`Operação: ${pAudit.operacao} | Pactuado: ${pAudit.qtdPactuada}x R$ ${pAudit.valorParcela.toFixed(2)} | Cobrado: ${pAudit.qtdCobrada}x R$ ${pAudit.valorParcela.toFixed(2)}`],
-          [`Regra de Correção: Juros compensatórios de 5,0% ao mês desde a data da cobrança até a data limite de ${pAudit.dataCorteFinal}`],
+          [`Operação: ${pAudit.operacao || '-'} | Pactuado: ${pAudit.qtdPactuada || 0}x R$ ${Number(pAudit.valorParcela || 0).toFixed(2)} | Cobrado: ${pAudit.qtdCobrada || 0}x R$ ${Number(pAudit.valorParcela || 0).toFixed(2)}`],
+          [`Regra de Correção: Juros compensatórios de ${Number(pAudit.taxaMensal ?? 5).toFixed(1)}% ao mês desde a data da cobrança até a data limite de ${pAudit.dataCorteFinal || '-'}`],
           [''],
           pHeaders,
           ...pRows
@@ -6422,10 +6422,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         ? auditResult.loanVsCardAudit
         : classifyReceiptsLoanVsCard(auditResult.deduplicatedReceipts || [], []);
       if (lvcExport && (lvcExport.items || []).length > 0) {
-        const s = lvcExport.summary;
+        const s = lvcExport.summary || {};
         const lvcRows = [
           ['SEPARACAO PERICIAL: EMPRESTIMOS vs. CARTOES DE CREDITO (FAVORECIDA: STELLAMAR HORRANA)'],
-          [`Total Geral Comprovado: R$ ${s.totalGeralPago.toFixed(2)} (${s.totalComprovantes} PIX) | Emprestimos: R$ ${s.totalEmprestimos.toFixed(2)} (${s.percentualEmprestimos}%) | Cartoes de Credito: R$ ${s.totalCartoesCredito.toFixed(2)} (${s.percentualCartoesCredito}%) | Outros: R$ ${s.totalOutros.toFixed(2)} (${s.percentualOutros}%)`],
+          [`Total Geral Comprovado: R$ ${Number(s.totalGeralPago || 0).toFixed(2)} (${s.totalComprovantes || 0} PIX) | Emprestimos: R$ ${Number(s.totalEmprestimos || 0).toFixed(2)} (${s.percentualEmprestimos || 0}%) | Cartoes de Credito: R$ ${Number(s.totalCartoesCredito || 0).toFixed(2)} (${s.percentualCartoesCredito || 0}%) | Outros: R$ ${Number(s.totalOutros || 0).toFixed(2)} (${s.percentualOutros || 0}%)`],
           [''],
           ['RESUMO ANO A ANO', 'Qtd PIX', 'Total Pago (R$)', 'Emprestimos (R$)', 'Cartoes de Credito (R$)', 'Outros (R$)']
         ];
@@ -6451,19 +6451,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       // ABA: PULO DO GATO — NEGOCIADO NA ORIGEM VS COBRADO NAS TABELAS
       const nvbExport = auditResult.negotiatedVsBilledAudit;
       if (nvbExport && (nvbExport.contracts || []).length > 0) {
-        const ns = nvbExport.summary;
+        const ns = nvbExport.summary || {};
         const nvbRows = [
           ['O PULO DO GATO: EMPRESTIMOS NEGOCIADOS NA ORIGEM vs. LANCADOS NAS TABELAS DE COBRANCA'],
-          [`Contratos Auditados: ${ns.totalContratosAuditados} | Com Irregularidade: ${ns.qtdComIrregularidade} | Parcelas A Mais: +${ns.totalParcelasExcedentes} | Diferenca Indevida: R$ ${ns.totalDiferencaIndevida.toFixed(2)} | Total c/ 5% a.m. Linear: R$ ${ns.totalExpurgoComJuros5pct.toFixed(2)}`],
+          [`Contratos Auditados: ${ns.totalContratosAuditados || 0} | Com Irregularidade: ${ns.qtdComIrregularidade || 0} | Parcelas A Mais: +${ns.totalParcelasExcedentes || 0} | Diferenca Indevida: R$ ${Number(ns.totalDiferencaIndevida || 0).toFixed(2)} | Total c/ Juros Compostos 5% ate ${ns.dataReferenciaBr || 'hoje'}: R$ ${Number(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct ?? 0).toFixed(2)}`],
           [''],
-          ['N', 'Contrato', 'Instituicao', 'Data Origem', 'Negociado (Parc)', 'Valor Parc Negoc (R$)', 'Total Negociado (R$)', 'Cobrado (Parc)', 'Valor Parc Cobr (R$)', 'Total Cobrado (R$)', 'Parcelas A Mais', 'Diferenca Indevida (R$)', 'Juros 5% Linear (R$)', 'Total Expurgo (R$)', 'Status', 'Irregularidade', 'Prova Negociacao', 'Prova Cobranca']
+          ['N', 'Contrato', 'Instituicao', 'Data Origem', 'Ultima Parcela Justa', '1a Parcela Extra', 'Negociado (Parc)', 'Valor Parc Negoc (R$)', 'Total Negociado (R$)', 'Cobrado (Parc)', 'Valor Parc Cobr (R$)', 'Total Cobrado (R$)', 'Parcelas A Mais', 'Diferenca Indevida (R$)', 'Juros Compostos 5% (R$)', 'Total Atualizado Hoje (R$)', 'Status', 'Irregularidade', 'Prova Negociacao', 'Prova Cobranca']
         ];
         nvbExport.contracts.forEach((c, idx) => {
           nvbRows.push([
             idx + 1, c.contratoNome, c.instituicao, c.dataNegociacaoBr,
+            c.dataUltimaParcelaJustaBr || '-', c.dataPrimeiraParcelaIndevidaBr || '-',
             c.parcelasNegociadas, c.valorParcelaNegociado, c.totalNegociado,
             c.parcelasCobradas, c.valorParcelaCobrado, c.totalCobrado,
-            c.parcelasExcedentes, c.diferencaIndevida, c.juros5pctLinear, c.totalExpurgoComJuros5pct,
+            c.parcelasExcedentes, c.diferencaIndevida, c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0, c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? 0,
             c.tipoIrregularidade, c.tituloIrregularidade, c.evidenciaNegociacao, c.evidenciaCobranca
           ]);
         });
@@ -6633,7 +6634,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         ]);
         const wsContratos = XLSX.utils.aoa_to_sheet([
           ['CONFRONTO PERICIAL DE CONTRATOS: PARCELAS ACORDADAS VS PAGAS (DATAS ESPECÍFICAS)'],
-          [`Total Principal Contratado: R$ ${rAudit.totalPrincipalContratado.toFixed(2)} | Total Parcelas Acordadas: ${rAudit.totalParcelasAcordadas} | Total Pagas/Exigidas: ${rAudit.totalParcelasPagas} (${rAudit.totalParcelasExcedentes} excedentes)`],
+          [`Total Principal Contratado: R$ ${Number(rAudit.totalPrincipalContratado || 0).toFixed(2)} | Total Parcelas Acordadas: ${rAudit.totalParcelasAcordadas || 0} | Total Pagas/Exigidas: ${rAudit.totalParcelasPagas || 0} (${rAudit.totalParcelasExcedentes || 0} excedentes)`],
           [''],
           rSummaryHeaders,
           ...rSummaryRows
@@ -6755,27 +6756,34 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   function appendAnnualDossierSheetsToWorkbook(wb, dossier) {
     if (!dossier?.years?.length) return;
     for (const y of dossier.years) {
+      const ys = y.summary || {};
       const rows = [
         [`DOSSIÊ PERICIAL DETALHADO — ANO ${y.year} (VALORES NOMINAIS SEM JUROS ADICIONADOS)`],
-        [`Empréstimos (${y.summary.qtdEmprestimos}): R$ ${y.summary.totalPrincipalEmprestimos.toFixed(2)}`, `Excesso Parcelas: R$ ${y.summary.totalExcessoParcelasNominal.toFixed(2)}`, `Amortiz. Omitidas: R$ ${y.summary.totalAmortizacaoOmitidaNominal.toFixed(2)}`, `Pago Empr.: R$ ${y.summary.totalPagoEmprestimos.toFixed(2)}`, `Pago Cartões: R$ ${y.summary.totalPagoCartoes.toFixed(2)}`, `Total Ano: R$ ${y.summary.totalPagoGeral.toFixed(2)}`],
+        [`Empréstimos (${ys.qtdEmprestimos || 0}): R$ ${Number(ys.totalPrincipalEmprestimos || 0).toFixed(2)}`, `Excesso Parcelas: R$ ${Number(ys.totalExcessoParcelasNominal || 0).toFixed(2)}`, `Amortiz. Omitidas: R$ ${Number(ys.totalAmortizacaoOmitidaNominal || 0).toFixed(2)}`, `Pago Empr.: R$ ${Number(ys.totalPagoEmprestimos || 0).toFixed(2)}`, `Pago Cartões: R$ ${Number(ys.totalPagoCartoes || 0).toFixed(2)}`, `Total Ano: R$ ${Number(ys.totalPagoGeral || 0).toFixed(2)}`],
         [],
         [`A) EMPRÉSTIMOS DE ${y.year} (CONTRATADO × COBRADO — SEM JUROS EXTRAS)`],
         ['Data', 'Empréstimo / Operação', 'Principal (R$)', 'Parcela Mensal (R$)', 'Qtd. Contratada', 'Qtd. Cobrada', 'Parcelas Extras', 'Cobrado a Mais Nominal (R$)', 'Irregularidade / Prova'],
-        ...(y.loans.length > 0
+        ...((y.loans || []).length > 0
           ? y.loans.map(l => [l.dateBr, l.nome, l.principal, l.valorParcela, l.parcelasContratadas, l.parcelasCobradas, l.parcelasExtras, l.diferencaNominal, l.tituloIrregularidade])
           : [['-', `Nenhum novo empréstimo principal registrado na origem em ${y.year}`, 0, 0, 0, 0, 0, 0, '-']]),
         [],
-        [`B) RENEGOCIAÇÕES DE ${y.year} (DE ONDE PARTIU, COMO OCORREU E VALORES MENSAIS)`],
-        ['Data', 'Hora', 'Renegociação', 'De Onde Partiu', 'Como Ocorreu', 'Antes (Parcelas)', 'Depois (Parcelas)', 'Mensal Depois (R$)', 'Diferença Nominal (R$)', 'Prova Literal'],
-        ...(y.renegotiations.length > 0
-          ? y.renegotiations.map(r => [r.dateBr, r.time, r.titulo, r.deOndePartiu, r.comoOcorreu, r.parcelasAntes, r.parcelasDepois, r.valorMensalDepois, r.diferencaNominal, r.evidenciaLiteral])
-          : [['-', '-', `Nenhuma renegociação registrada em ${y.year}`, '-', '-', '-', '-', 0, 0, '-']]),
+        [`B) RENEGOCIAÇÕES DE ${y.year} (ORIGEM, EMPRÉSTIMOS JUNTADOS, DESCONTO DEVIDO × INDEVIDO)`],
+        ['Data', 'Hora', 'Renegociação', 'Qtd. Empr. Juntados', 'Origem (Empréstimos)', 'Principal Origem (R$)', 'Desc. Devido / Já Pago (R$)', 'Saldo Devido Real (R$)', 'Cobrado Estela (R$)', 'Desc. Dado Estela (R$)', 'Indevido (R$)', 'Fechamento Contábil', 'Prova Literal'],
+        ...((y.renegotiations || []).length > 0
+          ? y.renegotiations.map(r => [
+              r.dateBr, r.time, r.titulo, r.qtdEmprestimosJuntados || 1,
+              (r.emprestimosOrigem || []).map(o => `${o.nome} (R$ ${Number(o.principalOriginal || 0).toFixed(2)}, pago R$ ${Number(o.valorPagoAntes || 0).toFixed(2)})`).join(' + ') || r.deOndePartiu,
+              r.valorTotalOrigemPrincipal || 0, r.descontoDevidoAmortizacao || 0, r.saldoDevidoReal || 0,
+              r.valorRenegociadoCobradoEstela || r.totalDepoisNominal || 0, r.descontoEfetivamenteDadoEstela || 0,
+              r.valorCobradoIndevido ?? r.diferencaNominal ?? 0, r.formulaFechamento || r.comoOcorreu, r.evidenciaLiteral
+            ])
+          : [['-', '-', `Nenhuma renegociação registrada em ${y.year}`, 0, '-', 0, 0, 0, 0, 0, 0, '-', '-']]),
         [],
         [`C) AMORTIZAÇÕES OMITIDAS EM CADA RENEGOCIAÇÃO DE ${y.year}`],
-        ['Data', 'Renegociação', 'Já Pago Antes (R$)', 'Saldo Correto (R$)', 'Cobrado pela Estela (R$)', 'Amortização Omitida (R$)', 'Explicação Detalhada', 'Prova Literal'],
-        ...(y.omittedAmortizations.length > 0
-          ? y.omittedAmortizations.map(a => [a.dateBr, a.renegociacaoTitulo, a.valorJaPagoAntes, a.saldoNominalCorreto, a.saldoCobradoEstela, a.amortizacaoOmitidaNominal, a.explicacaoDetalhada, a.evidenciaLiteral])
-          : [['-', `Nenhuma amortização omitida em renegociação em ${y.year}`, 0, 0, 0, 0, '-', '-']]),
+        ['Data', 'Renegociação', 'Principal Origem (R$)', 'Desc. Devido / Já Pago (R$)', 'Saldo Correto (R$)', 'Cobrado pela Estela (R$)', 'Desc. Dado Estela (R$)', 'Cobrado Indevido / Omitido (R$)', 'Fechamento Contábil', 'Prova Literal'],
+        ...((y.omittedAmortizations || []).length > 0
+          ? y.omittedAmortizations.map(a => [a.dateBr, a.renegociacaoTitulo, a.valorTotalOrigemPrincipal || 0, a.valorJaPagoAntes || 0, a.saldoNominalCorreto || 0, a.saldoCobradoEstela || 0, a.amortizacaoEfetuada || 0, a.amortizacaoOmitidaNominal || 0, a.formulaFechamento || a.explicacaoDetalhada, a.evidenciaLiteral])
+          : [['-', `Nenhuma amortização omitida em renegociação em ${y.year}`, 0, 0, 0, 0, 0, 0, '-', '-']]),
         [],
         [`D) PAGAMENTOS MENSAIS ESPECIFICADOS DE ${y.year} (MÊS A MÊS — EMPRÉSTIMOS × CARTÕES SEPARADOS)`],
         ['Mês', 'Data / Hora', 'Modalidade', 'Empréstimos (R$)', 'Cartões Dela (R$)', 'Outros (R$)', 'Total (R$)', 'Especificação / Comprovante']
