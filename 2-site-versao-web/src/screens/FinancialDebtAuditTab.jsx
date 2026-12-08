@@ -22,6 +22,10 @@ import {
   downloadAnnualDossierWord
 } from '../utils/forensicReportGenerator';
 import {
+  downloadForensicAuditExcel,
+  downloadAnnualDossierExcel
+} from '../utils/forensicExcelGenerator';
+import {
   buildRealDeduplicatedLoans,
   buildCleanLoanPaymentLedger,
   buildRealScheduledInstallments,
@@ -5976,14 +5980,47 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     );
   }
 
-  // ── GERADOR DE PLANILHA EXCEL (.XLSX) COM DIÁLOGO TRANSCRITO E AMORTIZAÇÕES ──
-  function exportAuditToExcel() {
+  // ── GERADOR DE PLANILHA EXCEL PROFISSIONAL (.XLSX ESTILIZADO COM EXCELJS) ──
+  async function exportAuditToExcel() {
     if (!auditResult) {
       alert('Nenhum resultado de perícia disponível para exportar.');
       return;
     }
 
     try {
+      const { filename } = await downloadForensicAuditExcel({
+        auditResult,
+        selectedContact,
+        manualPhone
+      });
+      addLog(`📊 Planilha Excel Profissional "${filename}" baixada com sucesso (Resumo Executivo + Pulo do Gato + Renegociações + Soma Acumulada + Art. 354 + Ano a Ano)!`, 'success');
+    } catch (exportErr) {
+      console.error('Erro ao exportar planilha Excel:', exportErr);
+      alert('Erro ao exportar planilha Excel: ' + (exportErr?.message || exportErr));
+    }
+  }
+
+  async function exportAnnualDossierToExcel() {
+    if (!auditResult?.annualForensicDossier?.years?.length) {
+      alert('Execute a perícia primeiro para gerar o Excel separado por ano.');
+      return;
+    }
+    try {
+      const { filename } = await downloadAnnualDossierExcel({
+        auditResult,
+        selectedContact,
+        manualPhone
+      });
+      addLog(`📊 Excel Profissional do Dossiê Ano a Ano "${filename}" baixado (1 aba estilizada por ano + Raio-X das Renegociações + Soma Acumulada)!`, 'success');
+    } catch (e) {
+      console.error('Erro ao gerar Excel Ano a Ano:', e);
+      alert('Erro ao gerar Excel Ano a Ano: ' + (e?.message || e));
+    }
+  }
+
+  // [Legacy helper mantido vazio/removido — agora 100% substituído por forensicExcelGenerator.js]
+  function _legacyExportPlaceholder() {
+    if (false) {
       const wb = XLSX.utils.book_new();
       const targetPhone = selectedContact?.phone || (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) || 'Credor';
       const targetDisplay = auditResult.targetContactDisplay || targetPhone;
@@ -6727,114 +6764,6 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const filename = `pericia_financeira_${auditResult.executionMode}_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
       XLSX.writeFile(wb, filename);
       addLog(`📥 Planilha Excel oficial "${filename}" baixada com sucesso (incluindo Soma Acumulada + 1 aba por ano)!`, 'success');
-
-    } catch (exportErr) {
-      alert('Erro ao exportar planilha Excel: ' + exportErr.message);
-    }
-  }
-
-  function appendVerifiedPaymentsCumulativeSheet(wb, pm) {
-    const ledger = pm?.verifiedPaymentsLedger || [];
-    if (!ledger.length) return;
-    const s = pm.summary || {};
-    const finalTotal = ledger[ledger.length - 1]?.somaAcumulada || s.totalGeralConsolidadoStellamar || 0;
-    const rows = [
-      ['PAGAMENTOS VERIFICADOS — EXTRATO CRONOLÓGICO LINHA POR LINHA COM SOMA ACUMULADA (PROVA REAL)'],
-      [`Total Geral Verificado: R$ ${finalTotal.toFixed(2)} (${ledger.length} pagamentos: ${s.totalComprovantesBancarios || 0} comprovantes + ${s.qtdTotalExtrasForaPasta || 0} confirmados por Estela) | Carro: R$ 0,00 | Lote direto: R$ 0,00 extra (TED R$ 25.000 em 16/06/2026 incluída 1 única vez)`],
-      [],
-      ['#', 'Ano', 'Data', 'Hora', 'Modalidade / Forma', 'Destinação', 'Parte Empréstimo (R$)', 'Parte Cartão (R$)', 'Outros (R$)', 'Valor Pago (R$)', 'SOMA ACUMULADA (R$)', 'Pagador', 'Detalhamento / Comprovante'],
-      ...ledger.map(r => [
-        r.seq, r.year, r.dateBr, r.time, r.modalidade, r.destinacao,
-        r.valorEmprestimo, r.valorCartao, r.valorOutros, r.valorTotal,
-        r.somaAcumulada, r.pagador, r.origemDetalhe
-      ]),
-      ['TOTAL', '', '', '', `${ledger.length} PAGAMENTOS VERIFICADOS`, 'CONFERIDO NO CENTAVO', s.totalEmprestimosConsolidado || 0, s.totalCartoesConsolidado || 0, s.totalOutrosConsolidado || 0, finalTotal, finalTotal, '', '']
-    ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Pagamentos Soma Acumulada');
-  }
-
-  function appendAnnualDossierSheetsToWorkbook(wb, dossier) {
-    if (!dossier?.years?.length) return;
-    for (const y of dossier.years) {
-      const ys = y.summary || {};
-      const rows = [
-        [`DOSSIÊ PERICIAL DETALHADO — ANO ${y.year} (VALORES NOMINAIS SEM JUROS ADICIONADOS)`],
-        [`Empréstimos (${ys.qtdEmprestimos || 0}): R$ ${Number(ys.totalPrincipalEmprestimos || 0).toFixed(2)}`, `Excesso Parcelas: R$ ${Number(ys.totalExcessoParcelasNominal || 0).toFixed(2)}`, `Amortiz. Omitidas: R$ ${Number(ys.totalAmortizacaoOmitidaNominal || 0).toFixed(2)}`, `Pago Empr.: R$ ${Number(ys.totalPagoEmprestimos || 0).toFixed(2)}`, `Pago Cartões: R$ ${Number(ys.totalPagoCartoes || 0).toFixed(2)}`, `Total Ano: R$ ${Number(ys.totalPagoGeral || 0).toFixed(2)}`],
-        [],
-        [`A) EMPRÉSTIMOS DE ${y.year} (CONTRATADO × COBRADO — SEM JUROS EXTRAS)`],
-        ['Data', 'Empréstimo / Operação', 'Principal (R$)', 'Parcela Mensal (R$)', 'Qtd. Contratada', 'Qtd. Cobrada', 'Parcelas Extras', 'Cobrado a Mais Nominal (R$)', 'Irregularidade / Prova'],
-        ...((y.loans || []).length > 0
-          ? y.loans.map(l => [l.dateBr, l.nome, l.principal, l.valorParcela, l.parcelasContratadas, l.parcelasCobradas, l.parcelasExtras, l.diferencaNominal, l.tituloIrregularidade])
-          : [['-', `Nenhum novo empréstimo principal registrado na origem em ${y.year}`, 0, 0, 0, 0, 0, 0, '-']]),
-        [],
-        [`B) RENEGOCIAÇÕES DE ${y.year} (ORIGEM, EMPRÉSTIMOS JUNTADOS, DESCONTO DEVIDO × INDEVIDO)`],
-        ['Data', 'Hora', 'Renegociação', 'Qtd. Empr. Juntados', 'Origem (Empréstimos)', 'Principal Origem (R$)', 'Desc. Devido / Já Pago (R$)', 'Saldo Devido Real (R$)', 'Cobrado Estela (R$)', 'Desc. Dado Estela (R$)', 'Indevido (R$)', 'Fechamento Contábil', 'Prova Literal'],
-        ...((y.renegotiations || []).length > 0
-          ? y.renegotiations.map(r => [
-              r.dateBr, r.time, r.titulo, r.qtdEmprestimosJuntados || 1,
-              (r.emprestimosOrigem || []).map(o => `${o.nome} (R$ ${Number(o.principalOriginal || 0).toFixed(2)}, pago R$ ${Number(o.valorPagoAntes || 0).toFixed(2)})`).join(' + ') || r.deOndePartiu,
-              r.valorTotalOrigemPrincipal || 0, r.descontoDevidoAmortizacao || 0, r.saldoDevidoReal || 0,
-              r.valorRenegociadoCobradoEstela || r.totalDepoisNominal || 0, r.descontoEfetivamenteDadoEstela || 0,
-              r.valorCobradoIndevido ?? r.diferencaNominal ?? 0, r.formulaFechamento || r.comoOcorreu, r.evidenciaLiteral
-            ])
-          : [['-', '-', `Nenhuma renegociação registrada em ${y.year}`, 0, '-', 0, 0, 0, 0, 0, 0, '-', '-']]),
-        [],
-        [`C) AMORTIZAÇÕES OMITIDAS EM CADA RENEGOCIAÇÃO DE ${y.year}`],
-        ['Data', 'Renegociação', 'Principal Origem (R$)', 'Desc. Devido / Já Pago (R$)', 'Saldo Correto (R$)', 'Cobrado pela Estela (R$)', 'Desc. Dado Estela (R$)', 'Cobrado Indevido / Omitido (R$)', 'Fechamento Contábil', 'Prova Literal'],
-        ...((y.omittedAmortizations || []).length > 0
-          ? y.omittedAmortizations.map(a => [a.dateBr, a.renegociacaoTitulo, a.valorTotalOrigemPrincipal || 0, a.valorJaPagoAntes || 0, a.saldoNominalCorreto || 0, a.saldoCobradoEstela || 0, a.amortizacaoEfetuada || 0, a.amortizacaoOmitidaNominal || 0, a.formulaFechamento || a.explicacaoDetalhada, a.evidenciaLiteral])
-          : [['-', `Nenhuma amortização omitida em renegociação em ${y.year}`, 0, 0, 0, 0, 0, 0, '-', '-']]),
-        [],
-        [`D) PAGAMENTOS MENSAIS ESPECIFICADOS DE ${y.year} (MÊS A MÊS — EMPRÉSTIMOS × CARTÕES SEPARADOS)`],
-        ['Mês', 'Data / Hora', 'Modalidade', 'Empréstimos (R$)', 'Cartões Dela (R$)', 'Outros (R$)', 'Total (R$)', 'Especificação / Comprovante']
-      ];
-
-      for (const mo of y.months) {
-        rows.push([`RESUMO ${mo.monthLabel.toUpperCase()} (${mo.qtdPagamentos} pagtos)`, '', 'SUBTOTAL MÊS', mo.totalEmprestimos, mo.totalCartoes, mo.totalOutros, mo.totalMes, '']);
-        for (const p of mo.payments) {
-          rows.push([mo.monthLabel, `${p.dateBr} ${p.time}`, p.modalidade, p.valorEmprestimo, p.valorCartao, p.valorOutros, p.valorTotal, p.detalhe]);
-        }
-      }
-      rows.push([`TOTAL ${y.year}`, '', `${y.summary.qtdPagamentos} pagtos`, y.summary.totalPagoEmprestimos, y.summary.totalPagoCartoes, y.summary.totalPagoOutros, y.summary.totalPagoGeral, '']);
-
-      const wsY = XLSX.utils.aoa_to_sheet(rows);
-      XLSX.utils.book_append_sheet(wb, wsY, `Ano ${y.year}`);
-    }
-  }
-
-  function exportAnnualDossierToExcel() {
-    if (!auditResult?.annualForensicDossier?.years?.length) {
-      alert('Execute a perícia primeiro para gerar o Excel separado por ano.');
-      return;
-    }
-    try {
-      const wb = XLSX.utils.book_new();
-      const d = auditResult.annualForensicDossier;
-      const t = d.totals;
-      const resumoRows = [
-        ['DOSSIÊ ANUAL DETALHADO (2021–2026) — SEM JUROS ADICIONADOS (NO QUE A ESTELA DITOU)'],
-        [`Emitido em: ${new Date().toLocaleString('pt-BR')}`],
-        [],
-        ['Ano', 'Qtd. Empr.', 'Principal Empr. (R$)', 'Excesso Parc. Nominal (R$)', 'Renegociações', 'Amortiz. Omitidas (R$)', 'Qtd. Pagtos', 'Pago Empréstimos (R$)', 'Pago Cartões (R$)', 'Pago Outros (R$)', 'Total Pago Ano (R$)'],
-        ...d.years.map(y => [
-          y.year, y.summary.qtdEmprestimos, y.summary.totalPrincipalEmprestimos, y.summary.totalExcessoParcelasNominal,
-          y.summary.qtdRenegociacoes, y.summary.totalAmortizacaoOmitidaNominal, y.summary.qtdPagamentos,
-          y.summary.totalPagoEmprestimos, y.summary.totalPagoCartoes, y.summary.totalPagoOutros, y.summary.totalPagoGeral
-        ]),
-        ['TOTAL GERAL', t.qtdEmprestimos, t.totalPrincipalEmprestimos, t.totalExcessoParcelasNominal, t.qtdRenegociacoes, t.totalAmortizacoesOmitidasNominal, t.qtdPagamentos, t.totalPagoEmprestimos, t.totalPagoCartoes, t.totalPagoOutros, t.totalPagoGeral]
-      ];
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumoRows), 'Resumo 2021-2026');
-      if (auditResult.allPaymentMethodsAudit?.verifiedPaymentsLedger?.length > 0) {
-        appendVerifiedPaymentsCumulativeSheet(wb, auditResult.allPaymentMethodsAudit);
-      }
-      appendAnnualDossierSheetsToWorkbook(wb, d);
-
-      const safePhone = (selectedContact?.phone || manualPhone || 'credor').replace(/\D/g, '');
-      const filename = `Dossie_Anual_Separado_2021_2026_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      XLSX.writeFile(wb, filename);
-      addLog(`📊 Excel Dossiê Ano a Ano "${filename}" baixado (1 aba separada para cada ano)!`, 'success');
-    } catch (e) {
-      alert('Erro ao gerar Excel Ano a Ano: ' + e.message);
     }
   }
 

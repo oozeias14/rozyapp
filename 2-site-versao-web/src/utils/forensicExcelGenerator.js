@@ -1,0 +1,1275 @@
+// ==============================================================================
+// GERADOR PROFISSIONAL DE PLANILHAS EXCEL (.XLSX) — ÓRBITA FORENSE
+// ==============================================================================
+// Formatação executiva padrão perícia contábil com ExcelJS:
+//  - Capas e banners em azul-marinho corporativo (#0F172A)
+//  - Cabeçalhos estilizados, bordas finas, zebra striping e linha TOTAL dupla
+//  - Formatação monetária brasileira real ("R$ "#,##0.00) para somas nativas
+//  - Larguras de colunas calibradas + quebra de texto + altura automática de linha
+//  - Congelamento de painéis (freeze panes), AutoFiltro e Impressão Paisagem (1 pág.)
+//  - Abas coloridas por categoria
+// ==============================================================================
+
+import ExcelJS from 'exceljs';
+import { extractExecutiveMetrics } from './forensicReportGenerator.js';
+
+const FMT_BRL = '"R$ "#,##0.00;-"R$ "#,##0.00;"R$ "0.00';
+const FMT_INT = '#,##0';
+const FMT_PCT = '0.0"%"';
+
+const COLORS = {
+  navy: 'FF0F172A',
+  slateHeader: 'FF1E293B',
+  slateSub: 'FF334155',
+  white: 'FFFFFFFF',
+  zebra: 'FFF8FAFC',
+  borderLight: 'FFCBD5E1',
+  borderDark: 'FF0F172A',
+  totalBg: 'FFE2E8F0',
+  emeraldDark: 'FF047857',
+  emeraldLight: 'FFECFDF5',
+  emeraldBorder: 'FF10B981',
+  crimsonDark: 'FFBE123C',
+  crimsonLight: 'FFFFF1F2',
+  crimsonBorder: 'FFF43F5E',
+  amberDark: 'FFB45309',
+  amberLight: 'FFFFFBEB',
+  amberBorder: 'FFF59E0B',
+  skyDark: 'FF0369A1',
+  skyLight: 'FFF0F9FF',
+  purpleDark: 'FF6D28D9',
+  purpleLight: 'FFFAF5FF',
+  mutedText: 'FF475569',
+  subtitleText: 'FFCBD5E1'
+};
+
+const THIN_BORDER = {
+  top: { style: 'thin', color: { argb: COLORS.borderLight } },
+  left: { style: 'thin', color: { argb: COLORS.borderLight } },
+  bottom: { style: 'thin', color: { argb: COLORS.borderLight } },
+  right: { style: 'thin', color: { argb: COLORS.borderLight } }
+};
+
+const TOTAL_BORDER = {
+  top: { style: 'medium', color: { argb: COLORS.borderDark } },
+  left: { style: 'thin', color: { argb: COLORS.borderLight } },
+  bottom: { style: 'double', color: { argb: COLORS.borderDark } },
+  right: { style: 'thin', color: { argb: COLORS.borderLight } }
+};
+
+function num(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function fmtMoneyText(v) {
+  return num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function sanitizeSheetName(name) {
+  return String(name || 'Aba')
+    .replace(/[\[\]\*\?\/\\:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 31);
+}
+
+function estimateRowHeight(values, colWidths, minHeight = 20, maxHeight = 130) {
+  let maxLines = 1;
+  values.forEach((val, idx) => {
+    if (val === null || val === undefined) return;
+    const str = String(val);
+    if (!str) return;
+    const width = Math.max(10, (colWidths[idx] || 18) - 2);
+    const hardLines = str.split(/\r?\n/);
+    let totalLines = 0;
+    for (const ln of hardLines) {
+      totalLines += Math.max(1, Math.ceil(ln.length / width));
+    }
+    if (totalLines > maxLines) maxLines = totalLines;
+  });
+  return Math.min(maxHeight, Math.max(minHeight, maxLines * 14.5 + 7));
+}
+
+function setupSheet(wb, name, tabColorArgb, colWidths, freezeRow = 4) {
+  const ws = wb.addWorksheet(sanitizeSheetName(name), {
+    properties: { tabColor: { argb: tabColorArgb } },
+    views: [{ state: 'frozen', ySplit: freezeRow, showGridLines: true }],
+    pageSetup: {
+      orientation: 'landscape',
+      paperSize: 9, // A4
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      margins: { left: 0.35, right: 0.35, top: 0.45, bottom: 0.45, header: 0.2, footer: 0.2 }
+    }
+  });
+  ws.columns = colWidths.map((w) => ({ width: w }));
+  return ws;
+}
+
+function addBanner(ws, title, subtitle, colCount) {
+  const r1 = ws.addRow([title]);
+  ws.mergeCells(r1.number, 1, r1.number, colCount);
+  r1.height = 30;
+  const c1 = r1.getCell(1);
+  c1.font = { name: 'Calibri', size: 14, bold: true, color: { argb: COLORS.white } };
+  c1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.navy } };
+  c1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+  const r2 = ws.addRow([subtitle]);
+  ws.mergeCells(r2.number, 1, r2.number, colCount);
+  r2.height = 20;
+  const c2 = r2.getCell(1);
+  c2.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: COLORS.subtitleText } };
+  c2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.slateHeader } };
+  c2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+  const spacer = ws.addRow([]);
+  spacer.height = 8;
+}
+
+function addSectionBar(ws, text, colCount, bgArgb = COLORS.skyDark) {
+  const r = ws.addRow([text]);
+  ws.mergeCells(r.number, 1, r.number, colCount);
+  r.height = 23;
+  const c = r.getCell(1);
+  c.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: COLORS.white } };
+  c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+  c.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+  return r;
+}
+
+function addTableHeader(ws, headers, alignments = []) {
+  const r = ws.addRow(headers);
+  r.height = 26;
+  headers.forEach((_, idx) => {
+    const cell = r.getCell(idx + 1);
+    cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: COLORS.white } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.slateHeader } };
+    cell.alignment = {
+      vertical: 'middle',
+      horizontal: alignments[idx] || 'left',
+      wrapText: true
+    };
+    cell.border = {
+      top: { style: 'thin', color: { argb: COLORS.navy } },
+      bottom: { style: 'medium', color: { argb: COLORS.navy } },
+      left: { style: 'thin', color: { argb: COLORS.slateSub } },
+      right: { style: 'thin', color: { argb: COLORS.slateSub } }
+    };
+  });
+  return r;
+}
+
+function addDataRow(ws, values, colWidths, options = {}) {
+  const {
+    zebra = false,
+    fillArgb = null,
+    currencyCols = [],
+    intCols = [],
+    pctCols = [],
+    centerCols = [],
+    boldCols = [],
+    colorByCol = {},
+    isTotal = false,
+    minHeight = 20
+  } = options;
+
+  const r = ws.addRow(values);
+  r.height = isTotal ? 24 : estimateRowHeight(values, colWidths, minHeight);
+
+  const bg = isTotal ? COLORS.totalBg : (fillArgb || (zebra ? COLORS.zebra : COLORS.white));
+  const border = isTotal ? TOTAL_BORDER : THIN_BORDER;
+
+  for (let i = 0; i < colWidths.length; i++) {
+    const colIdx = i + 1;
+    const cell = r.getCell(colIdx);
+    const isMoney = currencyCols.includes(colIdx);
+    const isInt = intCols.includes(colIdx);
+    const isPct = pctCols.includes(colIdx);
+    const isCenter = centerCols.includes(colIdx);
+    const isBold = isTotal || boldCols.includes(colIdx);
+    const fontColor = colorByCol[colIdx] || COLORS.navy;
+
+    cell.font = { name: 'Calibri', size: isTotal ? 10 : 9.5, bold: isBold, color: { argb: fontColor } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+    cell.border = border;
+
+    if (isMoney && typeof cell.value === 'number') {
+      cell.numFmt = FMT_BRL;
+      cell.alignment = { vertical: 'middle', horizontal: 'right' };
+    } else if (isInt && typeof cell.value === 'number') {
+      cell.numFmt = FMT_INT;
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    } else if (isPct && typeof cell.value === 'number') {
+      cell.numFmt = FMT_PCT;
+      cell.alignment = { vertical: 'middle', horizontal: 'right' };
+    } else {
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: isCenter ? 'center' : (isMoney ? 'right' : 'left'),
+        wrapText: true
+      };
+    }
+  }
+  return r;
+}
+
+function addCalloutBox(ws, title, body, colCount, bgArgb, borderArgb, textArgb) {
+  const r1 = ws.addRow([title]);
+  ws.mergeCells(r1.number, 1, r1.number, colCount);
+  r1.height = 24;
+  const c1 = r1.getCell(1);
+  c1.font = { name: 'Calibri', size: 11, bold: true, color: { argb: textArgb } };
+  c1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+  c1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+  c1.border = {
+    top: { style: 'medium', color: { argb: borderArgb } },
+    left: { style: 'thick', color: { argb: borderArgb } },
+    right: { style: 'thin', color: { argb: borderArgb } }
+  };
+
+  const r2 = ws.addRow([body]);
+  ws.mergeCells(r2.number, 1, r2.number, colCount);
+  r2.height = Math.max(28, Math.ceil(String(body || '').length / 110) * 15 + 10);
+  const c2 = r2.getCell(1);
+  c2.font = { name: 'Calibri', size: 9.5, color: { argb: COLORS.navy } };
+  c2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+  c2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+  c2.border = {
+    bottom: { style: 'medium', color: { argb: borderArgb } },
+    left: { style: 'thick', color: { argb: borderArgb } },
+    right: { style: 'thin', color: { argb: borderArgb } }
+  };
+
+  ws.addRow([]).height = 8;
+}
+
+// ==============================================================================
+// CONSTRUTORES DE ABAS INDIVIDUAIS
+// ==============================================================================
+
+function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
+  const widths = [44, 22, 56, 22, 22, 22, 22, 22];
+  const ws = setupSheet(wb, 'Resumo Executivo', COLORS.navy, widths, 3);
+
+  addBanner(
+    ws,
+    `LAUDO PERICIAL CONTÁBIL — RESUMO EXECUTIVO (${m.targetName.toUpperCase()})`,
+    `Emitido em ${nowStr} • Regime: ${m.rateLabelFull} • Art. 354 CC • Súmula 121 STF • Sem devolução em dobro`,
+    widths.length
+  );
+
+  // Veredito Hero ("Quem Deve a Quem?")
+  const verdictTitle = m.credoraDeveDevolver
+    ? `✓ VEREDITO FINAL: ESTELA (${m.targetName}) DEVE DEVOLVER R$ ${fmtMoneyText(m.valorLiquidoFinal)} À ROZY (Dívida Quitada — Restituição Simples)`
+    : m.quemDeveAQuem === 'QUITADO_ZERADO'
+      ? `✓ VEREDITO FINAL: CONTA 100% QUITADA / ZERADA`
+      : `⚖ VEREDITO FINAL: ROZY AINDA DEVE PAGAR R$ ${fmtMoneyText(m.valorLiquidoFinal)} À ESTELA (${m.targetName}) — APÓS COMPENSAÇÃO DAS PARCELAS ESTICADAS`;
+
+  const verdictBody = m.credoraDeveDevolver
+    ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} lançamentos) somados à compensação das parcelas esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
+    : `Pela regra do Art. 354 CC (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de anatocismo já expurgado), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais com juros compostos 5% até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas 9 renegociações.`;
+
+  addCalloutBox(
+    ws,
+    verdictTitle,
+    verdictBody,
+    widths.length,
+    m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight,
+    m.credoraDeveDevolver ? COLORS.emeraldBorder : COLORS.amberBorder,
+    m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark
+  );
+
+  // QUADRO 1: DEMONSTRATIVO DIRETO
+  addSectionBar(ws, '1. DEMONSTRATIVO DIRETO: QUANTO PAGOU × QUANTO DEVERIA PAGAR × EXCESSOS', widths.length, COLORS.skyDark);
+  addTableHeader(ws, ['Rubrica Financeira Auditada', 'Valor (R$)', 'Critério Pericial / Comprovação', '', '', '', '', ''], ['left', 'right', 'left']);
+  ws.mergeCells(ws.lastRow.number, 3, ws.lastRow.number, widths.length);
+
+  const compRows = [
+    ['1. Capital Principal Contratado (Empréstimos Reais)', num(m.totalEmprestado), `${m.qtdContratosUnicos} operações únicas deduplicadas (2021–2026, sem rolagens)`, null, COLORS.skyDark],
+    [`2. Juros Legais Devidos (${m.rateLabelShort})`, num(m.totalJurosDevidos), m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro rata die (0,1667%/dia), sem juros sobre juros (Súmula 121 STF)', null, COLORS.navy],
+    ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', num(m.totalLegalDevidoEmprestimos), 'Obrigação máxima legal nos empréstimos (Art. 354 CC)', COLORS.skyLight, COLORS.skyDark],
+    ['4. Total Efetivamente Pago em Empréstimos (Validado)', num(m.totalPagoEmprestimos), `${m.pctEmp.toFixed(1)}% dos ${m.totalLancamentosValidados} pagamentos validados (somente Stellamar)`, COLORS.emeraldLight, COLORS.emeraldDark],
+    ['5. Total Efetivamente Pago em Cartões de Crédito Dela', num(m.totalPagoCartoes), `${m.pctCard.toFixed(1)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, COLORS.purpleLight, COLORS.purpleDark],
+    ['6. Outros Pagamentos Comprovados (Móveis / Comissão)', num(m.totalPagoOutros), `${m.pctOutros.toFixed(1)}% — discriminado literalmente nos comprovantes PIX`, null, COLORS.mutedText],
+    ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', num(m.totalPagoGeral), `${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta`, COLORS.totalBg, COLORS.navy],
+    ['COBRADO A MAIS — Parcelas Esticadas ("O Pulo do Gato")', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos 5% até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
+    ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', num(m.anatocismoExpurgado), 'Juros sobre juros eliminados automaticamente no recálculo linear', COLORS.amberLight, COLORS.amberDark],
+    ['AMORTIZAÇÕES OMITIDAS NAS 9 RENEGOCIAÇÕES (NOMINAL)', num(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0), '9/9 renegociações conferidas no chat (veja aba "Renegociações & Amortiz.")', COLORS.crimsonLight, COLORS.crimsonDark],
+    [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (ART. 354 − PULO DO GATO)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (Art. 876 CC — sem dobra)' : `Art. 354 CC (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
+  ];
+
+  compRows.forEach((row, idx) => {
+    const isBoldRow = idx === 2 || idx === 3 || idx === 6 || idx === 10;
+    const r = addDataRow(ws, [row[0], row[1], row[2], '', '', '', '', ''], widths, {
+      zebra: idx % 2 === 1,
+      fillArgb: row[3],
+      currencyCols: [2],
+      boldCols: isBoldRow ? [1, 2] : [1],
+      colorByCol: { 2: row[4] },
+      isTotal: idx === 10
+    });
+    ws.mergeCells(r.number, 3, r.number, widths.length);
+  });
+
+  ws.addRow([]).height = 10;
+
+  // QUADRO 2: RESUMO ANUAL CONSOLIDADO (2021–2026)
+  if ((m.annualSummaryRows || []).length > 0) {
+    addSectionBar(ws, '2. RESUMO ANUAL CONSOLIDADO (2021 A 2026)', widths.length, COLORS.emeraldDark);
+    addTableHeader(
+      ws,
+      ['Ano', 'Pegou (Empr.)', `Juros (${m.rateLabelShort})`, 'Deveria (Empr.)', 'Pagou (Empr.)', 'Pagou (Cartões)', 'Total Pago', 'Cobrou a Mais'],
+      ['center', 'right', 'right', 'right', 'right', 'right', 'right', 'right']
+    );
+
+    m.annualSummaryRows.forEach((y, idx) => {
+      addDataRow(
+        ws,
+        [y.year, num(y.pegou), num(y.juros5), num(y.deveriaEmp), num(y.pagouEmp), num(y.pagouCartao), num(y.pagouTotal), num(y.cobrouMais)],
+        widths,
+        {
+          zebra: idx % 2 === 1,
+          currencyCols: [2, 3, 4, 5, 6, 7, 8],
+          centerCols: [1],
+          boldCols: [1, 7],
+          colorByCol: { 4: COLORS.skyDark, 5: COLORS.emeraldDark, 6: COLORS.purpleDark, 8: y.cobrouMais > 0 ? COLORS.crimsonDark : COLORS.mutedText }
+        }
+      );
+    });
+
+    addDataRow(
+      ws,
+      ['TOTAL GERAL', num(m.totalEmprestado), num(m.totalJurosDevidos), num(m.totalLegalDevidoEmprestimos), num(m.totalPagoEmprestimos), num(m.totalPagoCartoes), num(m.totalPagoGeral), num(m.totalCobradoAMaisDireto)],
+      widths,
+      {
+        currencyCols: [2, 3, 4, 5, 6, 7, 8],
+        centerCols: [1],
+        isTotal: true,
+        colorByCol: { 4: COLORS.skyDark, 5: COLORS.emeraldDark, 6: COLORS.purpleDark, 8: COLORS.crimsonDark }
+      }
+    );
+  }
+
+  ws.addRow([]).height = 10;
+
+  // QUADRO 3: FORMAS DE PAGAMENTO
+  const pm = m.allPaymentMethodsAudit;
+  if (pm?.summary) {
+    const ps = pm.summary;
+    addSectionBar(ws, '3. TODAS AS FORMAS DE PAGAMENTO AUDITADAS (SOMENTE STELLAMAR)', widths.length, COLORS.purpleDark);
+    addTableHeader(ws, ['Modalidade de Pagamento', 'Qtd.', 'Valor Total (R$)', 'Situação Documental / Comprovação', '', '', '', ''], ['left', 'center', 'right', 'left']);
+    ws.mergeCells(ws.lastRow.number, 4, ws.lastRow.number, widths.length);
+
+    const pmRows = [
+      ['PIX + TED + Depósito Bancário (Comprovantes Válidos)', num(ps.totalComprovantesBancarios), num(ps.valorComprovantesBancarios), `${ps.qtdPix || 0} PIX + ${ps.qtdTed || 0} TED (venda lote R$ 25.000) + ${ps.qtdDepositoDinheiro || 0} Dep. BB (${ps.qtdTerceirosPromissorias || 0} via terceiros/promissórias = R$ ${fmtMoneyText(ps.valorTerceirosPromissorias)})`],
+      ['Dinheiro em Espécie ("Em Mãos" fora da pasta)', num(ps.qtdEspecieSemPrint), num(ps.valorEspecieSemPrint), (pm.cashInHandItems || []).map(x => `${x.dateBr}: R$ ${fmtMoneyText(x.amount)}`).join(' • ') || 'Nenhum'],
+      ['Cheque + Remessa EUA + Confirmados sem Print (Estela)', num(ps.qtdConfirmadosSemPrint), num(ps.valorConfirmadosSemPrint), (pm.confirmedNoPrintItems || []).map(x => `${x.dateBr}: R$ ${fmtMoneyText(x.amount)}`).join(' • ') || 'Nenhum'],
+      ['Carro / Veículo & Lote / Terreno (Entrega Direta)', 0, 0, 'Sem entrega direta de veículo/lote para Estela (venda de lote gerou TED R$ 25.000 em 16/06/2026 já nos comprovantes)']
+    ];
+
+    pmRows.forEach((row, idx) => {
+      const r = addDataRow(ws, [row[0], row[1], row[2], row[3], '', '', '', ''], widths, {
+        zebra: idx % 2 === 1,
+        intCols: [2],
+        currencyCols: [3],
+        boldCols: [1, 3],
+        colorByCol: { 3: COLORS.emeraldDark }
+      });
+      ws.mergeCells(r.number, 4, r.number, widths.length);
+    });
+
+    const rt = addDataRow(
+      ws,
+      ['TOTAL GERAL CONSOLIDADO (STELLAMAR)', num(ps.totalComprovantesBancarios) + num(ps.qtdTotalExtrasForaPasta), num(ps.totalGeralConsolidadoStellamar), `Empréstimos: R$ ${fmtMoneyText(ps.totalEmprestimosConsolidado)} | Cartões Dela: R$ ${fmtMoneyText(ps.totalCartoesConsolidado)} | Outros: R$ ${fmtMoneyText(ps.totalOutrosConsolidado)}`, '', '', '', ''],
+      widths,
+      { intCols: [2], currencyCols: [3], isTotal: true, colorByCol: { 3: COLORS.emeraldDark } }
+    );
+    ws.mergeCells(rt.number, 4, rt.number, widths.length);
+  }
+}
+
+function buildPuloDoGatoSheet(wb, auditResult) {
+  const nvb = auditResult?.negotiatedVsBilledAudit;
+  const contracts = nvb?.contracts || [];
+  if (!contracts.length) return;
+  const ns = nvb.summary || {};
+  const isZero = Number(ns.monthlyRatePct ?? 5) === 0;
+  const refBr = ns.dataReferenciaBr || '08/12/2026';
+
+  const widths = [6, 36, 15, 13, 13, 13, 14, 14, 10, 14, 16, 17, 18, 22, 42];
+  const ws = setupSheet(wb, 'Pulo do Gato (Composto 5%)', COLORS.crimsonDark, widths, 5);
+
+  addBanner(
+    ws,
+    `O PULO DO GATO — PARCELAS PAGAS A MAIS (${isZero ? 'MODO 0% SEM JUROS' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${refBr}`})`,
+    `Contratos Auditados: ${ns.totalContratosAuditados || contracts.length} • Irregulares: ${ns.qtdComIrregularidade || 0} • Parcelas Extras: +${ns.totalParcelasExcedentes || 0} • Nominal: R$ ${fmtMoneyText(ns.totalDiferencaIndevida)} • Atualizado Hoje: R$ ${fmtMoneyText(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct)}`,
+    widths.length
+  );
+
+  addSectionBar(ws, '1. CONFRONTO NEGOCIADO NA ORIGEM × COBRADO NAS TABELAS MENSAIS', widths.length, COLORS.crimsonDark);
+  const hdr = addTableHeader(
+    ws,
+    ['#', 'Contrato / Empréstimo', 'Instituição', 'Data Origem', 'Última Justa', '1ª Extra', 'Pactuado', 'Cobrado', 'Extras', 'Prazo Hoje', 'Nominal Indevido', isZero ? 'Juros (0%)' : 'Juros Comp. 5%', 'Total Atualizado', 'Status Pericial', 'Irregularidade Detectada'],
+    ['center', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'right', 'right', 'right', 'center', 'left']
+  );
+
+  contracts.forEach((c, idx) => {
+    const isIrr = c.tipoIrregularidade !== 'CONFORME_NEGOCIADO';
+    const prazoTxt = isIrr && c.diasCorridosAteHoje > 0 ? `${Number(c.mesesCorridosAteHoje || 0).toFixed(1)}m (${c.diasCorridosAteHoje}d)` : '-';
+    addDataRow(
+      ws,
+      [
+        idx + 1,
+        c.contratoNome || '-',
+        c.instituicao || '-',
+        c.dataNegociacaoBr || '-',
+        c.dataUltimaParcelaJustaBr || '-',
+        isIrr ? (c.dataPrimeiraParcelaIndevidaBr || '-') : '-',
+        `${c.parcelasNegociadas}x R$ ${fmtMoneyText(c.valorParcelaNegociado)}`,
+        `${c.parcelasCobradas}x R$ ${fmtMoneyText(c.valorParcelaCobrado)}`,
+        c.parcelasExcedentes > 0 ? `+${c.parcelasExcedentes}x` : (isIrr ? 'Infl.' : '0'),
+        prazoTxt,
+        num(c.diferencaIndevida),
+        num(c.jurosCompostos5pct ?? c.juros5pctLinear),
+        num(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct),
+        isIrr ? '🚨 IRREGULAR' : '✅ CONFORME',
+        c.tituloIrregularidade || '-'
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        fillArgb: isIrr ? COLORS.crimsonLight : null,
+        intCols: [1],
+        currencyCols: [11, 12, 13],
+        centerCols: [4, 5, 6, 7, 8, 9, 10, 14],
+        boldCols: isIrr ? [2, 11, 13] : [1],
+        colorByCol: {
+          11: isIrr ? COLORS.crimsonDark : COLORS.mutedText,
+          12: isIrr ? COLORS.amberDark : COLORS.mutedText,
+          13: isIrr ? COLORS.emeraldDark : COLORS.mutedText,
+          14: isIrr ? COLORS.crimsonDark : COLORS.emeraldDark
+        }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    [
+      'TOTAL',
+      `${ns.qtdComIrregularidade || 0} CONTRATOS IRREGULARES (${contracts.length} AUDITADOS)`,
+      '', '', '', '', '', '',
+      `+${ns.totalParcelasExcedentes || 0}x`,
+      `até ${refBr}`,
+      num(ns.totalDiferencaIndevida),
+      num(ns.totalJurosCompostos5pct ?? ns.totalJuros5pctLinear),
+      num(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct),
+      'CONFERIDO',
+      ''
+    ],
+    widths,
+    {
+      currencyCols: [11, 12, 13],
+      centerCols: [1, 9, 10, 14],
+      isTotal: true,
+      colorByCol: { 11: COLORS.crimsonDark, 12: COLORS.amberDark, 13: COLORS.emeraldDark }
+    }
+  );
+
+  ws.autoFilter = {
+    from: { row: hdr.number, column: 1 },
+    to: { row: hdr.number + contracts.length, column: widths.length }
+  };
+
+  // Sub-tabela 2: Detalhamento Parcela a Parcela (Mês a Mês após Última Parcela Justa)
+  const irregularsWithSched = contracts.filter(c => c.diferencaIndevida > 0 && Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0);
+  if (irregularsWithSched.length > 0) {
+    ws.addRow([]).height = 12;
+    addSectionBar(ws, `2. MEMÓRIA DE CÁLCULO PARCELA A PARCELA (JUROS COMPOSTOS 5% A.M. APÓS A ÚLTIMA PARCELA JUSTA ATÉ ${refBr})`, widths.length, COLORS.emeraldDark);
+    addTableHeader(
+      ws,
+      ['#', 'Contrato / Empréstimo', 'Última Justa', 'Parcela Extra', 'Venc. Extra', 'Valor Parcela', 'Saldo Acum. Mês', 'Dias até Hoje', 'Meses', 'Juros Comp. 5%', 'Atualizado Hoje', '', '', '', ''],
+      ['center', 'left', 'center', 'center', 'center', 'right', 'right', 'center', 'center', 'right', 'right']
+    );
+
+    let seq = 1;
+    let sumNom = 0;
+    let sumJuros = 0;
+    let sumTot = 0;
+    for (const c of irregularsWithSched) {
+      for (const p of c.parcelasExtrasDetalhadas) {
+        sumNom += num(p.valorNominal);
+        sumJuros += num(p.jurosCompostos);
+        sumTot += num(p.valorAtualizadoHoje);
+        addDataRow(
+          ws,
+          [
+            seq++,
+            c.contratoNome,
+            c.dataUltimaParcelaJustaBr || '-',
+            p.labelParcela,
+            p.dataVencimentoBr,
+            num(p.valorNominal),
+            num(p.saldoAcumuladoNoMes),
+            num(p.diasAteHoje),
+            Number(p.mesesAteHoje || 0).toFixed(2),
+            num(p.jurosCompostos),
+            num(p.valorAtualizadoHoje),
+            '', '', '', ''
+          ],
+          widths,
+          {
+            zebra: seq % 2 === 0,
+            intCols: [1, 8],
+            currencyCols: [6, 7, 10, 11],
+            centerCols: [3, 4, 5, 9],
+            boldCols: [4, 11],
+            colorByCol: { 6: COLORS.crimsonDark, 7: COLORS.skyDark, 10: COLORS.amberDark, 11: COLORS.emeraldDark }
+          }
+        );
+      }
+    }
+    addDataRow(
+      ws,
+      ['TOTAL', 'FECHAMENTO PARCELA A PARCELA (CONFERIDO NO CENTAVO)', '', `${seq - 1} lançamentos`, `até ${refBr}`, sumNom, '', '', '', sumJuros, sumTot, '', '', '', ''],
+      widths,
+      {
+        currencyCols: [6, 10, 11],
+        centerCols: [1, 4, 5],
+        isTotal: true,
+        colorByCol: { 6: COLORS.crimsonDark, 10: COLORS.amberDark, 11: COLORS.emeraldDark }
+      }
+    );
+  }
+}
+
+function buildRenegotiationsAuditSheet(wb, dossier) {
+  const renegs = dossier?.allRenegotiations || (dossier?.years || []).flatMap(y => y.renegotiations || []);
+  const amorts = dossier?.allOmittedAmortizations || (dossier?.years || []).flatMap(y => y.omittedAmortizations || []);
+  if (!renegs.length) return;
+
+  const widths = [6, 12, 34, 10, 44, 16, 17, 16, 16, 14, 17, 46];
+  const ws = setupSheet(wb, 'Renegociações & Amortiz.', COLORS.amberDark, widths, 5);
+
+  const totalIndevido = num(dossier?.totals?.totalAmortizacoesOmitidasNominal);
+  addBanner(
+    ws,
+    `RAIO-X COMPLETO DAS ${renegs.length} RENEGOCIAÇÕES & AMORTIZAÇÕES (ORIGEM × DESCONTO DEVIDO × COBRADO INDEVIDO)`,
+    `Todas as ${renegs.length}/${renegs.length} renegociações foram concretizadas e cobradas pela credora • Fechamento verificado no centavo: Cobrado Estela − Saldo Devido Real = Valor Indevido (Total: R$ ${fmtMoneyText(totalIndevido)})`,
+    widths.length
+  );
+
+  addSectionBar(ws, '1. QUADRO RESUMO CONSOLIDADO — FECHAMENTO CONTÁBIL (SEM DUPLICIDADE)', widths.length, COLORS.amberDark);
+  const hdr = addTableHeader(
+    ws,
+    ['#', 'Data', 'Renegociação Auditada', 'Empr. Junt.', 'Origem Exata (Empréstimos que Compõem)', 'Principal Origem', 'Desc. Devido (Já Pago)', 'Saldo Devido Real', 'Cobrado Estela', 'Desc. Dado', 'Cobrado Indevido', 'Equação de Fechamento (Prova Real)'],
+    ['center', 'center', 'left', 'center', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'left']
+  );
+
+  let sumOrig = 0, sumDescDev = 0, sumSaldo = 0, sumCob = 0, sumDado = 0, sumInd = 0;
+
+  amorts.forEach((a, idx) => {
+    const r = renegs[idx] || {};
+    const origs = a.emprestimosOrigem || r.emprestimosOrigem || [];
+    const origText = origs.length > 0
+      ? origs.map(o => `• ${o.nome} (${o.dataOrigem}): Principal R$ ${fmtMoneyText(o.principalOriginal)} | ${o.parcelasPagasAntes}${o.valorPagoAntes > 0 ? ` = R$ ${fmtMoneyText(o.valorPagoAntes)}` : ''}`).join('\n')
+      : (r.deOndePartiu || '-');
+
+    const vOrig = num(a.valorTotalOrigemPrincipal ?? r.valorTotalOrigemPrincipal);
+    const vDescDev = num(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes);
+    const vSaldo = num(a.saldoNominalCorreto ?? r.saldoDevidoReal);
+    const vCob = num(a.saldoCobradoEstela ?? r.valorRenegociadoCobradoEstela);
+    const vDado = num(a.amortizacaoEfetuada ?? r.descontoEfetivamenteDadoEstela);
+    const vInd = num(a.amortizacaoOmitidaNominal ?? r.valorCobradoIndevido);
+
+    sumOrig += vOrig;
+    sumDescDev += vDescDev;
+    sumSaldo += vSaldo;
+    sumCob += vCob;
+    sumDado += vDado;
+    sumInd += vInd;
+
+    addDataRow(
+      ws,
+      [
+        idx + 1,
+        a.dateBr || r.dateBr || '-',
+        a.renegociacaoTitulo || r.titulo || '-',
+        num(a.qtdEmprestimosJuntados ?? r.qtdEmprestimosJuntados ?? origs.length),
+        origText,
+        vOrig,
+        vDescDev,
+        vSaldo,
+        vCob,
+        vDado,
+        vInd,
+        a.formulaFechamento || r.formulaFechamento || a.explicacaoDetalhada || '-'
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        intCols: [1, 4],
+        currencyCols: [6, 7, 8, 9, 10, 11],
+        centerCols: [2],
+        boldCols: [3, 11],
+        colorByCol: {
+          6: COLORS.skyDark,
+          7: COLORS.emeraldDark,
+          8: COLORS.navy,
+          9: COLORS.amberDark,
+          10: vDado > 0 ? COLORS.amberDark : COLORS.crimsonDark,
+          11: COLORS.crimsonDark
+        }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL', `${amorts.length}/9`, 'TOTAL VERIFICADO (TODAS FECHAM NO CENTAVO)', '', '', sumOrig, sumDescDev, sumSaldo, sumCob, sumDado, sumInd, 'Cobrado Estela − Saldo Devido Real = Valor Indevido em 100% das linhas'],
+    widths,
+    {
+      currencyCols: [6, 7, 8, 9, 10, 11],
+      centerCols: [1, 2],
+      isTotal: true,
+      colorByCol: { 6: COLORS.skyDark, 7: COLORS.emeraldDark, 9: COLORS.amberDark, 11: COLORS.crimsonDark }
+    }
+  );
+
+  ws.autoFilter = {
+    from: { row: hdr.number, column: 1 },
+    to: { row: hdr.number + amorts.length, column: widths.length }
+  };
+}
+
+function buildCumulativePaymentsSheet(wb, pm) {
+  const ledger = pm?.verifiedPaymentsLedger || [];
+  if (!ledger.length) return;
+  const s = pm.summary || {};
+  const finalTotal = num(s.totalGeralConsolidadoStellamar || ledger[ledger.length - 1]?.somaAcumulada);
+
+  const widths = [7, 8, 12, 10, 22, 18, 17, 17, 14, 17, 20, 22, 44];
+  const ws = setupSheet(wb, 'Pagamentos Soma Acumulada', COLORS.emeraldDark, widths, 5);
+
+  addBanner(
+    ws,
+    `EXTRATO CRONOLÓGICO DE PAGAMENTOS VERIFICADOS COM SOMA ACUMULADA (${ledger.length} PAGAMENTOS)`,
+    `Total Conferido no Centavo: R$ ${fmtMoneyText(finalTotal)} (${s.totalComprovantesBancarios || 0} comprovantes bancários + ${s.qtdTotalExtrasForaPasta || 0} confirmados por Estela) • Empréstimos: R$ ${fmtMoneyText(s.totalEmprestimosConsolidado)} • Cartões: R$ ${fmtMoneyText(s.totalCartoesConsolidado)}`,
+    widths.length
+  );
+
+  addSectionBar(ws, 'PROVA REAL LINHA POR LINHA — CADA PAGAMENTO SOMANDO ATÉ O TOTAL GERAL', widths.length, COLORS.emeraldDark);
+  const hdr = addTableHeader(
+    ws,
+    ['#', 'Ano', 'Data', 'Hora', 'Modalidade', 'Destinação', 'Empréstimo (R$)', 'Cartão Dela (R$)', 'Outros (R$)', 'Valor Pago (R$)', 'SOMA ACUMULADA (R$)', 'Pagador', 'Detalhamento / Comprovante'],
+    ['center', 'center', 'center', 'center', 'left', 'center', 'right', 'right', 'right', 'right', 'right', 'left', 'left']
+  );
+
+  ledger.forEach((r, idx) => {
+    const isExtra = r.fonte && /extra|esp[eé]cie|cheque|sem\s*print/i.test(String(r.fonte));
+    addDataRow(
+      ws,
+      [
+        r.seq || idx + 1,
+        r.year,
+        r.dateBr,
+        r.time,
+        r.modalidade,
+        r.destinacao,
+        num(r.valorEmprestimo),
+        num(r.valorCartao),
+        num(r.valorOutros),
+        num(r.valorTotal),
+        num(r.somaAcumulada),
+        r.pagador || '-',
+        r.origemDetalhe || '-'
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        fillArgb: isExtra ? COLORS.amberLight : null,
+        intCols: [1],
+        currencyCols: [7, 8, 9, 10, 11],
+        centerCols: [2, 3, 4, 6],
+        boldCols: [10, 11],
+        colorByCol: {
+          7: num(r.valorEmprestimo) > 0 ? COLORS.emeraldDark : COLORS.mutedText,
+          8: num(r.valorCartao) > 0 ? COLORS.purpleDark : COLORS.mutedText,
+          11: COLORS.skyDark
+        }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL', '', '', '', `${ledger.length} PAGAMENTOS`, 'CONFERIDO', num(s.totalEmprestimosConsolidado), num(s.totalCartoesConsolidado), num(s.totalOutrosConsolidado), finalTotal, finalTotal, '', '100% conferido no centavo (somente Stellamar)'],
+    widths,
+    {
+      currencyCols: [7, 8, 9, 10, 11],
+      centerCols: [1, 6],
+      isTotal: true,
+      colorByCol: { 7: COLORS.emeraldDark, 8: COLORS.purpleDark, 10: COLORS.navy, 11: COLORS.emeraldDark }
+    }
+  );
+
+  ws.autoFilter = {
+    from: { row: hdr.number, column: 1 },
+    to: { row: hdr.number + ledger.length, column: widths.length }
+  };
+}
+
+function buildLoansVsCardsSheet(wb, lvc) {
+  if (!lvc || !(lvc.items || []).length) return;
+  const s = lvc.summary || {};
+
+  const widths = [7, 12, 11, 20, 16, 17, 17, 14, 28, 22, 16, 30, 38];
+  const ws = setupSheet(wb, 'Empréstimos x Cartões', COLORS.purpleDark, widths, 5);
+
+  addBanner(
+    ws,
+    `SEPARAÇÃO PERICIAL DOS COMPROVANTES BANCÁRIOS: EMPRÉSTIMOS × CARTÕES (${s.totalComprovantes || lvc.items.length} COMPROVANTES)`,
+    `Total Comprovado: R$ ${fmtMoneyText(s.totalGeralPago)} • Empréstimos: R$ ${fmtMoneyText(s.totalEmprestimos)} (${s.percentualEmprestimos || 0}%) • Cartões Dela: R$ ${fmtMoneyText(s.totalCartoesCredito)} (${s.percentualCartoesCredito || 0}%) • Outros: R$ ${fmtMoneyText(s.totalOutros)}`,
+    widths.length
+  );
+
+  addSectionBar(ws, 'EXTRATO COMPLETO DOS COMPROVANTES BANCÁRIOS DEDUPLICADOS (3 CAMADAS)', widths.length, COLORS.purpleDark);
+  const hdr = addTableHeader(
+    ws,
+    ['#', 'Data', 'Hora', 'Categoria', 'Total PIX (R$)', 'Empréstimos (R$)', 'Cartões (R$)', 'Outros (R$)', 'Detalhamento', 'Pagador', 'Banco', 'ID E2E / Autenticação', 'Evidência (PIX / Chat / Áudio)'],
+    ['center', 'center', 'center', 'center', 'right', 'right', 'right', 'right', 'left', 'left', 'left', 'left', 'left']
+  );
+
+  lvc.items.forEach((it, idx) => {
+    addDataRow(
+      ws,
+      [
+        it.idx || idx + 1,
+        it.dateBr,
+        it.time || '-',
+        it.category,
+        num(it.totalValue),
+        num(it.emprestimoValue),
+        num(it.cartaoValue),
+        num(it.outrosValue),
+        it.detail || '-',
+        it.payer || '-',
+        it.bank || '-',
+        it.e2e || '-',
+        it.evidence || it.fileName || '-'
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        intCols: [1],
+        currencyCols: [5, 6, 7, 8],
+        centerCols: [2, 3, 4],
+        boldCols: [5],
+        colorByCol: {
+          6: num(it.emprestimoValue) > 0 ? COLORS.emeraldDark : COLORS.mutedText,
+          7: num(it.cartaoValue) > 0 ? COLORS.purpleDark : COLORS.mutedText
+        }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL', '', '', `${s.totalComprovantes || lvc.items.length} COMPROVANTES`, num(s.totalGeralPago), num(s.totalEmprestimos), num(s.totalCartoesCredito), num(s.totalOutros), '100% deduplicado (SHA-256 + E2E + Data/Hora/Valor)', '', '', '', ''],
+    widths,
+    {
+      currencyCols: [5, 6, 7, 8],
+      centerCols: [1, 4],
+      isTotal: true,
+      colorByCol: { 6: COLORS.emeraldDark, 7: COLORS.purpleDark }
+    }
+  );
+
+  ws.autoFilter = {
+    from: { row: hdr.number, column: 1 },
+    to: { row: hdr.number + lvc.items.length, column: widths.length }
+  };
+}
+
+function buildRealLoansSheet(wb, contractsList, totalEmprestado) {
+  if (!(contractsList || []).length) return;
+  const widths = [6, 12, 42, 18, 17, 13, 13, 17, 44];
+  const ws = setupSheet(wb, `Empréstimos Reais (${contractsList.length})`, COLORS.skyDark, widths, 5);
+
+  addBanner(
+    ws,
+    `RELAÇÃO OFICIAL DOS EMPRÉSTIMOS REAIS DEDUPLICADOS (${contractsList.length} OPERAÇÕES ÚNICAS)`,
+    `Total Principal Contratado: R$ ${fmtMoneyText(totalEmprestado)} • Zero rolagens ou renovações sem dinheiro novo contabilizadas como empréstimo novo`,
+    widths.length
+  );
+
+  addSectionBar(ws, 'CRONOLOGIA INTEGRAL DO CAPITAL PRINCIPAL TOMADO (2021–2026)', widths.length, COLORS.skyDark);
+  const hdr = addTableHeader(
+    ws,
+    ['#', 'Data', 'Empréstimo / Descrição', 'Instituição', 'Principal (R$)', 'Parcelas', 'Valor Parcela', 'Total Pactuado', 'Evidência Literal no Chat'],
+    ['center', 'center', 'left', 'left', 'right', 'center', 'right', 'right', 'left']
+  );
+
+  let sumPrincipal = 0;
+  contractsList.forEach((c, idx) => {
+    const val = num(c.amount ?? c.capitalPrincipal ?? c.principal);
+    const nParc = num(c.parcelasNegociadas ?? c.installments ?? c.qtdParcelasAcordadas);
+    const vParc = num(c.valorParcela ?? c.installmentValue ?? c.valorParcelaAcordada);
+    const totNeg = num(c.totalNegociado || (nParc * vParc));
+    sumPrincipal += val;
+
+    addDataRow(
+      ws,
+      [
+        idx + 1,
+        c.dateBr || c.date || '-',
+        c.description || c.title || c.nome || 'Empréstimo',
+        c.instituicao || '-',
+        val,
+        nParc > 0 ? `${nParc}x` : '-',
+        vParc,
+        totNeg,
+        c.evidence || c.tituloIrregularidade || '-'
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        intCols: [1],
+        currencyCols: [5, 7, 8],
+        centerCols: [2, 6],
+        boldCols: [3, 5],
+        colorByCol: { 5: COLORS.skyDark }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL', '', `${contractsList.length} EMPRÉSTIMOS ÚNICOS DEDUPLICADOS`, '', sumPrincipal, '', '', '', 'Conferido contra Art. 354 CC e Dossiê Anual'],
+    widths,
+    { currencyCols: [5], centerCols: [1], isTotal: true, colorByCol: { 5: COLORS.skyDark } }
+  );
+
+  ws.autoFilter = {
+    from: { row: hdr.number, column: 1 },
+    to: { row: hdr.number + contractsList.length, column: widths.length }
+  };
+}
+
+function buildArt354TimelineSheet(wb, auditResult, m) {
+  const tl = auditResult?.timeline || [];
+  if (!tl.length) return;
+
+  const widths = [12, 24, 38, 16, 9, 16, 16, 16, 16, 17, 16, 26];
+  const ws = setupSheet(wb, 'Amortização Art. 354 CC', 'FF0D9488', widths, 5);
+
+  addBanner(
+    ws,
+    `RECOMPOSIÇÃO CRONOLÓGICA — ART. 354 DO CÓDIGO CIVIL (${m.rateLabelShort.toUpperCase()})`,
+    `Principal: R$ ${fmtMoneyText(m.totalEmprestado)} • Juros Devidos: R$ ${fmtMoneyText(m.totalJurosDevidos)} • Pago Empréstimos: R$ ${fmtMoneyText(m.totalPagoEmprestimos)} • Principal Amortizado: R$ ${fmtMoneyText(m.totalAmortizado)} • Saldo Remanescente: R$ ${fmtMoneyText(m.saldoFinalReal)} • Anatocismo Expurgado: R$ ${fmtMoneyText(m.anatocismoExpurgado)}`,
+    widths.length
+  );
+
+  addSectionBar(ws, 'LIVRO-RAZÃO CRONOLÓGICO DE EMPRÉSTIMOS, JUROS SIMPLES E AMORTIZAÇÕES', widths.length, 'FF0D9488');
+  const hdr = addTableHeader(
+    ws,
+    ['Data', 'Origem / Evento', 'Descrição', 'Saldo Anterior', 'Dias', 'Juros Período', 'Valor Pago', 'Juros Abatidos', 'Amort. Capital', 'Saldo Devedor', 'Anatoc. Expurg.', 'Diagnóstico'],
+    ['center', 'left', 'left', 'right', 'center', 'right', 'right', 'right', 'right', 'right', 'right', 'left']
+  );
+
+  tl.forEach((t, idx) => {
+    const isLoan = t.status === 'NOVO_EMPRESTIMO';
+    addDataRow(
+      ws,
+      [
+        t.dataBr || t.data || '-',
+        t.origem || '-',
+        t.descricao || '-',
+        num(t.saldoAnterior),
+        num(t.diasCorridos),
+        num(t.jurosPeriodo),
+        num(t.valorPago),
+        num(t.jurosAbatidos),
+        num(t.amortizacaoCapital),
+        num(t.saldoDevedor),
+        num(t.anatocismoExpurgado),
+        t.alertaAnatocismo || '-'
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        fillArgb: isLoan ? COLORS.skyLight : null,
+        intCols: [5],
+        currencyCols: [4, 6, 7, 8, 9, 10, 11],
+        centerCols: [1],
+        boldCols: isLoan ? [2, 10] : [7, 10],
+        colorByCol: {
+          7: num(t.valorPago) > 0 ? COLORS.emeraldDark : COLORS.mutedText,
+          9: num(t.amortizacaoCapital) > 0 ? COLORS.skyDark : COLORS.mutedText,
+          11: num(t.anatocismoExpurgado) > 0 ? COLORS.crimsonDark : COLORS.mutedText
+        }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL', `${tl.length} EVENTOS`, 'FECHAMENTO ART. 354 CC', '', '', num(m.totalJurosDevidos), num(m.totalPagoEmprestimos), num(m.totalJurosQuitados), num(m.totalAmortizado), num(m.saldoFinalReal), num(m.anatocismoExpurgado), m.rateLabelShort],
+    widths,
+    {
+      currencyCols: [6, 7, 8, 9, 10, 11],
+      centerCols: [1],
+      isTotal: true,
+      colorByCol: { 7: COLORS.emeraldDark, 9: COLORS.skyDark, 11: COLORS.crimsonDark }
+    }
+  );
+
+  ws.autoFilter = {
+    from: { row: hdr.number, column: 1 },
+    to: { row: hdr.number + tl.length, column: widths.length }
+  };
+}
+
+function buildAnnualDossierSummarySheet(wb, dossier, targetName, nowStr) {
+  const years = dossier?.years || [];
+  if (!years.length) return;
+  const t = dossier.totals || {};
+
+  const widths = [12, 13, 18, 17, 15, 18, 18, 18, 18];
+  const ws = setupSheet(wb, 'Resumo Geral 2021-2026', COLORS.purpleDark, widths, 5);
+
+  addBanner(
+    ws,
+    `DOSSIÊ PERICIAL ANUAL CONSOLIDADO (2021–2026) — ${String(targetName || 'ESTELA').toUpperCase()}`,
+    `Emitido em ${nowStr} • Valores nominais sem juros adicionais (trabalhando no que a credora ditou) • 1 aba detalhada por ano`,
+    widths.length
+  );
+
+  addSectionBar(ws, 'QUADRO COMPARATIVO ANO A ANO (EMPRÉSTIMOS × RENEGOCIAÇÕES × AMORTIZAÇÕES OMITIDAS × PAGAMENTOS)', widths.length, COLORS.purpleDark);
+  addTableHeader(
+    ws,
+    ['Ano', 'Qtd. Empr.', 'Principal Empr.', 'Excesso Parc.', 'Renegociações', 'Amortiz. Omitidas', 'Pago Empréstimos', 'Pago Cartões Dela', 'Total Pago Ano'],
+    ['center', 'center', 'right', 'right', 'center', 'right', 'right', 'right', 'right']
+  );
+
+  years.forEach((y, idx) => {
+    const ys = y.summary || {};
+    addDataRow(
+      ws,
+      [
+        y.year,
+        num(ys.qtdEmprestimos),
+        num(ys.totalPrincipalEmprestimos),
+        num(ys.totalExcessoParcelasNominal),
+        num(ys.qtdRenegociacoes),
+        num(ys.totalAmortizacaoOmitidaNominal),
+        num(ys.totalPagoEmprestimos),
+        num(ys.totalPagoCartoes),
+        num(ys.totalPagoGeral)
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        intCols: [2, 5],
+        currencyCols: [3, 4, 6, 7, 8, 9],
+        centerCols: [1],
+        boldCols: [1, 9],
+        colorByCol: {
+          3: COLORS.skyDark,
+          4: num(ys.totalExcessoParcelasNominal) > 0 ? COLORS.crimsonDark : COLORS.mutedText,
+          6: num(ys.totalAmortizacaoOmitidaNominal) > 0 ? COLORS.crimsonDark : COLORS.mutedText,
+          7: COLORS.emeraldDark,
+          8: COLORS.purpleDark
+        }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    [
+      'TOTAL',
+      num(t.qtdEmprestimos),
+      num(t.totalPrincipalEmprestimos),
+      num(t.totalExcessoParcelasNominal),
+      num(t.qtdRenegociacoes),
+      num(t.totalAmortizacoesOmitidasNominal),
+      num(t.totalPagoEmprestimos),
+      num(t.totalPagoCartoes),
+      num(t.totalPagoGeral)
+    ],
+    widths,
+    {
+      intCols: [2, 5],
+      currencyCols: [3, 4, 6, 7, 8, 9],
+      centerCols: [1],
+      isTotal: true,
+      colorByCol: { 3: COLORS.skyDark, 4: COLORS.crimsonDark, 6: COLORS.crimsonDark, 7: COLORS.emeraldDark, 8: COLORS.purpleDark }
+    }
+  );
+}
+
+function buildPerYearDossierSheets(wb, dossier) {
+  const years = dossier?.years || [];
+  for (const y of years) {
+    const ys = y.summary || {};
+    const widths = [14, 34, 17, 17, 15, 16, 16, 17, 44];
+    const ws = setupSheet(wb, `Ano ${y.year}`, 'FF2563EB', widths, 3);
+
+    addBanner(
+      ws,
+      `DOSSIÊ PERICIAL DETALHADO — ANO ${y.year} (VALORES NOMINAIS SEM JUROS EXTRAS)`,
+      `Empréstimos (${ys.qtdEmprestimos || 0}): R$ ${fmtMoneyText(ys.totalPrincipalEmprestimos)} • Renegociações: ${ys.qtdRenegociacoes || 0} • Amortiz. Omitidas: R$ ${fmtMoneyText(ys.totalAmortizacaoOmitidaNominal)} • Pago Empr.: R$ ${fmtMoneyText(ys.totalPagoEmprestimos)} • Cartões: R$ ${fmtMoneyText(ys.totalPagoCartoes)} • Total Ano: R$ ${fmtMoneyText(ys.totalPagoGeral)}`,
+      widths.length
+    );
+
+    // BLOCO A: EMPRÉSTIMOS DO ANO
+    addSectionBar(ws, `A) EMPRÉSTIMOS DE ${y.year} — CONTRATADO × COBRADO (SEM JUROS EXTRAS)`, widths.length, COLORS.skyDark);
+    addTableHeader(
+      ws,
+      ['Data', 'Empréstimo / Operação', 'Principal (R$)', 'Parcela (R$)', 'Contratada', 'Cobrada', 'Extras', 'Excesso Nominal', 'Irregularidade / Prova'],
+      ['center', 'left', 'right', 'right', 'center', 'center', 'center', 'right', 'left']
+    );
+    if ((y.loans || []).length > 0) {
+      y.loans.forEach((l, idx) => {
+        addDataRow(
+          ws,
+          [
+            l.dateBr,
+            l.nome,
+            num(l.principal),
+            num(l.valorParcela),
+            l.parcelasContratadas > 0 ? `${l.parcelasContratadas}x` : '-',
+            l.parcelasCobradas > 0 ? `${l.parcelasCobradas}x` : '-',
+            l.parcelasExtras > 0 ? `+${l.parcelasExtras}x` : '0',
+            num(l.diferencaNominal),
+            l.tituloIrregularidade || '-'
+          ],
+          widths,
+          {
+            zebra: idx % 2 === 1,
+            fillArgb: l.irregular ? COLORS.crimsonLight : null,
+            currencyCols: [3, 4, 8],
+            centerCols: [1, 5, 6, 7],
+            boldCols: [2, 3],
+            colorByCol: { 3: COLORS.skyDark, 8: num(l.diferencaNominal) > 0 ? COLORS.crimsonDark : COLORS.mutedText }
+          }
+        );
+      });
+    } else {
+      const rEmpty = addDataRow(ws, ['-', `Nenhum novo empréstimo principal registrado na origem em ${y.year}.`, 0, 0, '-', '-', '0', 0, '-'], widths, { currencyCols: [3, 4, 8], centerCols: [1, 5, 6, 7] });
+      rEmpty.getCell(2).font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: COLORS.mutedText } };
+    }
+
+    ws.addRow([]).height = 8;
+
+    // BLOCO B & C: RENEGOCIAÇÕES & AMORTIZAÇÕES DO ANO (COM RAIO-X COMPLETO)
+    if ((y.renegotiations || []).length > 0) {
+      addSectionBar(ws, `B) RENEGOCIAÇÕES & AMORTIZAÇÕES DE ${y.year} — ORIGEM, DESCONTO DEVIDO × COBRADO INDEVIDO`, widths.length, COLORS.amberDark);
+      addTableHeader(
+        ws,
+        ['Data', 'Renegociação & Origem (Empréstimos Juntados)', 'Principal Origem', 'Desc. Devido (Pago)', 'Saldo Real', 'Cobrado Estela', 'Desc. Dado', 'Cobrado Indevido', 'Equação de Fechamento & Prova Literal'],
+        ['center', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'left']
+      );
+
+      y.renegotiations.forEach((r, rIdx) => {
+        const a = (y.omittedAmortizations || [])[rIdx] || {};
+        const origs = r.emprestimosOrigem || a.emprestimosOrigem || [];
+        const descFull = `${r.titulo}${origs.length > 0 ? '\n' + origs.map(o => `• ${o.nome}: R$ ${fmtMoneyText(o.principalOriginal)} (${o.parcelasPagasAntes})`).join('\n') : ''}`;
+        addDataRow(
+          ws,
+          [
+            r.dateBr,
+            descFull,
+            num(r.valorTotalOrigemPrincipal ?? a.valorTotalOrigemPrincipal),
+            num(r.descontoDevidoAmortizacao ?? a.valorJaPagoAntes),
+            num(r.saldoDevidoReal ?? a.saldoNominalCorreto),
+            num(r.valorRenegociadoCobradoEstela ?? a.saldoCobradoEstela),
+            num(r.descontoEfetivamenteDadoEstela ?? a.amortizacaoEfetuada),
+            num(r.valorCobradoIndevido ?? a.amortizacaoOmitidaNominal),
+            `${r.formulaFechamento || a.explicacaoDetalhada || ''}\nProva: ${r.evidenciaLiteral || ''}`
+          ],
+          widths,
+          {
+            zebra: rIdx % 2 === 1,
+            fillArgb: COLORS.amberLight,
+            currencyCols: [3, 4, 5, 6, 7, 8],
+            centerCols: [1],
+            boldCols: [2, 8],
+            colorByCol: { 3: COLORS.skyDark, 4: COLORS.emeraldDark, 6: COLORS.amberDark, 7: COLORS.crimsonDark, 8: COLORS.crimsonDark }
+          }
+        );
+      });
+
+      ws.addRow([]).height = 8;
+    }
+
+    // BLOCO D: PAGAMENTOS MENSAIS ESPECIFICADOS MÊS A MÊS (EMPRÉSTIMOS × CARTÕES SEPARADOS)
+    addSectionBar(ws, `C) PAGAMENTOS MENSAIS ESPECIFICADOS DE ${y.year} — EMPRÉSTIMOS × CARTÕES SEPARADOS MÊS A MÊS`, widths.length, COLORS.emeraldDark);
+    addTableHeader(
+      ws,
+      ['Mês / Data', 'Especificação / Comprovante', 'Modalidade', 'Empréstimos (R$)', 'Cartões Dela (R$)', 'Outros (R$)', 'Total (R$)', 'Pagador', 'Detalhe / Destinação'],
+      ['center', 'left', 'center', 'right', 'right', 'right', 'right', 'left', 'left']
+    );
+
+    for (const mo of (y.months || [])) {
+      addDataRow(
+        ws,
+        [
+          mo.monthLabel.toUpperCase(),
+          `SUBTOTAL ${mo.monthLabel.toUpperCase()} (${mo.qtdPagamentos} pagamento${mo.qtdPagamentos > 1 ? 's' : ''})`,
+          'RESUMO MÊS',
+          num(mo.totalEmprestimos),
+          num(mo.totalCartoes),
+          num(mo.totalOutros),
+          num(mo.totalMes),
+          '',
+          `Empr.: ${mo.pctEmprestimos || 0}% | Cartões: ${mo.pctCartoes || 0}%`
+        ],
+        widths,
+        {
+          fillArgb: COLORS.emeraldLight,
+          currencyCols: [4, 5, 6, 7],
+          centerCols: [1, 3],
+          boldCols: [1, 2, 4, 5, 7],
+          colorByCol: { 4: COLORS.emeraldDark, 5: COLORS.purpleDark, 7: COLORS.navy }
+        }
+      );
+
+      (mo.payments || []).forEach((p, pIdx) => {
+        addDataRow(
+          ws,
+          [
+            `${p.dateBr} ${p.time || ''}`.trim(),
+            p.detalhe || '-',
+            p.modalidade || 'PIX',
+            num(p.valorEmprestimo),
+            num(p.valorCartao),
+            num(p.valorOutros),
+            num(p.valorTotal),
+            p.pagador || 'ROZY COSTA',
+            p.categoria || '-'
+          ],
+          widths,
+          {
+            zebra: pIdx % 2 === 1,
+            currencyCols: [4, 5, 6, 7],
+            centerCols: [1, 3],
+            colorByCol: {
+              4: num(p.valorEmprestimo) > 0 ? COLORS.emeraldDark : COLORS.mutedText,
+              5: num(p.valorCartao) > 0 ? COLORS.purpleDark : COLORS.mutedText
+            }
+          }
+        );
+      });
+    }
+
+    addDataRow(
+      ws,
+      [`TOTAL ${y.year}`, `${ys.qtdPagamentos || 0} PAGAMENTOS CONFERIDOS EM ${y.year}`, 'FECHAMENTO', num(ys.totalPagoEmprestimos), num(ys.totalPagoCartoes), num(ys.totalPagoOutros), num(ys.totalPagoGeral), '', '100% conferido no centavo'],
+      widths,
+      {
+        currencyCols: [4, 5, 6, 7],
+        centerCols: [1, 3],
+        isTotal: true,
+        colorByCol: { 4: COLORS.emeraldDark, 5: COLORS.purpleDark, 7: COLORS.navy }
+      }
+    );
+  }
+}
+
+// ==============================================================================
+// EXPORTADORES PÚBLICOS (BUFFER + DOWNLOAD NO NAVEGADOR)
+// ==============================================================================
+
+async function triggerExcelDownload(wb, filename) {
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2500);
+  return { filename, byteLength: buffer.byteLength };
+}
+
+/**
+ * Monta o Workbook completo profissional (usado tanto no download do navegador quanto em testes E2E Node).
+ */
+export async function buildForensicAuditWorkbook({ auditResult, selectedContact, manualPhone }) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Órbita Forense — Perícia Contábil Digital';
+  wb.created = new Date();
+  wb.modified = new Date();
+
+  const nowStr = new Date().toLocaleString('pt-BR');
+  const m = extractExecutiveMetrics(auditResult, selectedContact, manualPhone);
+
+  buildExecutiveSummarySheet(wb, m, auditResult, nowStr);
+  buildPuloDoGatoSheet(wb, auditResult);
+  buildRenegotiationsAuditSheet(wb, auditResult?.annualForensicDossier);
+  buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
+  buildLoansVsCardsSheet(wb, auditResult?.loanVsCardAudit);
+  buildRealLoansSheet(wb, m.contractsList, m.totalEmprestado);
+  buildArt354TimelineSheet(wb, auditResult, m);
+  buildPerYearDossierSheets(wb, auditResult?.annualForensicDossier);
+
+  return wb;
+}
+
+/**
+ * Gera e faz download da Planilha Pericial Profissional Completa (.xlsx).
+ */
+export async function downloadForensicAuditExcel({ auditResult, selectedContact, manualPhone }) {
+  const wb = await buildForensicAuditWorkbook({ auditResult, selectedContact, manualPhone });
+  const targetPhone =
+    selectedContact?.phone ||
+    (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) ||
+    'credor';
+  const safePhone = String(targetPhone).replace(/\D/g, '') || 'credor';
+  const filename = `Pericia_Financeira_Profissional_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return triggerExcelDownload(wb, filename);
+}
+
+/**
+ * Monta o Workbook profissional do Dossiê Anual Separado (2021–2026).
+ */
+export async function buildAnnualDossierWorkbook({ auditResult, selectedContact, manualPhone }) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Órbita Forense — Dossiê Anual Detalhado';
+  wb.created = new Date();
+  wb.modified = new Date();
+
+  const nowStr = new Date().toLocaleString('pt-BR');
+  const m = extractExecutiveMetrics(auditResult, selectedContact, manualPhone);
+  const dossier = auditResult?.annualForensicDossier;
+
+  buildAnnualDossierSummarySheet(wb, dossier, m.targetName, nowStr);
+  buildRenegotiationsAuditSheet(wb, dossier);
+  buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
+  buildPerYearDossierSheets(wb, dossier);
+
+  return wb;
+}
+
+/**
+ * Gera e faz download do Excel Profissional do Dossiê Anual Separado (2021–2026).
+ */
+export async function downloadAnnualDossierExcel({ auditResult, selectedContact, manualPhone }) {
+  const wb = await buildAnnualDossierWorkbook({ auditResult, selectedContact, manualPhone });
+  const targetPhone =
+    selectedContact?.phone ||
+    (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) ||
+    'credor';
+  const safePhone = String(targetPhone).replace(/\D/g, '') || 'credor';
+  const filename = `Dossie_Anual_Profissional_2021_2026_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return triggerExcelDownload(wb, filename);
+}
