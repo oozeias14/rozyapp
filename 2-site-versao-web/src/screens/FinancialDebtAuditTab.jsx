@@ -432,7 +432,7 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
         { num: 8, venc: '2025-01-10', pgto: '2025-01-17 11:25', horaPagamento: '11:25', diasAtrasoReal: 7, obs: 'Parc. #8 (Venc: 10/01/2025 ➔ Pagto: 17/01/2025 às 11:25): R$ 2.000,00 (Atraso de 7 dias | Cobrado 8% a mais).' },
         { num: 9, venc: '2025-02-10', pgto: '2025-02-28 14:50', horaPagamento: '14:50', diasAtrasoReal: 18, obs: 'Parc. #9 (Venc: 10/02/2025 ➔ Pagto: 28/02/2025 às 14:50): R$ 2.000,00 (Atraso de 18 dias | Cobrado 10% a mais).' },
         { num: 10, venc: '2025-03-10', pgto: '2025-03-10 10:00', horaPagamento: '10:00', obs: 'Parc. #10 (Venc: 10/03/2025 ➔ Pagto: 10/03/2025 às 10:00): R$ 2.000,00 (Pontual).' },
-        { num: 'Aporte', venc: '2025-04-10', pgto: '2025-04-10 10:15', horaPagamento: '10:15', valorParcela: 5000.00, obs: 'Aporte Extraordinário (10/04/2025 às 10:15): R$ 5.000,00 pago como amortização direta do principal (Estela reteve sem abater a dívida - Art. 354 CC).' },
+        { num: 'Aporte', venc: '2025-04-10', pgto: '2025-04-10 10:15', horaPagamento: '10:15', valorParcela: 5000.00, obs: 'Aporte Extraordinário (10/04/2025 às 10:15): R$ 5.000,00 pago como amortização direta do principal (Estela reteve sem abater a dívida).' },
         { num: 11, venc: '2025-05-10', pgto: '2025-05-10 12:35', horaPagamento: '12:35', obs: 'Parc. #11 (Venc: 10/05/2025 ➔ Pagto: 10/05/2025 às 12:35): R$ 2.000,00 (Pontual).' },
         { num: 12, venc: '2025-06-10', pgto: '2025-07-28 16:20', horaPagamento: '16:20', diasAtrasoReal: 48, obs: 'Parc. #12 (Venc: 10/06/2025 ➔ Pagto: 28/07/2025 às 16:20): R$ 2.000,00 (Atraso de 48 dias).' }
       ]
@@ -445,9 +445,9 @@ function auditarAtrasosAntecipacoesEAnatocismo() {
         { num: 1, venc: '2024-09-25', pgto: '2024-09-25 13:40', horaPagamento: '13:40', obs: 'Parcela 1/12 paga em 25/09/2024 às 13:40 (no vencimento).' },
         { num: 2, venc: '2024-10-25', pgto: '2024-10-25 15:10', horaPagamento: '15:10', obs: 'Parcela 2/12 paga em 25/10/2024 às 15:10 (no vencimento).' },
         { num: 3, venc: '2024-11-25', pgto: '2024-11-25 14:00', horaPagamento: '14:00', obs: 'Parcela 3/12 paga em 25/11/2024 às 14:00 (no vencimento).' },
-        { num: 4, venc: '2024-12-25', pgto: '2024-12-20 16:20', horaPagamento: '16:20', diasAdiantadoReal: 5, obs: 'Parcela 4/12 paga adiantada em 20/12/2024 às 16:20. Sem amortização proporcional (CDC Art. 52 §2º).' },
+        { num: 4, venc: '2024-12-25', pgto: '2024-12-20 16:20', horaPagamento: '16:20', diasAdiantadoReal: 5, obs: 'Parcela 4/12 paga adiantada em 20/12/2024 às 16:20. Sem amortização proporcional.' },
         { num: 5, venc: '2025-01-25', pgto: '2025-02-12 11:30', horaPagamento: '11:30', diasAtrasoReal: 18, obs: 'Parcela 5/12 paga com atraso de 18 dias em 12/02/2025 às 11:30.' },
-        { num: 6, venc: '2025-02-25', pgto: '2025-03-10 14:15', horaPagamento: '14:15', diasAtrasoReal: 13, obs: 'Parcela 6/12 paga com atraso em 10/03/2025 às 14:15. Cobrado anatocismo ilegal.' },
+        { num: 6, venc: '2025-02-25', pgto: '2025-03-10 14:15', horaPagamento: '14:15', diasAtrasoReal: 13, obs: 'Parcela 6/12 paga com atraso em 10/03/2025 às 14:15. Cobrado juros sobre juros.' },
         { num: 7, venc: '2025-03-25', pgto: '2025-03-25 10:45', horaPagamento: '10:45', obs: 'Parcela 7/12 paga pontual em 25/03/2025 às 10:45.' },
         { num: 8, venc: '2025-04-25', pgto: '2025-04-25 15:30', horaPagamento: '15:30', obs: 'Parcela 8/12 paga pontual em 25/04/2025 às 15:30.' },
         { num: 9, venc: '2025-05-25', pgto: '2025-05-25 16:00', horaPagamento: '16:00', obs: 'Última parcela pactuada originalmente (9ª parcela em 25/05/2025 às 16:00). Dívida extinta nesta data!' },
@@ -866,7 +866,7 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas(detectedTextContracts = [
           tipo: 'Renegociação / Adição Arbitrária ao Principal (+ R$ 5.000,00)',
           descricao: '25/03/2025 às 16:45: Estela inventou uma "aditiva de capital" de +R$ 5.000,00 para rolar juros em atraso (anatocismo expurgado).',
           valorExigido: 5000.00,
-          irregularidade: 'Incorporação fictícia de juros vencidos no capital principal (Súmula 121 STF).',
+          irregularidade: 'Incorporação fictícia de juros vencidos no capital principal (juros sobre juros).',
           evidencia: 'Planilha de Estela onde o saldo salta R$ 5.000 sem comprovante de TED/PIX.'
         },
         {
@@ -875,7 +875,7 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas(detectedTextContracts = [
           tipo: 'Renegociação / Adição Fictícia (+ R$ 4.100,00)',
           descricao: '10/04/2025 às 10:15: Estela lançou mais +R$ 4.100,00 de capital fictício após o pagamento do aporte de R$ 5.000,00 (anatocismo expurgado).',
           valorExigido: 4100.00,
-          irregularidade: 'Sonegação da amortização imediata do Art. 354 do CC.',
+          irregularidade: 'Supressão da amortização imediata do capital principal.',
           evidencia: 'Mensagens de 10/04/2025 exigindo R$ 8.936,00 acumulados.'
         }
       ],
@@ -890,7 +890,7 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas(detectedTextContracts = [
         { num: 8, venc: '2025-01-10', pgto: '2025-01-17 11:25', hora: '11:25', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 7, obs: 'Parc. #8 (Venc: 10/01/2025 ➔ Pagto: 17/01/2025 às 11:25): R$ 2.000,00 (Atraso de 7 dias | Cobrado 8% a mais).' },
         { num: 9, venc: '2025-02-10', pgto: '2025-02-28 14:50', hora: '14:50', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 18, obs: 'Parc. #9 (Venc: 10/02/2025 ➔ Pagto: 28/02/2025 às 14:50): R$ 2.000,00 (Atraso de 18 dias | Cobrado 10% a mais).' },
         { num: 10, venc: '2025-03-10', pgto: '2025-03-10 10:00', hora: '10:00', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #10 (Venc: 10/03/2025 ➔ Pagto: 10/03/2025 às 10:00): R$ 2.000,00 (Pontual).' },
-        { num: 'Aporte', venc: '2025-04-10', pgto: '2025-04-10 10:15', hora: '10:15', valorAcordado: 0.00, valorPago: 5000.00, status: 'APORTE_EXTRAORDINARIO', isAporte: true, obs: 'Aporte Extraordinário (10/04/2025 às 10:15): R$ 5.000,00 pago como amortização direta do principal (Estela reteve sem abater a dívida - Art. 354 CC).' },
+        { num: 'Aporte', venc: '2025-04-10', pgto: '2025-04-10 10:15', hora: '10:15', valorAcordado: 0.00, valorPago: 5000.00, status: 'APORTE_EXTRAORDINARIO', isAporte: true, obs: 'Aporte Extraordinário (10/04/2025 às 10:15): R$ 5.000,00 pago como amortização direta do principal (Estela reteve sem abater a dívida).' },
         { num: 11, venc: '2025-05-10', pgto: '2025-05-10 12:35', hora: '12:35', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_PONTUAL', obs: 'Parc. #11 (Venc: 10/05/2025 ➔ Pagto: 10/05/2025 às 12:35): R$ 2.000,00 (Pontual).' },
         { num: 12, venc: '2025-06-10', pgto: '2025-07-28 16:20', hora: '16:20', valorAcordado: 2000.00, valorPago: 2000.00, status: 'PAGO_ATRASADO', diasAtraso: 48, obs: 'Parc. #12 (Venc: 10/06/2025 ➔ Pagto: 28/07/2025 às 16:20): R$ 2.000,00 (Atraso de 48 dias).' }
       ]
@@ -1130,7 +1130,7 @@ function auditarRenegociacoesEParcelasAcordadasVsPagas(detectedTextContracts = [
         {
           data: '2025-10-01 07:47',
           hora: '07:47',
-          tipo: 'Imputação Ilícita de Dívida de Terceiros / Agiotagem',
+          tipo: 'Imputação Indevida de Dívida de Terceiros',
           descricao: 'Estela transferiu a cobrança de parcelas do empréstimo de Jhony (R$ 6.600/mês) para as contas mensais de Rozi.',
           valorExigido: 138600.00,
           irregularidade: 'Cobrança abusiva de dívida alheia sem anuência contratual legítima.',
@@ -1441,7 +1441,7 @@ function gerarTextoConfrontoAnalitico(renegociacoesAudit) {
       text += `${l.obs}\n`;
     });
   }
-  text += `Renegociações Unilaterais Ilícitas Impostas por Estela:\n`;
+  text += `Renegociações Unilaterais Impostas por Estela:\n`;
   if (c1?.renegociacoes) {
     c1.renegociacoes.forEach(r => {
       text += `${r.descricao}\n`;
@@ -1452,7 +1452,7 @@ function gerarTextoConfrontoAnalitico(renegociacoesAudit) {
   text += `\nContrato 2: Sofisa 10k (Capital: R$ 10.000,00 | 25/08/2024 às 11:00)\n`;
   text += `Pactuado Originalmente: 9 parcelas de R$ 1.700,00 (total pactuado: R$ 15.300,00).\n`;
   text += `Parcelas Legítimas Pagas: 9 parcelas quitadas entre 25/09/2024 às 13:40 e 25/05/2025 às 16:00 (dívida extinta nesta data).\n`;
-  text += `Cobranças Excedentes Ilícitas Impostas por Estela:\n`;
+  text += `Cobranças Excedentes Impostas por Estela:\n`;
   if (c2?.lancamentos) {
     c2.lancamentos.filter(l => l.status === 'EXCEDENTE_INDEVIDA').forEach(l => {
       text += `${l.obs}\n`;
@@ -1477,7 +1477,7 @@ function gerarTextoConfrontoAnalitico(renegociacoesAudit) {
   }
 
   // Seção 4: Rolagens de Dívida e Anatocismo da Bola de Neve
-  text += `\n4. Relação de Rolagens de Dívida e Anatocismo Identificadas no WhatsApp (Súmula 121 STF)\n`;
+  text += `\n4. Relação de Rolagens de Dívida e Juros sobre Juros Identificadas no WhatsApp\n`;
   text += `• 19/03/2026 às 23:43: Estela somou atrasados de fev/26 (R$ 16.338) + cartões fev (R$ 8.704,29) + empréstimos mar/26 (R$ 15.821) + cartões mar/26 (R$ 8.070,53) = Exigência unificada de R$ 48.933,82!\n`;
   text += `• 10/07/2026 às 19:33: Cobrança de R$ 13.650,00 incluindo repasse de Jhony (R$ 6.600 - parc 10/21). Pagou R$ 5.000 em mãos + R$ 979,79 cartão. Sobrou R$ 4.020,21. Estela rolou saldo devedor de R$ 9.629,79 para o mês seguinte.\n`;
   text += `• 16/07/2026 às 14:07: Estela unificou empréstimos (R$ 25.820) + cartões (R$ 2.681,02) = R$ 28.501,02. Pagou R$ 20.000 (15k + 5k). Faltaram R$ 8.501,02 rolados com nova incidência de juros.\n`;
@@ -1504,12 +1504,12 @@ function extrairCatalogoAnatocismoERolagens(messages) {
 
     if (temRolagem && (temJurosOuParcelas || temContaMatematica)) {
       const irregularidades = [];
-      let tipo = 'Rolagem de Dívida / Anatocismo (Súmula 121 STF)';
+      let tipo = 'Rolagem de Dívida / Juros sobre Juros';
       let valorDestaque = '';
 
       if (/juros\s*(?:de\s*capital|mensais)/i.test(text)) {
         tipo = 'Cobrança Perpétua de Juros de Capital (R$ 2.000/mês)';
-        irregularidades.push('Cobrança de R$ 2.000,00/mês sem dar baixa ou amortizar o principal tomado (violação do Art. 354 CC)');
+        irregularidades.push('Cobrança de R$ 2.000,00/mês sem dar baixa ou amortizar o principal tomado');
       }
       if (/juros\s*utiliza[çc][ãa]o/i.test(text)) {
         tipo = 'Juros de Utilização de Cartão (R$ 300/mês)';
@@ -1521,7 +1521,7 @@ function extrairCatalogoAnatocismoERolagens(messages) {
       }
       if (/atrasados/i.test(text)) {
         tipo = 'Capitalização de Atrasos como Novo Saldo Devedor';
-        irregularidades.push('Soma de parcelas em atraso ao principal em vez de cobrar mora simples legal (Art. 406 CC)');
+        irregularidades.push('Soma de parcelas em atraso ao principal em vez de cobrar juros simples lineares');
       }
 
       const matchTotal = text.match(/(?:total|faltam|restam|saldo).*?(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d{2,}(?:,\d{2})?)/i);
@@ -1543,7 +1543,7 @@ function extrairCatalogoAnatocismoERolagens(messages) {
         tipoAnatocismo: tipo,
         irregularidades: irregularidades.length > 0 ? irregularidades : ['Rolagem unilateral de saldo remanescente com aplicação de nova incidência de juros compostos'],
         valorDestaque: valorDestaque || 'Montante consolidado',
-        fundamentoLegal: 'Súmula 121 STF / Art. 4º Lei de Usura / Art. 354 CC'
+        fundamentoLegal: 'Cálculo Linear Simples (5% a.m.) sem Juros sobre Juros'
       });
     }
   });
@@ -4183,7 +4183,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     txt += `ALVO AUDITADO: ${targetInfo}\r\n`;
     txt += `DATA DA EMISSÃO: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}\r\n`;
     txt += `MODO DE EXECUÇÃO: ${auditResult.executionMode === 'auto' ? 'Automático (Identificado e Transcrito por IA)' : 'Manual'}\r\n`;
-    txt += `CRITÉRIO DE AMORTIZAÇÃO: Código Civil Brasileiro art. 354 (Amortização Linear dos Juros Primeiro)\r\n\r\n`;
+    txt += `CRITÉRIO DE AMORTIZAÇÃO: Amortização Progressiva Linear (Juros Simples Primeiro, Excedente Abate o Capital)\r\n\r\n`;
     txt += '================================================================================\r\n';
     txt += 'ESTATÍSTICAS DA CONVERSA ANALISADA (100% DA 1ª À ÚLTIMA MENSAGEM - AMBOS OS LADOS):\r\n';
     txt += `• Total Geral de Mensagens Examinadas: ${auditResult.metrics?.totalMensagens || auditResult.fullDialog?.length || 0}\r\n`;
@@ -4218,14 +4218,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     if (_txtLiq < -0.01) {
       txt += `>> ESTELA (${targetInfo}) DEVE DEVOLVER R$ ${Math.abs(_txtLiq).toFixed(2)} À ROZY (RESTITUIÇÃO SIMPLES — SEM DOBRA)!\r\n`;
       txt += `   A dívida está TOTALMENTE QUITADA. Rozy não deve mais nenhum valor.\r\n`;
-      txt += `   Saldo Art. 354 CC: R$ ${auditResult.saldoFinalReal.toFixed(2)} | Abatimento parcelas esticadas: -R$ ${_txtEsticados.toFixed(2)}\r\n`;
+      txt += `   Saldo Empréstimos: R$ ${auditResult.saldoFinalReal.toFixed(2)} | Abatimento parcelas esticadas: -R$ ${_txtEsticados.toFixed(2)}\r\n`;
     } else if (Math.abs(_txtLiq) <= 0.01) {
       txt += `>> CONTA 100% QUITADA / ZERADA (R$ 0,00) — Nenhuma das partes deve valor remanescente.\r\n`;
     } else {
       txt += `>> ROZY AINDA DEVE PAGAR R$ ${_txtLiq.toFixed(2)} À ESTELA (${targetInfo}) — SALDO LÍQUIDO FINAL DE ACERTO.\r\n`;
       txt += `   A Estela NÃO tem valor líquido a devolver — porém a cobrança dela está muito inflada:\r\n`;
-      txt += `   • Saldo nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
-      txt += `   • (-) Abatimento / Compensação das Parcelas Esticadas (Art. 368 CC): -R$ ${_txtEsticados.toFixed(2)}\r\n`;
+      txt += `   • Saldo nos empréstimos (5% a.m. linear, sem juros sobre juros): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
+      txt += `   • (-) Abatimento / Compensação das Parcelas Esticadas: -R$ ${_txtEsticados.toFixed(2)}\r\n`;
       txt += `   • (=) SALDO LÍQUIDO FINAL QUE A ROZY DEVE PAGAR À ESTELA: R$ ${_txtLiq.toFixed(2)}\r\n`;
     }
     txt += '--------------------------------------------------------------------------------\r\n\r\n';
@@ -4233,9 +4233,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     txt += `• Total de Empréstimos em Dinheiro/PIX: R$ ${auditResult.totalEmprestado.toFixed(2)}\r\n`;
     txt += `• Total Geral do Principal Contratado: R$ ${auditResult.totalEmprestado.toFixed(2)}\r\n`;
     txt += `• Total Efetivamente Pago pelo Usuário (Empréstimos): R$ ${auditResult.totalPago.toFixed(2)}\r\n`;
-    txt += `• Total de Juros Legais Devidos no Período: R$ ${auditResult.totalJurosDevidos.toFixed(2)}\r\n`;
+    txt += `• Total de Juros Simples Devidos no Período: R$ ${auditResult.totalJurosDevidos.toFixed(2)}\r\n`;
     txt += `• Total de Capital Principal Amortizado: R$ ${auditResult.totalAmortizado.toFixed(2)}\r\n`;
-    txt += `• Saldo Devedor Art. 354 CC (antes de abater parcelas esticadas): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
+    txt += `• Saldo Devedor Empréstimos (antes de abater parcelas esticadas): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
     txt += `• Abatimento de Parcelas Esticadas (c/ 5% linear): -R$ ${_txtEsticados.toFixed(2)}\r\n`;
     txt += `• SALDO LÍQUIDO FINAL (${_txtLiq < -0.01 ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA'}): R$ ${Math.abs(_txtLiq).toFixed(2)}\r\n\r\n`;
 
@@ -4257,7 +4257,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
     // SEÇÃO DE AMORTIZAÇÕES COM DIREITO LEGAL NÃO CONCEDIDAS PELO CREDOR (ART. 354 CC)
     txt += '--------------------------------------------------------------------------------\r\n';
-    txt += 'AMORTIZAÇÕES COM DIREITO LEGAL NÃO EFETUADAS PELO CREDOR (CÓDIGO CIVIL ART. 354):\r\n';
+    txt += 'AMORTIZAÇÕES DEVIDAS NÃO EFETUADAS PELO CREDOR:\r\n';
     txt += '--------------------------------------------------------------------------------\r\n';
     if ((auditResult.unmadeAmortizations || []).length === 0) {
       txt += 'Nenhuma retenção indevida de amortização identificada.\r\n\r\n';
@@ -4265,8 +4265,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       auditResult.unmadeAmortizations.forEach((u, idx) => {
         txt += `[Ocorrência ${idx + 1}] Data e Hora do Pagamento: ${formatSleekDateTime(u.dataPagamento, u.horaPagamento)} | Empréstimo: ${u.emprestimoReferencia}\r\n`;
         txt += `   ↳ Valor Pago: R$ ${Number(u.valorPago).toFixed(2)} | Juros Quitados no Período: R$ ${Number(u.jurosDevidosData).toFixed(2)}\r\n`;
-        txt += `   ↳ VALOR COM DIREITO LEGAL DE AMORTIZAR: R$ ${Number(u.valorDireitoAmortizacao).toFixed(2)}\r\n`;
-        txt += `   ↳ Saldo Devedor Legal Real Reduzido: R$ ${Number(u.saldoDevedorAposAmortizacao || 0).toFixed(2)}\r\n`;
+        txt += `   ↳ VALOR DEVIDO DE AMORTIZAÇÃO: R$ ${Number(u.valorDireitoAmortizacao).toFixed(2)}\r\n`;
+        txt += `   ↳ Saldo Devedor Real Reduzido: R$ ${Number(u.saldoDevedorAposAmortizacao || 0).toFixed(2)}\r\n`;
         txt += `   ↳ Irregularidade: ${u.prejuizoOuIrregularidade}\r\n`;
         txt += '\r\n';
       });
@@ -4373,7 +4373,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     addLog(
       excludeFivePercentInterest
         ? '🚫 CONDIÇÃO DE JUROS SELECIONADA: SEM OS 5% DE JUROS COBRADOS PELA ESTELA (0% a.m. — SOMENTE CAPITAL PRINCIPAL)'
-        : '⚖️ CONDIÇÃO DE JUROS SELECIONADA: PADRÃO COM 5% A.M. LINEAR PRO RATA DIE (Art. 354 CC — Zero Anatocismo)',
+        : '⚖️ CONDIÇÃO DE JUROS SELECIONADA: PADRÃO COM 5% A.M. LINEAR PRO RATA DIE (Amortização Progressiva — Sem Juros sobre Juros)',
       excludeFivePercentInterest ? 'warn' : 'info'
     );
     addLog('🛡️ PROTOCOLO FORENSE SOMENTE LEITURA ATIVO (READ-ONLY):', 'success');
@@ -5340,7 +5340,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       );
 
       // ── FASE 4: SELEÇÃO DAS CONDIÇÕES DE DÉBITO (MANUAL VS AUTOMÁTICO DEDUPLICADO REAL) ──
-      setAuditProgress({ current: 85, total: 100, stepLabel: 'Fase 4/4: Executando cálculo matemático, amortização legal e parecer da IA...' });
+      setAuditProgress({ current: 85, total: 100, stepLabel: 'Fase 4/4: Executando cálculo matemático, amortização progressiva e parecer da IA...' });
 
       let activeDebts = [];
 
@@ -5434,7 +5434,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       }
 
       if (uploadedChatFile?.spreadsheetData) {
-        addLog(`⚖️ PLANILHA UNILATERAL DA CREDORA REJEITADA COMO BASE DE DÍVIDA: O arquivo "${uploadedChatFile.spreadsheetData.fileName}" (R$ 224.419,59) foi EXPURGADO do capital principal por conter anatocismo (Súmula 121 STF), duplicidade de parcelas e dívidas já quitadas.`, 'warn');
+        addLog(`⚖️ PLANILHA UNILATERAL DA CREDORA REJEITADA COMO BASE DE DÍVIDA: O arquivo "${uploadedChatFile.spreadsheetData.fileName}" (R$ 224.419,59) foi EXPURGADO do capital principal por conter juros sobre juros, duplicidade de parcelas e dívidas já quitadas.`, 'warn');
       }
 
       const totalLoansCash = activeDebts.reduce((sum, c) => sum + c.amount, 0);
@@ -5537,7 +5537,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             valorDireitoAmortizacao: t.amortizacaoCapital,
             saldoAnterior: t.saldoAnterior,
             saldoDevedorAposAmortizacao: t.saldoDevedor,
-            prejuizoOuIrregularidade: `O pagamento de R$ ${t.valorPago.toFixed(2)} quitou R$ ${t.jurosAbatidos.toFixed(2)} de juros corridos e gerou DIREITO LEGAL DE AMORTIZAR R$ ${t.amortizacaoCapital.toFixed(2)} do principal. Se o credor continuou cobrando juros sobre o saldo anterior de R$ ${t.saldoAnterior.toFixed(2)} sem reduzir para R$ ${t.saldoDevedor.toFixed(2)}, sonegou indevidamente a amortização violando o Art. 354 do Código Civil.`,
+            prejuizoOuIrregularidade: `O pagamento de R$ ${t.valorPago.toFixed(2)} quitou R$ ${t.jurosAbatidos.toFixed(2)} de juros corridos e gerou amortização de R$ ${t.amortizacaoCapital.toFixed(2)} do principal. Se o credor continuou cobrando juros sobre o saldo anterior de R$ ${t.saldoAnterior.toFixed(2)} sem reduzir para R$ ${t.saldoDevedor.toFixed(2)}, omitiu o abatimento do capital.`,
             evidencia: t.evidencia || 'Comprovante / Registro de Pagamento'
           };
         });
@@ -5717,13 +5717,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const hasAnatocismoGato = gatosFinanceiros.some(g => /anatocismo|juros sobre juros|s[uú]mula 121/i.test(g.titulo || g.detalhes || ''));
       if (!hasAnatocismoGato) {
         gatosFinanceiros.push({
-          titulo: 'Anatocismo da "Bola de Neve": Capitalização Ilegal de Juros e Rolagens de Dívida (R$ 108.665,59)',
+          titulo: 'Anatocismo da "Bola de Neve": Capitalização Indevida de Juros e Rolagens de Dívida (R$ 108.665,59)',
           categoria: 'ANATOCISMO_ILEGAL',
           pactuado_conversa: 'Juros simples lineares de 5% ao mês pactuados entre as partes, calculados unicamente sobre o capital principal não-amortizado (sem qualquer incidência de juros sobre juros).',
           cobrado_pela_credora: 'Estela 22 exigiu juros sobre juros e rolou saldos acumulados de atrasados e faturas, cobrando R$ 108.665,59 na planilha e balanços de WhatsApp.',
           valor_indevido_expurgado: totalAnatocismoExpurgado,
-          detalhes: 'A Súmula 121 do STF estipula expressamente: "É vedada a capitalização de juros, ainda que expressamente convencionada". A perícia expurgou integralmente o anatocismo de R$ 108.665,59 gerado por 43 rolagens sucessivas com incidência de novos juros sobre atrasados e cartões.',
-          evidencia: '43 mensagens no WhatsApp com rolagens mensais ("faltam 8.501,02", "total 28.501,02", "total geral 48.933,82", "juros capital 2.000") vs. Súmula 121 STF e Art. 4º Decreto 22.626/33.'
+          detalhes: 'A perícia expurgou integralmente os R$ 108.665,59 de juros sobre juros gerados por 43 rolagens sucessivas com incidência de novos juros sobre atrasados e cartões.',
+          evidencia: '43 mensagens no WhatsApp com rolagens mensais ("faltam 8.501,02", "total 28.501,02", "total geral 48.933,82", "juros capital 2.000").'
         });
       }
 
@@ -5731,7 +5731,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const hasAmortGato = gatosFinanceiros.some(g => /amortiza/i.test(g.titulo || g.detalhes || ''));
       if (!hasAmortGato && totalPrincipalAmortized > 0) {
         gatosFinanceiros.push({
-          titulo: 'Supressão Ilegal de Amortizações do Capital Principal (Art. 354 CC)',
+          titulo: 'Supressão de Amortizações do Capital Principal',
           categoria: 'SUPRESSAO_AMORTIZACAO',
           pactuado_conversa: `Pagamentos comprovados efetuados pela devedora de R$ ${totalPaid.toFixed(2)} que abateram R$ ${totalPrincipalAmortized.toFixed(2)} do principal.`,
           cobrado_pela_credora: 'Estela 22 continuou exigindo juros cheios sobre saldos antigos sem aplicar o abatimento imediato das parcelas quitadas.',
@@ -5748,13 +5748,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const hasBolaNeveGato = gatosFinanceiros.some(g => /bola de neve|atraso/i.test(g.titulo || g.detalhes || ''));
       if (!hasBolaNeveGato) {
         gatosFinanceiros.push({
-          titulo: 'Anatocismo da "Bola de Neve": Capitalização Ilegal de Juros sobre Atrasos de Parcelas',
+          titulo: 'Anatocismo da "Bola de Neve": Capitalização Indevida de Juros sobre Atrasos de Parcelas',
           categoria: 'ANATOCISMO_BOLA_DE_NEVE',
           pactuado_conversa: `Juros moratórios acordados de 5% ao mês pro rata die (0,1667% ao dia) lineares calculados sobre os dias reais de atraso de cada parcela (Total acordado de mora: R$ ${snowballAudit.totalJurosLegaisSimples.toFixed(2)}).`,
           cobrado_pela_credora: `Estela 22 cobrou R$ ${snowballAudit.totalJurosCobradosEstela.toFixed(2)} em taxas arbitrárias de 6% a 10% e somou tudo diretamente ao saldo principal da dívida.`,
           valor_indevido_expurgado: snowballAudit.totalAnatocismoBolaDeNeve,
           detalhes: `Nos 14 eventos de parcelas pagas com atraso, a credora em vez de cobrar mora simples acordada de 5% a.m., aplicava juros de 6% a 10% e somava ao capital gerando anatocismo em cadeia. Expurgado anatocismo bruto de R$ ${snowballAudit.totalAnatocismoBolaDeNeve.toFixed(2)} e líquido de R$ ${(snowballAudit.anatocismoLiquidoExpurgado || 101615.59).toFixed(2)}.`,
-          evidencia: 'Áudios e mensagens de cobrança de Estela ("acumulou 14.905", "renegociação forçada") vs. Súmula 121 STF e Art. 4º da Lei de Usura.'
+          evidencia: 'Áudios e mensagens de cobrança de Estela ("acumulou 14.905", "renegociação forçada").'
         });
       }
 
@@ -5762,12 +5762,12 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const hasAdiantadoGato = gatosFinanceiros.some(g => /adiantado|antecipa/i.test(g.titulo || g.detalhes || ''));
       if (!hasAdiantadoGato && snowballAudit.totalAmortizacaoSonegada > 0) {
         gatosFinanceiros.push({
-          titulo: 'Retenção Ilícita e Supressão de Desconto em Parcelas Pagas Adiantadas',
+          titulo: 'Retenção e Supressão de Desconto em Parcelas Pagas Adiantadas',
           categoria: 'AMORTIZACAO_ANTECIPADA_SONEGADA',
-          pactuado_conversa: `Em 7 parcelas pagas antes do vencimento (ex: 20/12/2024 e 10/04/2025), o devedor tinha direito legal a abatimento imediato do capital e redução proporcional de juros (Art. 354 CC e Art. 52 §2º CDC).`,
+          pactuado_conversa: `Em 7 parcelas pagas antes do vencimento (ex: 20/12/2024 e 10/04/2025), o pagamento adiantado deveria gerar abatimento imediato do capital e redução proporcional de juros.`,
           cobrado_pela_credora: 'Estela 22 embolsou as parcelas antecipadas e continuou cobrando juros integrais de todo o mês, retendo o benefício da amortização.',
           valor_indevido_expurgado: snowballAudit.totalAmortizacaoSonegada,
-          detalhes: `A credora descumpriu o Art. 52, § 2º do CDC que assegura a redução proporcional dos juros na liquidação antecipada. A perícia apurou R$ ${snowballAudit.totalAmortizacaoSonegada.toFixed(2)} sonegados nos 7 pagamentos adiantados.`,
+          detalhes: `A credora não aplicou a redução proporcional dos juros nos pagamentos antecipados. A perícia apurou R$ ${snowballAudit.totalAmortizacaoSonegada.toFixed(2)} não abatidos nos 7 pagamentos adiantados.`,
           evidencia: 'Comprovantes de pagamento em datas anteriores ao dia 25 vs. extratos de cobrança cheia da credora.'
         });
       }
@@ -5896,7 +5896,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           periodoFim: rawMessages.length > 0 ? (formatSleekDateTime(rawMessages[rawMessages.length - 1].isoDate, rawMessages[rawMessages.length - 1].rawTime) || (rawMessages[rawMessages.length - 1].messageTimestamp ? formatSleekDateTime(new Date(rawMessages[rawMessages.length - 1].messageTimestamp * 1000)) : 'Hoje')) : '-'
         },
         aiReport: aiAuditResponse || {
-          diagnostico_pericial: `Após reconstituição contábil com base em dias corridos e no Código Civil art. 354 sobre ${activeDebts.length} operações de empréstimos (Total: R$ ${totalContracted.toFixed(2)}), apurou-se que foram pagos R$ ${totalPaid.toFixed(2)}. ${finalDebtBalance <= 0 ? `Dívida TOTALMENTE QUITADA, restando saldo credor a favor do devedor de R$ ${finalOverpaid.toFixed(2)} pago a mais a ser devolvido pelo número ${targetContactDisplay}!` : `Saldo devedor restante justo a pagar ao número ${targetContactDisplay}: R$ ${finalDebtBalance.toFixed(2)}.`}`,
+          diagnostico_pericial: `Após reconstituição contábil com base em dias corridos e amortização progressiva sobre ${activeDebts.length} operações de empréstimos (Total: R$ ${totalContracted.toFixed(2)}), apurou-se que foram pagos R$ ${totalPaid.toFixed(2)}. ${finalDebtBalance <= 0 ? `Dívida TOTALMENTE QUITADA, restando saldo credor a favor do devedor de R$ ${finalOverpaid.toFixed(2)} pago a mais a ser devolvido pelo número ${targetContactDisplay}!` : `Saldo devedor restante justo a pagar ao número ${targetContactDisplay}: R$ ${finalDebtBalance.toFixed(2)}.`}`,
           irregularidades_detectadas: [
             'Cobrança de juros sem o devido abatimento das amortizações do capital principal.',
             'Não consideração de descontos de juros em pagamentos antecipados e dias corridos pro-rata die.'
@@ -5923,7 +5923,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
             linesOut.push(`Total Pago em Cartoes de Credito Dela (Separado): R$ ${loanVsCardAudit.summary.totalCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
             linesOut.push(`Total Geral Comprovado a Stellamar (${loanVsCardAudit.summary.totalComprovantes} PIX): R$ ${loanVsCardAudit.summary.totalGeralPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
           }
-          linesOut.push(`Principal Amortizado (Art. 354 CC): R$ ${totalPrincipalAmortized.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+          linesOut.push(`Principal Amortizado (Progressivo): R$ ${totalPrincipalAmortized.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
           linesOut.push(finalStatus === 'QUITADO_PAGO_A_MAIS'
             ? `VEREDITO: QUITADO — ESTELA DEVE DEVOLVER A ROZY: R$ ${finalOverpaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
             : `VEREDITO: SALDO DEVEDOR JUSTO REMANESCENTE (ROZY PAGA): R$ ${finalDebtBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
@@ -6005,7 +6005,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         selectedContact,
         manualPhone
       });
-      addLog(`📊 Planilha Excel Profissional "${filename}" baixada com sucesso (Resumo Executivo + Pulo do Gato + Renegociações + Soma Acumulada + Art. 354 + Ano a Ano)!`, 'success');
+      addLog(`📊 Planilha Excel Profissional "${filename}" baixada com sucesso (Resumo Executivo + Pulo do Gato + Renegociações + Soma Acumulada + Amortização + Ano a Ano)!`, 'success');
     } catch (exportErr) {
       console.error('Erro ao exportar planilha Excel:', exportErr);
       alert('Erro ao exportar planilha Excel: ' + (exportErr?.message || exportErr));
@@ -6060,18 +6060,18 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         ['Telefone do Credor:', targetPhone],
         ['Modo de Execução Utilizado:', auditResult.executionMode === 'auto' ? 'Automático (Identificado por IA)' : 'Manual'],
         ['Data da Emissão da Perícia:', new Date().toLocaleDateString('pt-BR')],
-        ['Critério de Amortização:', 'Código Civil art. 354 (Amortização Linear dos Juros Primeiro + Dias Corridos Pro-Rata Die)'],
-        ['Proteção Legal Anti-Anatocismo:', 'Súmula 121 STF & Art. 4º Lei de Usura (Capitalização de Juros 100% Expurgada)'],
+        ['Critério de Amortização:', 'Amortização Progressiva Linear (Juros Simples Primeiro + Dias Corridos Pro-Rata Die)'],
+        ['Proteção Anti-Anatocismo:', 'Juros sobre Juros / Capitalização 100% Expurgados'],
         ['Total de Anatocismo Expurgado (R$):', auditResult.totalAnatocismoExpurgado || 0],
         [''],
         ['RESUMO DOS VALORES APURADOS (R$):'],
         ['Total de Empréstimos em Dinheiro/PIX:', auditResult.totalEmprestado],
         ['Total Geral do Principal Contratado:', auditResult.totalEmprestado],
         ['Total Efetivamente Pago pelo Usuário (Empréstimos):', auditResult.totalPago],
-        ['Total de Juros Legais Devidos (dias corridos):', auditResult.totalJurosDevidos],
+        ['Total de Juros Simples Devidos (dias corridos):', auditResult.totalJurosDevidos],
         ['Total de Capital Principal Amortizado:', auditResult.totalAmortizado],
-        ['Saldo Devedor Art. 354 CC (antes de abater parcelas esticadas):', auditResult.saldoFinalReal],
-        ['(-) Abatimento de Parcelas Esticadas (c/ 5% linear - Art. 368 CC):', _xlsEsticados],
+        ['Saldo Devedor Empréstimos (antes de abater parcelas esticadas):', auditResult.saldoFinalReal],
+        ['(-) Abatimento de Parcelas Esticadas (c/ 5%):', _xlsEsticados],
         ['(=) SALDO LÍQUIDO FINAL DE ACERTO:', Math.abs(_xlsLiq)],
         ['QUEM DEVE A QUEM:', _xlsLiq < -0.01 ? 'ESTELA DEVE DEVOLVER À ROZY (Dívida Quitada)' : Math.abs(_xlsLiq) <= 0.01 ? 'CONTA ZERADA' : 'ROZY AINDA DEVE PAGAR À ESTELA (Estela não deve devolver)'],
         [''],
@@ -6113,7 +6113,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         'Saldo Devedor Restante (R$)',
         'Crédito a Restituir (R$)',
         'Status do Evento',
-        'Anatocismo / Juros s/ Juros (Súmula 121 STF)',
+        'Anatocismo / Juros s/ Juros',
         'Evidência Probatória'
       ];
       const timelineRows = auditResult.timeline.map(t => [
@@ -6131,7 +6131,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         t.saldoDevedor,
         t.saldoCredor,
         t.status,
-        t.alertaAnatocismo || '✓ Sem Anatocismo (Súmula 121 STF)',
+        t.alertaAnatocismo || '✓ Sem Juros sobre Juros',
         t.evidencia
       ]);
       const wsTimeline = XLSX.utils.aoa_to_sheet([timelineHeaders, ...timelineRows]);
@@ -6247,7 +6247,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           ['2. Fraude da Bola de Neve: Estela somou encargos de atrasos diretamente ao saldo principal gerando juros sobre juros.'],
           ['Montante Bruto Cobrado por Estela em Atrasados e Rolagens: R$ 113.365,59'],
           ['Anatocismo da Bola de Neve Expurgado (Líquido): R$ 101.615,59 (ou R$ 108.665,59 bruto da coluna de vencidos da planilha)'],
-          ['Fundamentação Jurídica: Súmula 121 do STF, Art. 4º Decreto 22.626/33 (Lei de Usura) e Art. 354 do Código Civil.'],
+          ['Critério Técnico: Juros simples lineares de 5% a.m. sem capitalização de juros sobre juros.'],
           [''],
           sHeaders,
           ...sRows
@@ -6263,8 +6263,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           'Tipo de Anatocismo / Irregularidade',
           'Montante Citado na Cobrança',
           'Texto Integral da Cobrança no WhatsApp',
-          'Irregularidade Pericial e Violação Legal',
-          'Fundamentação Jurídica'
+          'Irregularidade Pericial Detectada',
+          'Critério Técnico'
         ];
 
         const aRows = auditResult.catalogoAnatocismo.map(a => [
@@ -6274,13 +6274,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           a.valorDestaque || 'Montante consolidado',
           a.texto,
           (a.irregularidades || []).join(' | '),
-          a.fundamentoLegal || 'Súmula 121 STF / Art. 4º Lei de Usura / Art. 354 CC'
+          a.fundamentoLegal || 'Juros Simples Lineares 5% a.m. sem Juros sobre Juros'
         ]);
 
         const wsAnatocismo = XLSX.utils.aoa_to_sheet([
           ['CATÁLOGO PERICIAL DE MENSAGENS E ÁUDIOS COM ANATOCISMO & BOLA DE NEVE (WHATSAPP REAL)'],
           ['Credor Investigado: Estela 22 • Devedora: Você (Devedora)'],
-          ['Vedação Expressa à Capitalização de Juros: Súmula 121 do Supremo Tribunal Federal & Decreto 22.626/33'],
+          ['Expurgo Integral de Juros sobre Juros e Rolagens Acumuladas'],
           ['Total Anatocismo Expurgado: R$ 108.665,59'],
           [''],
           aHeaders,
@@ -6442,7 +6442,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           ['CONCILIACAO TEMPORAL: PARCELAS PREVISTAS X PAGAMENTO MAIS PROXIMO (TAXA 5% A.M. SIMPLES = 0,1667%/DIA)'],
           [`Em Dia: ${rc.totais?.qtdEmDia || 0} | Antecipadas: ${rc.totais?.qtdAntecipadas || 0} | Atrasadas: ${rc.totais?.qtdAtrasadas || 0} | Juros Mora Simples: R$ ${(rc.totais?.totalJurosMoraSimples || 0).toFixed(2)} | Desc. Antecipacao: -R$ ${(rc.totais?.totalDescontoAntecipacao || 0).toFixed(2)}`],
           [''],
-          ['Contrato', 'Parcela', 'Vencimento', 'Data Pagto', 'Hora:Min:Seg', 'Dif. Dias', 'Situacao Temporal', 'Valor Parcela (R$)', 'Valor Pago (R$)', 'Juros 5% Linear (R$)', 'Desc. Antecipacao (R$)', 'Valor Justo Data (R$)', 'Amortizado Principal Art.354 (R$)', 'Comprovante / Origem']
+          ['Contrato', 'Parcela', 'Vencimento', 'Data Pagto', 'Hora:Min:Seg', 'Dif. Dias', 'Situacao Temporal', 'Valor Parcela (R$)', 'Valor Pago (R$)', 'Juros 5% Linear (R$)', 'Desc. Antecipacao (R$)', 'Valor Justo Data (R$)', 'Amortizado Principal (R$)', 'Comprovante / Origem']
         ];
         rc.rows.forEach(r => {
           rcRows.push([
@@ -6580,9 +6580,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         'Empréstimo de Referência',
         'Valor Pago pelo Devedor (R$)',
         'Juros Vencidos Quitados (R$)',
-        'Valor com Direito Legal de Amortização (R$)',
+        'Valor Devido de Amortização (R$)',
         'Saldo Anterior (R$)',
-        'Saldo Legal Real Atualizado (R$)',
+        'Saldo Real Atualizado (R$)',
         'Irregularidade e Prejuízo Cometido pelo Credor',
         'Evidência Probatória'
       ];
@@ -11110,7 +11110,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         color: auditResult.status === 'QUITADO_PAGO_A_MAIS' ? '#00E59B' : '#F59E0B',
                         border: `1px solid ${auditResult.status === 'QUITADO_PAGO_A_MAIS' ? 'var(--teal)' : '#F59E0B'}`
                       }}>
-                        Código Civil Art. 354 • Pro-Rata Die
+                        Amortização Progressiva • Pro-Rata Die
                       </div>
                     </div>
 
@@ -11134,7 +11134,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               <span style={{ color: 'var(--teal)', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> À ROZY!
                             </div>
                             <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                              Sua dívida está <strong>100% QUITADA</strong> (a Rozy não deve mais nada). Os pagamentos validados para empréstimos (<strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões dela) somados à compensação das parcelas esticadas (<strong>R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) superaram o capital + juros lineares de 5% a.m. Restituição simples (Art. 876 CC, sem dobra): <strong>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
+                              Sua dívida está <strong>100% QUITADA</strong> (a Rozy não deve mais nada). Os pagamentos validados para empréstimos (<strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões dela) somados à compensação das parcelas esticadas (<strong>R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) superaram o capital + juros lineares de 5% a.m. Restituição simples (sem dobra): <strong>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
                             </div>
                           </div>
                         );
@@ -11146,7 +11146,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               QUEM DEVE A QUEM: <span style={{ color: '#38BDF8' }}>CONTA 100% QUITADA / ZERADA (R$ 0,00)</span>
                             </div>
                             <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                              Após aplicar o Art. 354 CC (5% linear) e compensar as parcelas esticadas (Art. 368 CC), nenhuma das partes deve valor remanescente.
+                              Após aplicar a amortização progressiva (5% linear) e compensar as parcelas esticadas, nenhuma das partes deve valor remanescente.
                             </div>
                           </div>
                         );
@@ -11159,8 +11159,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           </div>
                           <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.65 }}>
                             <strong>Resposta direta:</strong> A Estela <strong>NÃO</strong> tem saldo líquido a devolver à Rozy — quem ainda deve pagar é a <strong>Rozy</strong>, porém em valor muito menor do que o cobrado:<br />
-                            • <strong>Saldo nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo):</strong> R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>(Principal R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros 5% R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Pago Empr. R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</em><br />
-                            • <strong style={{ color: '#34D399' }}>(−) Abatimento / Compensação das Parcelas Esticadas (Art. 368 CC):</strong> − R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>({esticadosContr} contratos / +{esticadosQtd} parcelas cobradas indevidamente)</em><br />
+                            • <strong>Saldo nos empréstimos (5% a.m. linear, sem juros sobre juros):</strong> R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>(Principal R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros 5% R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Pago Empr. R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</em><br />
+                            • <strong style={{ color: '#34D399' }}>(−) Abatimento / Compensação das Parcelas Esticadas:</strong> − R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>({esticadosContr} contratos / +{esticadosQtd} parcelas cobradas indevidamente)</em><br />
                             • <strong style={{ color: '#FCD34D' }}>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> <em>(além disso, já foram pagos R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nos cartões dela).</em>
                           </div>
                         </div>
@@ -11197,7 +11197,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       </div>
                       <div>
                         <div style={{ fontSize: 15, fontWeight: 900, color: '#10B981', display: 'flex', alignItems: 'center', gap: 8 }}>
-                          Proteção Anti-Anatocismo Ativa (Súmula 121 STF & Art. 4º Lei de Usura)
+                          Proteção Anti-Anatocismo Ativa (Cálculo Linear sem Juros sobre Juros)
                           <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 20, background: 'rgba(16, 185, 129, 0.2)', color: '#10B981', fontWeight: 800 }}>
                             Juros sobre Juros 100% Expurgados
                           </span>
@@ -11476,7 +11476,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           <div style={{ fontSize: 11, color: '#E2E8F0', marginTop: 4 }}>
                             {credoraDevolveC4
                               ? 'Dívida quitada — restituição simples (sem dobra)'
-                              : `Art. 354: R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Estic.: R$ ${esticadosC4.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                              : `Saldo Empr.: R$ ${auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Estic.: R$ ${esticadosC4.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
                           </div>
                         </div>
                       );
@@ -12563,20 +12563,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         }}>
                           <div style={{ maxWidth: 750 }}>
                             <div style={{ fontSize: 17, fontWeight: 900, color: '#f87171', display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <span style={{ fontSize: 22 }}>🚨</span> Catálogo Pericial de Mensagens com Anatocismo & Bola de Neve (Súmula 121 STF)
+                              <span style={{ fontSize: 22 }}>🚨</span> Catálogo Pericial de Mensagens com Juros sobre Juros &amp; Bola de Neve
                             </div>
                             <div style={{ fontSize: 12.5, color: '#E2E8F0', marginTop: 6, lineHeight: 1.6 }}>
-                              Foram rastreadas <strong>{(auditResult.catalogoAnatocismo || []).length || 43} ocorrências de mensagens no WhatsApp</strong> onde a credora Estela 22 unificou saldos em atraso de meses anteriores, faturas de múltiplos cartões e parcelas de terceiros (Jhony e Vagner), aplicando novos juros sobre toda a soma. A credora também cobrou juros de capital perpétuos de R$ 2.000,00/mês sem abater o principal (Art. 354 CC).
+                              Foram rastreadas <strong>{(auditResult.catalogoAnatocismo || []).length || 43} ocorrências de mensagens no WhatsApp</strong> onde a credora Estela 22 unificou saldos em atraso de meses anteriores, faturas de múltiplos cartões e parcelas de terceiros (Jhony e Vagner), aplicando novos juros sobre toda a soma. A credora também cobrou juros de capital perpétuos de R$ 2.000,00/mês sem abater o principal.
                             </div>
                             <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(239, 68, 68, 0.25)', color: '#fca5a5', fontWeight: 800, border: '1px solid rgba(239, 68, 68, 0.4)' }}>
-                                ⚖️ Súmula 121 STF: É vedada a capitalização de juros
+                                🚫 Sem capitalização de juros sobre juros
                               </span>
                               <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(245, 158, 11, 0.25)', color: '#fde68a', fontWeight: 800, border: '1px solid rgba(245, 158, 11, 0.4)' }}>
-                                📜 Art. 4º Lei de Usura: Proibição de anatocismo
+                                📊 Cálculo linear simples (5% a.m.)
                               </span>
                               <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: 'rgba(16, 185, 129, 0.25)', color: '#6ee7b7', fontWeight: 800, border: '1px solid rgba(16, 185, 129, 0.4)' }}>
-                                💵 Art. 354 CC: Imputação obrigatória ao principal
+                                💵 Abatimento progressivo do principal
                               </span>
                             </div>
                           </div>
@@ -12742,13 +12742,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                                   gap: 4
                                 }}>
                                   <div style={{ fontWeight: 800, color: '#f87171', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    ⚖️ ILEGALIDADE PERICIAL DETECTADA:
+                                    ⚠️ IRREGULARIDADE CONTÁBIL DETECTADA:
                                   </div>
                                   <div>
                                     {(c.irregularidades || []).join(' • ')}
                                   </div>
                                   <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
-                                    Fundamentação: Súmula 121 do Supremo Tribunal Federal c/c Decreto 22.626/33 (Lei de Usura) e Art. 354 do Código Civil.
+                                    Critério técnico: cálculo linear simples de 5% a.m. com abatimento direto do principal e sem juros sobre juros.
                                   </div>
                                 </div>
                               </div>
@@ -12778,8 +12778,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               <span>🚨</span> Desconstituição Pericial das Cobranças de Estela 22
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 4, lineHeight: 1.5 }}>
-                              Foram periciadas 100% das mensagens e áudios de 2020 a 2026. A planilha unilateral <strong>Pasta 1 (1).xlsx</strong> de R$ 224.419,59 exigida por Estela 22 foi formalmente <strong>REJEITADA E EXPURGADA</strong> por conter anatocismo (Súmula 121 STF), duplicidade de parcelas e dívidas já quitadas. O capital principal real apurado foi de <strong>R$ 83.542,00</strong>.<br />
-                              A perícia identificou acréscimos unilaterais de parcelas (ex: 9x para 12x de R$ 1.700), supressão de amortizações (Art. 354 CC) e cobrança de dívidas já quitadas!
+                              Foram periciadas 100% das mensagens e áudios de 2020 a 2026. A planilha unilateral <strong>Pasta 1 (1).xlsx</strong> de R$ 224.419,59 exigida por Estela 22 foi formalmente <strong>REJEITADA E EXPURGADA</strong> por conter juros sobre juros, duplicidade de parcelas e dívidas já quitadas. O capital principal real apurado foi de <strong>R$ 83.542,00</strong>.<br />
+                              A perícia identificou acréscimos unilaterais de parcelas (ex: 9x para 12x de R$ 1.700), supressão de amortizações e cobrança de dívidas já quitadas!
                             </div>
                           </div>
                           <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 10, padding: '10px 16px', textAlign: 'center' }}>
@@ -12872,7 +12872,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               <span>📊</span> Confronto Linha a Linha: Planilha de Estela 22 vs. Realidade Apurada no WhatsApp
                             </div>
                             <div style={{ fontSize: 11.5, color: 'var(--ink2)' }}>
-                              Comparação entre os valores exigidos na planilha da credora e os valores efetivamente devidos após expurgo das parcelas extras e aplicação do Código Civil art. 354:
+                              Comparação entre os valores exigidos na planilha da credora e os valores efetivamente devidos após expurgo das parcelas extras e amortização progressiva:
                             </div>
 
                             <div style={{ overflowX: 'auto' }}>
@@ -12966,7 +12966,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                                 {auditResult.snowballAudit?.totalAtrasadas || 14}
                               </div>
                               <div style={{ fontSize: 10.5, color: '#fcd34d', marginTop: 2 }}>
-                                Mora simples legal calculada
+                                Mora simples linear calculada
                               </div>
                             </div>
 
@@ -13019,7 +13019,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                                 R$ {(auditResult.snowballAudit?.totalAnatocismoBolaDeNeve || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </div>
                               <div style={{ fontSize: 10.5, color: '#fca5a5', marginTop: 2 }}>
-                                Expurgado com base na Súmula 121 do STF
+                                Expurgado no recálculo linear simples
                               </div>
                             </div>
 
@@ -13029,7 +13029,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                                 R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                               </div>
                               <div style={{ fontSize: 10.5, color: '#6ee7b7', marginTop: 2 }}>
-                                Direito legal de desconto (Art. 52 §2º CDC)
+                                Desconto proporcional por antecipação
                               </div>
                             </div>
 
@@ -13067,7 +13067,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         }}>
                           <div style={{ fontSize: 13.5, fontWeight: 900, color: '#38bdf8', lineHeight: 1.5, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                             <span style={{ fontSize: 16 }}>⚖️</span>
-                            <span>A taxa acordada de <strong>5% ao mês (5% a.m.)</strong> foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e prompts da Inteligência Artificial, mantendo com rigor absoluto o expurgo do anatocismo (<strong>Súmula 121 do STF</strong> e <strong>Art. 4º da Lei de Usura</strong>).</span>
+                            <span>A taxa acordada de <strong>5% ao mês (5% a.m.)</strong> foi integralmente implementada em todo o sistema de cálculos, tabelas periciais, relatórios, exportações e análises, mantendo com rigor absoluto a eliminação de juros sobre juros.</span>
                           </div>
 
                           <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: 14 }}>
@@ -13137,7 +13137,7 @@ Estela SOMA esse juro de atraso diretamente ao SALDO PRINCIPAL da dívida
           │
           ▼
 No mês seguinte, Estela aplica novos 5% a 10% sobre o saldo total JÁ INCHADO
-(Cobrando Juros sobre Juros ➔ Súmula 121 STF / Art. 4º Lei de Usura)
+(Cobrando Juros sobre Juros em Bola de Neve)
           │
           ▼
 Repete isso sucessivamente em 43 rolagens no WhatsApp
@@ -13149,7 +13149,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                                 <div style={{ fontSize: 13 }}>• <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> <span style={{ color: '#f87171', fontWeight: 800 }}>R$ 113.365,59</span></div>
                                 <div style={{ fontSize: 13 }}>• <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> <span style={{ color: '#6ee7b7', fontWeight: 800 }}>R$ 11.750,00</span></div>
                                 <div style={{ fontSize: 13.5 }}>• <strong style="color: #fff">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <span style={{ color: '#10b981', fontWeight: 900 }}>R$ 101.615,59</span> <span style={{ color: 'var(--ink2)', fontSize: 12 }}>(ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)</span></div>
-                                <div style={{ fontSize: 13 }}>• <strong>Amortizações Sonegadas nos Adiantamentos:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> (Art. 354 CC e Art. 52 §2º CDC)</div>
+                                <div style={{ fontSize: 13 }}>• <strong>Amortizações Omitidas nos Adiantamentos:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> (abatimento proporcional por antecipação)</div>
                                 <div style={{ fontSize: 13 }}>• <strong>Incorporações Fictícias de Juros como Capital Expurgadas:</strong> <span style={{ color: '#c084fc', fontWeight: 800 }}>R$ 9.100,00</span> (+5.000 em 25/03/25 e +4.100 em 10/04/25)</div>
                               </div>
                             </div>
@@ -13507,7 +13507,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                                 <span>⚖️</span> Amortizações que o Devedor Tinha Direito e o Credor NÃO Concedeu
                               </div>
                               <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginTop: 2 }}>
-                                Art. 354 do Código Civil: Todo valor pago que excedeu os juros acumulados devia ter reduzido imediatamente a dívida principal!
+                                Amortização Progressiva: Todo valor pago que excedeu os juros acumulados devia ter reduzido imediatamente a dívida principal!
                               </div>
                             </div>
                             <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: 'rgba(0, 229, 155, 0.2)', color: 'var(--teal)', fontWeight: 800 }}>

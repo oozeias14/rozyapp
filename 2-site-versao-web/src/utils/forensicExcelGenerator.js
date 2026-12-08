@@ -257,7 +257,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
   addBanner(
     ws,
     `LAUDO PERICIAL CONTÁBIL — RESUMO EXECUTIVO (${m.targetName.toUpperCase()})`,
-    `Emitido em ${nowStr} • Regime: ${m.rateLabelFull} • Art. 354 CC • Súmula 121 STF • Sem devolução em dobro`,
+    `Emitido em ${nowStr} • Regime: ${m.rateLabelFull} • Amortização Progressiva • Sem Juros sobre Juros • Sem devolução em dobro`,
     widths.length
   );
 
@@ -270,7 +270,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
 
   const verdictBody = m.credoraDeveDevolver
     ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} lançamentos) somados à compensação das parcelas esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
-    : `Pela regra do Art. 354 CC (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de anatocismo já expurgado), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais com juros compostos 5% até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas 9 renegociações.`;
+    : `Pela regra de amortização progressiva (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de juros sobre juros já expurgados), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais com juros compostos 5% até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas 9 renegociações.`;
 
   addCalloutBox(
     ws,
@@ -289,8 +289,8 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
 
   const compRows = [
     ['1. Capital Principal Contratado (Empréstimos Reais)', num(m.totalEmprestado), `${m.qtdContratosUnicos} operações únicas deduplicadas (2021–2026, sem rolagens)`, null, COLORS.skyDark],
-    [`2. Juros Legais Devidos (${m.rateLabelShort})`, num(m.totalJurosDevidos), m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro rata die (0,1667%/dia), sem juros sobre juros (Súmula 121 STF)', null, COLORS.navy],
-    ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', num(m.totalLegalDevidoEmprestimos), 'Obrigação máxima legal nos empréstimos (Art. 354 CC)', COLORS.skyLight, COLORS.skyDark],
+    [`2. Juros Simples Devidos (${m.rateLabelShort})`, num(m.totalJurosDevidos), m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro rata die (0,1667%/dia), sem juros sobre juros', null, COLORS.navy],
+    ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', num(m.totalLegalDevidoEmprestimos), 'Total real devido nos empréstimos (amortização progressiva)', COLORS.skyLight, COLORS.skyDark],
     ['4. Total Efetivamente Pago em Empréstimos (Validado)', num(m.totalPagoEmprestimos), `${m.pctEmp.toFixed(1)}% dos ${m.totalLancamentosValidados} pagamentos validados (somente Stellamar)`, COLORS.emeraldLight, COLORS.emeraldDark],
     ['5. Total Efetivamente Pago em Cartões de Crédito Dela', num(m.totalPagoCartoes), `${m.pctCard.toFixed(1)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, COLORS.purpleLight, COLORS.purpleDark],
     ['6. Outros Pagamentos Comprovados (Móveis / Comissão)', num(m.totalPagoOutros), `${m.pctOutros.toFixed(1)}% — discriminado literalmente nos comprovantes PIX`, null, COLORS.mutedText],
@@ -298,7 +298,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
     ['COBRADO A MAIS — Parcelas Esticadas ("O Pulo do Gato")', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos 5% até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', num(m.anatocismoExpurgado), 'Juros sobre juros eliminados automaticamente no recálculo linear', COLORS.amberLight, COLORS.amberDark],
     ['AMORTIZAÇÕES OMITIDAS NAS 9 RENEGOCIAÇÕES (NOMINAL)', num(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0), '9/9 renegociações conferidas no chat (veja aba "Renegociações & Amortiz.")', COLORS.crimsonLight, COLORS.crimsonDark],
-    [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (ART. 354 − PULO DO GATO)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (Art. 876 CC — sem dobra)' : `Art. 354 CC (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
+    [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (EMPRÉSTIMOS − PULO DO GATO)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Saldo Empréstimos (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
   ];
 
   compRows.forEach((row, idx) => {
@@ -848,7 +848,7 @@ function buildRealLoansSheet(wb, contractsList, totalEmprestado) {
 
   addDataRow(
     ws,
-    ['TOTAL', '', `${contractsList.length} EMPRÉSTIMOS ÚNICOS DEDUPLICADOS`, '', sumPrincipal, '', '', '', 'Conferido contra Art. 354 CC e Dossiê Anual'],
+    ['TOTAL', '', `${contractsList.length} EMPRÉSTIMOS ÚNICOS DEDUPLICADOS`, '', sumPrincipal, '', '', '', 'Conferido contra Amortização Progressiva e Dossiê Anual'],
     widths,
     { currencyCols: [5], centerCols: [1], isTotal: true, colorByCol: { 5: COLORS.skyDark } }
   );
@@ -864,11 +864,11 @@ function buildArt354TimelineSheet(wb, auditResult, m) {
   if (!tl.length) return;
 
   const widths = [12, 24, 38, 16, 9, 16, 16, 16, 16, 17, 16, 26];
-  const ws = setupSheet(wb, 'Amortização Art. 354 CC', 'FF0D9488', widths, 5);
+  const ws = setupSheet(wb, 'Amortização Cronológica', 'FF0D9488', widths, 5);
 
   addBanner(
     ws,
-    `RECOMPOSIÇÃO CRONOLÓGICA — ART. 354 DO CÓDIGO CIVIL (${m.rateLabelShort.toUpperCase()})`,
+    `RECOMPOSIÇÃO CRONOLÓGICA — AMORTIZAÇÃO PROGRESSIVA (${m.rateLabelShort.toUpperCase()})`,
     `Principal: R$ ${fmtMoneyText(m.totalEmprestado)} • Juros Devidos: R$ ${fmtMoneyText(m.totalJurosDevidos)} • Pago Empréstimos: R$ ${fmtMoneyText(m.totalPagoEmprestimos)} • Principal Amortizado: R$ ${fmtMoneyText(m.totalAmortizado)} • Saldo Remanescente: R$ ${fmtMoneyText(m.saldoFinalReal)} • Anatocismo Expurgado: R$ ${fmtMoneyText(m.anatocismoExpurgado)}`,
     widths.length
   );
@@ -917,7 +917,7 @@ function buildArt354TimelineSheet(wb, auditResult, m) {
 
   addDataRow(
     ws,
-    ['TOTAL', `${tl.length} EVENTOS`, 'FECHAMENTO ART. 354 CC', '', '', num(m.totalJurosDevidos), num(m.totalPagoEmprestimos), num(m.totalJurosQuitados), num(m.totalAmortizado), num(m.saldoFinalReal), num(m.anatocismoExpurgado), m.rateLabelShort],
+    ['TOTAL', `${tl.length} EVENTOS`, 'FECHAMENTO CRONOLÓGICO', '', '', num(m.totalJurosDevidos), num(m.totalPagoEmprestimos), num(m.totalJurosQuitados), num(m.totalAmortizado), num(m.saldoFinalReal), num(m.anatocismoExpurgado), m.rateLabelShort],
     widths,
     {
       currencyCols: [6, 7, 8, 9, 10, 11],

@@ -74,7 +74,7 @@ export default function DesktopForensicWorkspace({
                   </span>
                 </div>
                 <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 1 }}>
-                  Central Pericial em Tela Cheia • Art. 354 CC • Súmula 121 STF • Dossiê Ano a Ano &amp; Comprovantes
+                  Central Pericial em Tela Cheia • Amortização Progressiva • 5% a.m. Linear • Dossiê Ano a Ano &amp; Comprovantes
                 </div>
               </div>
             </div>

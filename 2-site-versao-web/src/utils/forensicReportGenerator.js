@@ -289,7 +289,7 @@ function buildEditorialCss(isSummary) {
       size: A4 portrait;
       margin: ${isSummary ? '11mm 11mm 13mm 11mm' : '12mm 11mm 14mm 11mm'};
       @bottom-left {
-        content: "Órbita Forense • Laudo Pericial Contábil Digital (Art. 354 CC • Súmula 121 STF)";
+        content: "Órbita Forense • Laudo Pericial Contábil Digital (5% a.m. Linear • Sem Juros sobre Juros)";
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
         font-size: 7.5pt;
         color: #64748b;
@@ -748,7 +748,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     : `${m.totalComprovantesValidos} comprovantes bancários`;
 
   const verdictHeadline = m.quemDeveAQuem === 'CREDOR_DEVE_DEVEDOR'
-    ? `QUEM DEVE A QUEM: A CREDORA (${escHtml(m.targetName)}) DEVE DEVOLVER R$ ${fmtMoney(m.valorLiquidoFinal)} À DEVEDORA (Restituição Simples — Art. 876 CC)`
+    ? `QUEM DEVE A QUEM: A CREDORA (${escHtml(m.targetName)}) DEVE DEVOLVER R$ ${fmtMoney(m.valorLiquidoFinal)} À DEVEDORA (Restituição Simples)`
     : m.quemDeveAQuem === 'QUITADO_ZERADO'
       ? `QUEM DEVE A QUEM: CONTA 100% QUITADA / ZERADA — Nenhuma das partes deve valor remanescente`
       : `QUEM DEVE A QUEM: A DEVEDORA (ROZY) AINDA DEVE PAGAR R$ ${fmtMoney(m.valorLiquidoFinal)} À CREDORA (${escHtml(m.targetName)}) — Saldo Líquido após Abater Parcelas Esticadas`;
@@ -756,8 +756,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
   const verdictBody = m.quemDeveAQuem === 'CREDOR_DEVE_DEVEDOR'
     ? `<strong>CONCLUSÃO DIRETA: A dívida está 100% QUITADA e a credora (${escHtml(m.targetName)}) deve devolver R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra).</strong> Os pagamentos validados para empréstimos (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong>, dentro do total de <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> em ${lancamentosDesc}) somados à compensação das parcelas esticadas (<strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>) superaram integralmente o capital contratado (<strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) + juros simples lineares de 5% a.m. (<strong>R$ ${fmtMoney(m.totalJurosDevidos)}</strong>). Além disso, foram pagos <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em faturas de cartões de crédito da credora.`
     : m.quemDeveAQuem === 'QUITADO_ZERADO'
-      ? `<strong>CONCLUSÃO DIRETA: Conta rigorosamente zerada após compensação legal (Art. 354 e Art. 368 CC).</strong> Nem a devedora deve pagar valor adicional nem a credora tem valor líquido a restituir.`
-      : `<strong>CONCLUSÃO DIRETA: A credora (${escHtml(m.targetName)}) NÃO tem saldo líquido a devolver — quem ainda deve pagar é a devedora (Rozy), porém em valor MUITO menor do que o cobrado.</strong> Pela regra do Art. 354 CC (5% a.m. linear, com os R$ ${fmtMoney(m.anatocismoExpurgado)} de anatocismo já expurgados), os ${lancamentosDesc} somam <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong> em empréstimos + <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em cartões dela), restando <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong> nos empréstimos. <strong>Compensando as parcelas esticadas indevidamente (R$ ${fmtMoney(m.parcelasEsticadasTotal)} em ${m.parcelasEsticadasContratos} contratos / +${m.parcelasEsticadasQtd}x), o saldo líquido real que a Rozy ainda deve pagar à credora cai para R$ ${fmtMoney(m.valorLiquidoFinal)}.</strong>`;
+      ? `<strong>CONCLUSÃO DIRETA: Conta rigorosamente zerada após amortização progressiva e compensação direta.</strong> Nem a devedora deve pagar valor adicional nem a credora tem valor líquido a restituir.`
+      : `<strong>CONCLUSÃO DIRETA: A credora (${escHtml(m.targetName)}) NÃO tem saldo líquido a devolver — quem ainda deve pagar é a devedora (Rozy), porém em valor MUITO menor do que o cobrado.</strong> Pela regra de amortização progressiva (5% a.m. linear, com os R$ ${fmtMoney(m.anatocismoExpurgado)} de juros sobre juros já expurgados), os ${lancamentosDesc} somam <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong> em empréstimos + <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em cartões dela), restando <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong> nos empréstimos. <strong>Compensando as parcelas esticadas indevidamente (R$ ${fmtMoney(m.parcelasEsticadasTotal)} em ${m.parcelasEsticadasContratos} contratos / +${m.parcelasEsticadasQtd}x), o saldo líquido real que a Rozy ainda deve pagar à credora cai para R$ ${fmtMoney(m.valorLiquidoFinal)}.</strong>`;
 
   // Tabela "Quanto Pagou × Quanto Deveria Pagar × Quanto Foi Cobrado a Mais"
   const comparativoRows = `
@@ -767,14 +767,14 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <td>${m.qtdContratosUnicos} operações únicas deduplicadas (2021–2026)</td>
     </tr>
     <tr>
-      <td><strong>2. Juros Legais Devidos pela Lei (5% a.m. Linear)</strong></td>
+      <td><strong>2. Juros Simples Devidos (${escHtml(m.rateLabelShort)})</strong></td>
       <td class="num">R$ ${fmtMoney(m.totalJurosDevidos)}</td>
-      <td>Pro-rata die (0,1667%/dia), sem juros sobre juros (Súmula 121 STF)</td>
+      <td>${m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro-rata die (0,1667%/dia), sem juros sobre juros'}</td>
     </tr>
     <tr style="background:#f0f9ff;">
       <td><strong>3. Total que Deveria Pagar em Empréstimos (1 + 2)</strong></td>
       <td class="num" style="color:#0369a1;"><strong>R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</strong></td>
-      <td>Obrigação máxima legal nos empréstimos (Art. 354 CC)</td>
+      <td>Total real devido nos empréstimos (amortização progressiva)</td>
     </tr>
     <tr style="background:#ecfdf5;">
       <td><strong>4. Total Efetivamente Pago em Empréstimos (Comprovado)</strong></td>
@@ -805,10 +805,10 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <tr style="background:#fffbeb;">
       <td><strong>COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)</strong></td>
       <td class="num" style="color:#b45309;"><strong>R$ ${fmtMoney(m.anatocismoExpurgado)}</strong></td>
-      <td>Juros sobre juros já eliminados no recálculo linear (Súmula 121 STF e Art. 4º Lei de Usura)</td>
+      <td>Juros sobre juros já eliminados no recálculo linear</td>
     </tr>
     <tr style="background:${m.credoraDeveDevolver ? '#ecfdf5' : '#fef3c7'};border-top:2px solid ${m.credoraDeveDevolver ? '#10b981' : '#d97706'};">
-      <td><strong>VEREDITO FINAL — QUEM DEVE A QUEM (ART. 354 + ART. 368 CC)</strong></td>
+      <td><strong>VEREDITO FINAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)</strong></td>
       <td class="num" style="color:${m.credoraDeveDevolver ? '#047857' : '#b45309'};font-size:9.5pt;"><strong>R$ ${fmtMoney(m.valorLiquidoFinal)}</strong></td>
       <td><strong>${m.credoraDeveDevolver ? `ESTELA DEVE DEVOLVER À ROZY (Dívida Quitada — Restituição Simples)` : m.quemDeveAQuem === 'QUITADO_ZERADO' ? 'CONTA ZERADA — Ninguém deve nada a ninguém' : `ROZY AINDA DEVE PAGAR À ESTELA (R$ ${fmtMoney(m.saldoFinalReal)} − R$ ${fmtMoney(m.parcelasEsticadasTotal)} parcelas esticadas)`}</strong></td>
     </tr>
@@ -1092,7 +1092,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <div class="kpi-card emerald">
         <div class="kpi-label">Principal Amortizado</div>
         <div class="kpi-value" style="font-size:10.5pt;">R$ ${fmtMoney(m.totalAmortizado)}</div>
-        <div class="kpi-sub">Abatido após juros (Art. 354 CC)</div>
+        <div class="kpi-sub">Abatido imediatamente após os juros</div>
       </div>
       <div class="kpi-card amber">
         <div class="kpi-label">Mora Linear Conciliada</div>
@@ -1120,7 +1120,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
 
     ${m.irregularidades.length > 0 ? `
       <div class="callout danger">
-        <strong>Principais Irregularidades Contábeis & Jurídicas Constatadas:</strong>
+        <strong>Principais Irregularidades Contábeis Constatadas:</strong>
         <ul class="irr-list">
           ${m.irregularidades.slice(0, isSummary ? 6 : 20).map(irr => `<li>${escHtml(irr)}</li>`).join('')}
         </ul>
@@ -1132,19 +1132,19 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <div class="verdict-headline">${verdictHeadline}</div>
       <div class="verdict-body">
         ${m.credoraDeveDevolver
-      ? `<strong>Resumo de Fechamento:</strong> A dívida de empréstimos está <strong>100% QUITADA</strong>. Após aplicar o Art. 354 CC (5% linear, sem anatocismo) e compensar as cobranças indevidas de parcelas esticadas (R$ ${fmtMoney(m.parcelasEsticadasTotal)}), <strong>a credora (${escHtml(m.targetName)}) deve restituir R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra — Art. 876 CC)</strong>. Rozy não deve mais nenhum valor.`
+      ? `<strong>Resumo de Fechamento:</strong> A dívida de empréstimos está <strong>100% QUITADA</strong>. Após aplicar a amortização progressiva (5% linear, sem juros sobre juros) e compensar as cobranças indevidas de parcelas esticadas (R$ ${fmtMoney(m.parcelasEsticadasTotal)}), <strong>a credora (${escHtml(m.targetName)}) deve restituir R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra)</strong>. Rozy não deve mais nenhum valor.`
       : `<strong>Resumo de Fechamento:</strong> <strong>A credora (${escHtml(m.targetName)}) NÃO deve devolver dinheiro líquido à Rozy</strong> — quem ainda possui saldo a pagar é a <strong>devedora (Rozy)</strong>:<br>
-             • Saldo remanescente nos empréstimos (Art. 354 CC, 5% a.m. linear, com R$ ${fmtMoney(m.anatocismoExpurgado)} de anatocismo já expurgado): <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong><br>
+             • Saldo remanescente nos empréstimos (amortização progressiva 5% a.m. linear, com R$ ${fmtMoney(m.anatocismoExpurgado)} de juros sobre juros já expurgados): <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong><br>
              • (−) Abatimento / Compensação das Parcelas Esticadas (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): <strong>− R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong><br>
              • <strong>(=) SALDO LÍQUIDO FINAL QUE A ROZY AINDA DEVE PAGAR À CREDORA: R$ ${fmtMoney(m.valorLiquidoFinal)}</strong>`}
       </div>
     </div>
 
     <div class="callout success">
-      <strong>Fundamentação Legal Aplicada (100% Rastreável):</strong>
-      <strong>(1) Art. 354 do Código Civil</strong> — cada pagamento quita primeiro os juros simples vencidos até aquela data e amortiza imediatamente o capital principal;
-      <strong>(2) Art. 368 do Código Civil</strong> — compensação direta das parcelas esticadas cobradas indevidamente sobre o saldo remanescente;
-      <strong>(3) Súmula 121 do STF & Art. 4º do Decreto 22.626/33 (Lei de Usura)</strong> — vedação absoluta à capitalização de juros (anatocismo);
+      <strong>Critérios Técnicos & Metodologia Aplicada (100% Rastreável):</strong>
+      <strong>(1) Amortização Progressiva</strong> — cada pagamento quita primeiro os juros simples vencidos até aquela data e abate imediatamente o capital principal;
+      <strong>(2) Compensação Direta</strong> — abatimento das parcelas esticadas cobradas indevidamente sobre o saldo remanescente;
+      <strong>(3) Eliminação de Juros sobre Juros</strong> — recálculo linear sem capitalização composta nas rolagens mensais;
       <strong>(4) Taxa Pactuada Linear</strong> — 5% ao mês simples pro rata die (0,1667% ao dia), sem aplicação de dobra indenizatória;
       <strong>(5) Auditoria Documental</strong> — ${totalMensagens.toLocaleString('pt-BR')} mensagens de WhatsApp, ${totalAudios.toLocaleString('pt-BR')} áudios transcritos e ${lancamentosDesc} validados em 3 camadas de deduplicação (SHA-256, E2E e Data/Hora/Valor).
     </div>
@@ -1173,7 +1173,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
 
     <!-- VEREDITO HERO -->
     <div class="verdict-card ${m.credoraDeveDevolver ? 'paid' : 'balance'}">
-      <div class="verdict-eyebrow">${m.credoraDeveDevolver ? '✓ VEREDITO PERICIAL — ESTELA DEVE DEVOLVER À ROZY' : m.quemDeveAQuem === 'QUITADO_ZERADO' ? '✓ VEREDITO PERICIAL — CONTA ZERADA' : '⚖ VEREDITO PERICIAL — QUEM DEVE A QUEM (ART. 354 + ART. 368 CC)'}</div>
+      <div class="verdict-eyebrow">${m.credoraDeveDevolver ? '✓ VEREDITO PERICIAL — ESTELA DEVE DEVOLVER À ROZY' : m.quemDeveAQuem === 'QUITADO_ZERADO' ? '✓ VEREDITO PERICIAL — CONTA ZERADA' : '⚖ VEREDITO PERICIAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)'}</div>
       <div class="verdict-headline">${verdictHeadline}</div>
       <div class="verdict-body">${verdictBody}</div>
     </div>
@@ -1208,7 +1208,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <div class="kpi-card ${m.credoraDeveDevolver ? 'emerald' : 'amber'}">
         <div class="kpi-label">${m.credoraDeveDevolver ? 'Estela Deve Devolver (Líq.)' : 'Rozy Deve Pagar (Líq.)'}</div>
         <div class="kpi-value">R$ ${fmtMoney(m.valorLiquidoFinal)}</div>
-        <div class="kpi-sub">${m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Art. 354: R$ ${fmtMoney(m.saldoFinalReal)} − Estic.: R$ ${fmtMoney(m.parcelasEsticadasTotal)}`}</div>
+        <div class="kpi-sub">${m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Saldo Empr.: R$ ${fmtMoney(m.saldoFinalReal)} − Estic.: R$ ${fmtMoney(m.parcelasEsticadasTotal)}`}</div>
       </div>
     </div>
 
@@ -1363,9 +1363,9 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
     </table>
   ` : '';
 
-  // Anexo B: Extrato Cronológico Completo Art. 354 CC
+  // Anexo B: Extrato Cronológico Completo de Amortizações
   const annexTimeline = timeline.length > 0 ? `
-    <div class="sec-title page-break"><span class="sec-num">ANEXO B</span> Extrato Cronológico Completo de Amortizações (Art. 354 CC — ${timeline.length} Eventos)</div>
+    <div class="sec-title page-break"><span class="sec-num">ANEXO B</span> Extrato Cronológico Completo de Amortizações (${timeline.length} Eventos)</div>
     <table class="compact">
       <thead>
         <tr>
@@ -1430,7 +1430,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
 
   // Anexo D: Amortizações Sonegadas (se houver)
   const annexUnmade = unmadeAmort.length > 0 ? `
-    <div class="sec-title"><span class="sec-num">ANEXO D</span> Amortizações Devidas pelo Art. 354 CC Não Concedidas pelo Credor (${unmadeAmort.length})</div>
+    <div class="sec-title"><span class="sec-num">ANEXO D</span> Amortizações Devidas Não Concedidas pelo Credor (${unmadeAmort.length})</div>
     <table class="compact">
       <thead>
         <tr>
@@ -1536,7 +1536,7 @@ export function buildForensicReportHtml({
         <div class="footer-sign">
           <div>
             <strong>ÓRBITA FORENSE • PERÍCIA CONTÁBIL DIGITAL</strong><br>
-            Relatório ${isSummary ? 'Executivo Resumido (até 5 páginas)' : 'Pericial Integral Completo'} — Art. 354 CC • Súmula 121 STF • 5% a.m. Linear • Sem Dobra.
+            Relatório ${isSummary ? 'Executivo Resumido (até 5 páginas)' : 'Pericial Integral Completo'} — Amortização Progressiva • 5% a.m. Linear • Sem Juros sobre Juros • Sem Dobra.
           </div>
           <div style="text-align:right;">
             <strong>Emitido em:</strong> ${escHtml(nowStr)}<br>
@@ -1946,7 +1946,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
       ? `✅ VEREDITO FINAL: CONTA 100% QUITADA / ZERADA (R$ 0,00)`
       : `⚖️ VEREDITO FINAL: ROZY AINDA DEVE PAGAR R$ ${fmtMoney(m.valorLiquidoFinal)} À ESTELA (${m.targetName}) — APÓS COMPENSAÇÃO DAS PARCELAS ESTICADAS`;
   push(verdictLine, m.credoraDeveDevolver ? 'success' : 'warn');
-  push(`   • Saldo Art. 354 CC (${m.rateLabelShort}): R$ ${fmtMoney(m.saldoFinalReal)} | (−) Compensação Parcelas Esticadas: −R$ ${fmtMoney(m.parcelasEsticadasTotal)} | (=) Saldo Líquido: R$ ${fmtMoney(m.valorLiquidoFinal)}`, 'highlight');
+  push(`   • Saldo Empréstimos (${m.rateLabelShort}): R$ ${fmtMoney(m.saldoFinalReal)} | (−) Compensação Parcelas Esticadas: −R$ ${fmtMoney(m.parcelasEsticadasTotal)} | (=) Saldo Líquido: R$ ${fmtMoney(m.valorLiquidoFinal)}`, 'highlight');
   push('', 'muted');
 
   // ── 6 INDICADORES EXECUTIVOS ──
@@ -1965,15 +1965,15 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
   push(sep('─'), 'section');
   const sec01 = [
     ['1. Capital Principal Contratado (Empréstimos Reais)', `R$ ${fmtMoney(m.totalEmprestado)}`, `${m.qtdContratosUnicos} operações únicas (sem rolagens)`, 'info'],
-    [`2. Juros Legais Devidos (${m.rateLabelShort})`, `R$ ${fmtMoney(m.totalJurosDevidos)}`, m.withoutFivePctInterest ? 'Modo 0% (sem juros)' : 'Pro rata die, sem juros s/ juros', 'info'],
-    ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', `R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}`, 'Obrigação máxima legal (Art. 354 CC)', 'highlight'],
+    [`2. Juros Simples Devidos (${m.rateLabelShort})`, `R$ ${fmtMoney(m.totalJurosDevidos)}`, m.withoutFivePctInterest ? 'Modo 0% (sem juros)' : 'Pro rata die, sem juros s/ juros', 'info'],
+    ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', `R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}`, 'Total devido nos empréstimos (amortização progressiva)', 'highlight'],
     ['4. Total Efetivamente Pago em Empréstimos (Validado)', `R$ ${fmtMoney(m.totalPagoEmprestimos)}`, `${fmtPct(m.pctEmp)}% dos pagamentos validados`, 'success'],
     ['5. Total Efetivamente Pago em Cartões Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas separadas dos empréstimos`, 'info'],
     ['6. Outros Pagamentos Comprovados', `R$ ${fmtMoney(m.totalPagoOutros)}`, `${fmtPct(m.pctOutros)}% — discriminado nos PIX`, 'muted'],
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', `R$ ${fmtMoney(m.totalPagoGeral)}`, `${m.totalComprovantesValidos} comprovantes + ${m.qtdExtrasConfirmados} extras confirmados`, 'success'],
     ['COBRADO A MAIS — Parcelas Esticadas ("Pulo do Gato")', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Comp. R$ ${fmtMoney(m.parcelasEsticadasJuros5)})`, 'error'],
-    ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Súmula 121 STF / Art. 4º Lei de Usura', 'warn'],
-    ['VEREDITO FINAL — QUEM DEVE A QUEM (ART. 354 + 368 CC)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA', m.credoraDeveDevolver ? 'success' : 'warn']
+    ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Juros sobre juros eliminados no recálculo linear', 'warn'],
+    ['VEREDITO FINAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA', m.credoraDeveDevolver ? 'success' : 'warn']
   ];
   for (const [label, val, obs, t] of sec01) {
     push(`   ${padL(label, 52)} | ${padR(val, 16)} | ${obs}`, t);
@@ -2107,9 +2107,9 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
   push(sep('─'), 'section');
   push('05. DIAGNÓSTICO PERICIAL, CONCILIAÇÃO TEMPORAL & CONCLUSÃO FINAL', 'section');
   push(sep('─'), 'section');
-  push(`   • Principal Amortizado (Art. 354 CC) .....: R$ ${fmtMoney(m.totalAmortizado)}`, 'success');
+  push(`   • Principal Amortizado (Progressivo) .....: R$ ${fmtMoney(m.totalAmortizado)}`, 'success');
   push(`   • Mora Linear Conciliada .................: R$ ${fmtMoney(m.moraLinearConciliada)} | Desc. Antecipação: -R$ ${fmtMoney(m.descontoAntecipacao)}`, 'info');
-  push(`   • Anatocismo Expurgado (Súmula 121 STF) ..: R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'warn');
+  push(`   • Anatocismo Expurgado (Juros s/ Juros) ..: R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'warn');
   if (m.diagnostico) push(`   • Parecer Técnico: ${m.diagnostico}`, 'info');
   push(`   🏁 ${verdictLine}`, m.credoraDeveDevolver ? 'success' : 'warn');
   push('', 'muted');

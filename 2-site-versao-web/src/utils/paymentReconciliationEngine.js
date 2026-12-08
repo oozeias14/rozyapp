@@ -665,7 +665,7 @@ export function reconcileInstallmentsWithPayments(
   // Pagamentos excedentes não vinculados a uma parcela específica entram como AMORTIZAÇÃO EXTRAORDINÁRIA DIRETA
   const unmatchedPayments = pool.filter(p => !p.used).map(p => ({
     ...p,
-    tratamentoPericial: 'Amortização Extraordinária Direta do Principal (Art. 354 CC)'
+    tratamentoPericial: 'Amortização Extraordinária Direta do Principal'
   }));
 
   const emDia = matchedRows.filter(r => r.situacao === 'EM_DIA');

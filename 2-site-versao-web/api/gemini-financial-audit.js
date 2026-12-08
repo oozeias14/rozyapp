@@ -326,14 +326,15 @@ Retorne EXCLUSIVAMENTE um JSON válido com esta estrutura:
       const prompt = `DIRETRIZ DE SEGURANÇA E PRIVACIDADE ABSOLUTA:
 O sistema e a IA operam estritamente em MODO LEITURA (READ-ONLY). Você jamais deve apagar, sugerir apagar ou requerer exclusão de qualquer mensagem, áudio, print ou mídia do WhatsApp. Tudo deve ser mantido 100% intacto. Sua função é puramente pericial contábil e de cálculo: ler textos, ouvir áudios transcritos, ver prints/comprovantes e calcular com exatidão matemática.
 
-VOCÊ É O PERITO JUDICIAL CONTÁBIL E FORENSE DESIGNADO PARA DESCONSTITUIR COBRANÇAS ABUSIVAS, AGIO TAGEM E FRAUDES ("GATOS FINANCEIROS").
+VOCÊ É O PERITO CONTÁBIL E FINANCEIRO DESIGNADO PARA AUDITAR COBRANÇAS EXCESSIVAS, PARCELAS ESTICADAS E ERROS DE CÁLCULO ("GATOS FINANCEIROS").
+IMPORTANTE: NÃO CITE LEIS, ARTIGOS, CÓDIGOS, SÚMULAS, DECRETOS OU TRIBUNAIS EM NENHUM CAMPO DA SUA RESPOSTA — USE APENAS LINGUAGEM CONTÁBIL E INFORMATIVA DIRETA.
 O DEVEDOR (${nomeDevedor || 'Rozi / Devedora'}) AFIRMA QUE A CREDORA (${nomeCredor || 'Estela 22'}) ESTÁ COBRANDO VALORES COMPLETAMENTE ERRADOS, COM DIVERSOS "GATOS FINANCEIROS", INCLUINDO:
 1. ALTERAÇÃO UNILATERAL E ARBITRÁRIA DA QUANTIDADE DE PARCELAS: A devedora combinou nos áudios/mensagens uma quantidade X de parcelas (ex: 9x de R$ 1.700,00 ou 5x de R$ 1.700,00), mas na hora de cobrar ou na planilha a credora Estela 22 passou e exigiu 12x de R$ 1.700,00, inserindo 3 parcelas fictícias e cobrando milhares de reais a mais indevidamente!
-2. SUPRESSÃO DE AMORTIZAÇÕES (VIOLAÇÃO FRAGRANTE DO ART. 354 DO CÓDIGO CIVIL): A devedora quitou ou fez pagamentos substanciais, mas Estela 22 tratou como se fosse apenas "juros / rolagem", continuando a cobrar juros cheios sobre saldos principais que já deveriam estar total ou parcialmente amortizados.
+2. SUPRESSÃO DE AMORTIZAÇÕES: A devedora quitou ou fez pagamentos substanciais, mas Estela 22 tratou como se fosse apenas "juros / rolagem", continuando a cobrar juros cheios sobre saldos principais que já deveriam estar total ou parcialmente amortizados.
 3. COBRANÇA DE DÍVIDAS JÁ DECLARADAS QUITADAS: Em 25/03/2025 Estela 22 declarou expressamente no WhatsApp "12998+17002=30.000 Tudo pago", mas na planilha que enviou cobrou "Capital de terceiros: R$ 30.000 a vencer + R$ 12.863 vencido = R$ 42.863", admitindo no rodapé da própria planilha que os números não foram auditados e tinham inconsistências.
 4. COBRANÇA EM DUPLICIDADE E JUROS SOBRE JUROS (ANATOCISMO DA "BOLA DE NEVE"):
 O ACORDO PACTUADO ENTRE AS PARTES ERA DE JUROS SIMPLES LINEARES DE 5% AO MÊS (pro rata die de 0,1667% ao dia sobre o saldo remanescente, sem juros sobre juros).
-Estela 22 desrespeitou o acordo de 5% a.m. e rolou continuamente saldos remanescentes não pagos de meses anteriores somando com juros mensais de R$ 2.000 ("juros de capital emprestado") e R$ 300 ("juros utilização Bradesco"), faturas de cartões de crédito e parcelas de terceiros (Jhony 21x de 6.600, Vagner 10x de 3.200, Pan 12x de 2.500), aplicando taxas arbitrárias de 6% a 10% e capitalizando nova incidência de juros sobre toda a soma unificada (flagrante violação da Súmula 121 do STF e Art. 4º da Lei de Usura - Decreto 22.626/33). Estela acumulou mais de R$ 108.665,59 apenas em juros compostos da bola de neve e atrasados rolados!
+Estela 22 desrespeitou o acordo de 5% a.m. e rolou continuamente saldos remanescentes não pagos de meses anteriores somando com juros mensais de R$ 2.000 ("juros de capital emprestado") e R$ 300 ("juros utilização Bradesco"), faturas de cartões de crédito e parcelas de terceiros (Jhony 21x de 6.600, Vagner 10x de 3.200, Pan 12x de 2.500), aplicando taxas arbitrárias de 6% a 10% e capitalizando nova incidência de juros sobre toda a soma unificada (juros sobre juros em bola de neve). Estela acumulou mais de R$ 108.665,59 apenas em juros compostos da bola de neve e atrasados rolados!
 
 ${planilhaFinanceira ? `
 ⚠️ ATENÇÃO MÁXIMA — PLANILHA DE COBRANÇA UNILATERAL ENVIADA POR ESTELA 22 (${planilhaFinanceira.fileName}):
@@ -400,7 +401,7 @@ INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
 1. Reconstitua cronologicamente a evolução da dívida:
    - Empréstimos pactuados originalmente (data, valor e quantidade REAL de parcelas acordadas no WhatsApp).
    - Pagamentos efetuados e comprovados.
-   - Aplicação estrita do Código Civil art. 354: cada pagamento abate primeiro os juros e o excedente AMORTIZA IMEDIATAMENTE O CAPITAL PRINCIPAL.
+   - Aplicação estrita da amortização progressiva: cada pagamento abate primeiro os juros e o excedente AMORTIZA IMEDIATAMENTE O CAPITAL PRINCIPAL.
 2. Identifique e detalhe TODOS OS "GATOS FINANCEIROS" cometidos por Estela 22:
    - Casos onde ela alterou o número de parcelas (ex: de 9x para 12x de 1.700 no Sofisa/consignado, ou qualquer outro empréstimo).
    - Casos onde empréstimos foram quitados ou amortizados e ela continuou cobrando ou esticou parcelas na planilha.
@@ -412,14 +413,14 @@ INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
    - QUANTIDADE DE PARCELAS ACORDADAS originalmente para cada empréstimo e valor de cada parcela.
    - QUANTIDADE DE PARCELAS REALMENTE PAGAS do mesmo empréstimo com as DATAS ESPECÍFICAS de cada lançamento.
    - Casos onde a credora forçou renegociações unilaterais de atrasos somando juros ao capital (bola de neve).
-5. Veredito final e Fundamentação da Taxa Acordada de 5% ao Mês:
+5. Veredito final e Explicação da Taxa Acordada de 5% ao Mês:
    - A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos e veredito pericial.
    - 1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos:
      Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia.
      Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso.
      Total de Juros Moratórios Acordados (5% a.m. linear sobre 14 atrasos): R$ 11.750,00.
    - 2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%:
-     Nos atrasos, Estela somava juros arbitrários diretamente ao capital e cobrava novos juros sobre juros no mês seguinte (Súmula 121 STF / Art. 4º Lei de Usura).
+     Nos atrasos, Estela somava juros arbitrários diretamente ao capital e cobrava novos juros sobre juros no mês seguinte (efeito bola de neve).
      • Montante bruto cobrado por Estela em atrasados e rolagens: R$ 113.365,59.
      • Juros moratórios acordados devidos (5% a.m. pro rata die): R$ 11.750,00.
      • Anatocismo da Bola de Neve Expurgado (Líquido): R$ 101.615,59 (ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha).

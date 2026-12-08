@@ -603,7 +603,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         saldoCredor: creditoExcedente,
         status: 'NOVO_EMPRESTIMO',
         anatocismoExpurgado: anatocismoExpurgadoNoEvento,
-        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem os 5% de juros (0% a.m.)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Juros Simples Lineares'),
+        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem os 5% de juros (0% a.m.)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Juros sobre Juros Expurgados' : '✓ Juros Simples Lineares'),
         evidencia: ev.evidence
       });
     } else {
@@ -646,7 +646,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         saldoCredor: creditoExcedente,
         status: saldoPrincipal <= 0 ? 'QUITADO_OU_CREDOR' : 'AMORTIZACAO_ART_354',
         anatocismoExpurgado: anatocismoExpurgadoNoEvento,
-        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem os 5% de juros (0% a.m.)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Anatocismo Expurgado (Súmula 121 STF)' : '✓ Juros Simples Lineares'),
+        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem os 5% de juros (0% a.m.)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Juros sobre Juros Expurgados' : '✓ Juros Simples Lineares'),
         evidencia: ev.evidence
       });
     }

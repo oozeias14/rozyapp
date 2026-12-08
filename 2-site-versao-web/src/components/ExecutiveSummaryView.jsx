@@ -187,11 +187,11 @@ export default function ExecutiveSummaryView({
               {m.credoraDeveDevolver ? (
                 <>
                   • <strong style={{ color: '#00E59B' }}>Dívida QUITADA</strong> — Estela devolve à Rozy<br />
-                  • Restituição simples (Art. 876 CC • Sem dobra)
+                  • Restituição simples (Sem dobra)
                 </>
               ) : (
                 <>
-                  • Art. 354 CC (antes esticados): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
+                  • Saldo empréstimos (antes esticados): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
                   • (−) Parcelas esticadas: <strong style={{ color: '#34D399' }}>− R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong><br />
                   • Principal amortizado: <strong style={{ color: '#38BDF8' }}>R$ {fmtMoney(m.totalAmortizado)}</strong>
                 </>
@@ -242,20 +242,20 @@ export default function ExecutiveSummaryView({
 
           {m.credoraDeveDevolver ? (
             <div style={{ fontSize: 14, color: '#fff', lineHeight: 1.5 }}>
-              <strong>ESTELA ({m.targetName}) DEVE DEVOLVER R$ {fmtMoney(m.valorLiquidoFinal)} À ROZY</strong> (restituição simples — Art. 876 CC, sem dobra).
+              <strong>ESTELA ({m.targetName}) DEVE DEVOLVER R$ {fmtMoney(m.valorLiquidoFinal)} À ROZY</strong> (restituição simples, sem dobra).
               <div style={{ fontSize: 12, color: '#D1FAE5', marginTop: 4 }}>
                 A dívida de empréstimos está <strong>100% QUITADA</strong> — a Rozy não deve mais nada.
               </div>
             </div>
           ) : m.quemDeveAQuem === 'QUITADO_ZERADO' ? (
             <div style={{ fontSize: 14, color: '#fff', lineHeight: 1.5 }}>
-              <strong>CONTA ZERADA (R$ 0,00)</strong> — Nenhuma das partes deve valor remanescente após o recálculo legal e a compensação das parcelas esticadas.
+              <strong>CONTA ZERADA (R$ 0,00)</strong> — Nenhuma das partes deve valor remanescente após o recálculo financeiro e a compensação das parcelas esticadas.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ fontSize: 14.5, color: '#fff', fontWeight: 900, lineHeight: 1.4 }}>
                 A Estela NÃO tem saldo líquido a devolver — quem ainda deve pagar é a <span style={{ color: '#FCD34D' }}>ROZY</span>, no valor líquido de{' '}
-                <span style={{ color: '#FCD34D', textDecoration: 'underline' }}>R$ {fmtMoney(m.valorLiquidoFinal)}</span> (Art. 354 + Art. 368 CC).
+                <span style={{ color: '#FCD34D', textDecoration: 'underline' }}>R$ {fmtMoney(m.valorLiquidoFinal)}</span> (após compensação das parcelas esticadas).
               </div>
               <div style={{
                 display: 'grid',
@@ -266,7 +266,7 @@ export default function ExecutiveSummaryView({
                 color: '#E2E8F0'
               }}>
                 <div style={{ background: 'rgba(0,0,0,0.28)', padding: '8px 10px', borderRadius: 8 }}>
-                  <div style={{ color: '#94A3B8', fontSize: 10.5, fontWeight: 700 }}>1) SALDO EMPRÉSTIMOS (ART. 354 CC)</div>
+                  <div style={{ color: '#94A3B8', fontSize: 10.5, fontWeight: 700 }}>1) SALDO EMPRÉSTIMOS (AMORTIZAÇÃO PROGRESSIVA)</div>
                   <strong style={{ fontSize: 13.5, color: '#fff' }}>R$ {fmtMoney(m.saldoFinalReal)}</strong>
                   <div style={{ fontSize: 10.5, color: '#CBD5E1' }}>5% linear (anatocismo de R$ {fmtMoney(m.anatocismoExpurgado)} já expurgado)</div>
                 </div>
@@ -811,16 +811,16 @@ export default function ExecutiveSummaryView({
           <div style={{ fontSize: 13.5, color: '#fff', lineHeight: 1.55 }}>
             {m.credoraDeveDevolver ? (
               <>
-                <strong>ESTELA ({m.targetName}) DEVE DEVOLVER R$ {fmtMoney(m.valorLiquidoFinal)} À ROZY</strong> (restituição simples — Art. 876 CC, sem dobra). A dívida de empréstimos está <strong>100% quitada</strong> e a Rozy não tem mais nada a pagar.
+                <strong>ESTELA ({m.targetName}) DEVE DEVOLVER R$ {fmtMoney(m.valorLiquidoFinal)} À ROZY</strong> (restituição simples, sem dobra). A dívida de empréstimos está <strong>100% quitada</strong> e a Rozy não tem mais nada a pagar.
               </>
             ) : m.quemDeveAQuem === 'QUITADO_ZERADO' ? (
               <>
-                <strong>CONTA ZERADA (R$ 0,00):</strong> Nenhuma das partes deve valor adicional após o recálculo legal (Art. 354 CC) e a compensação das parcelas esticadas (Art. 368 CC).
+                <strong>CONTA ZERADA (R$ 0,00):</strong> Nenhuma das partes deve valor adicional após o recálculo financeiro e a compensação das parcelas esticadas.
               </>
             ) : (
               <>
                 <strong>ROZY AINDA DEVE PAGAR À ESTELA ({m.targetName}) — a Estela NÃO tem saldo líquido a devolver.</strong><br />
-                • Saldo recalculado nos empréstimos (Art. 354 CC, 5% a.m. linear, sem anatocismo): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
+                • Saldo recalculado nos empréstimos (amortização progressiva, 5% a.m. linear, sem juros sobre juros): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
                 • (−) Abatimento das Parcelas Esticadas ({m.parcelasEsticadasContratos} contratos, +{m.parcelasEsticadasQtd}x): <strong style={{ color: '#34D399' }}>− R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong><br />
                 • <strong>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): <span style={{ color: '#FCD34D', fontSize: 15 }}>R$ {fmtMoney(m.valorLiquidoFinal)}</span></strong>
               </>

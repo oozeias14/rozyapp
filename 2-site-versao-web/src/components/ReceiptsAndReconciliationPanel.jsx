@@ -684,7 +684,7 @@ export default function ReceiptsAndReconciliationPanel({
                   <th style={{ padding: 10 }}>Parcela</th>
                   <th style={{ padding: 10 }}>Valor Pago</th>
                   <th style={{ padding: 10 }}>Juros 5% Linear / Desc. Antec.</th>
-                  <th style={{ padding: 10 }}>Amortizado Principal (Art. 354)</th>
+                  <th style={{ padding: 10 }}>Amortizado no Principal</th>
                   <th style={{ padding: 10 }}>Origem / Comprovante</th>
                 </tr>
               </thead>
@@ -766,7 +766,7 @@ export default function ReceiptsAndReconciliationPanel({
                 💎 Pagamentos Extras / Aportes Diretos sem Parcela Vinculada ({unmatchedPayments.length} registros — Total: {fmtBRL(totais.totalAportesExtras)})
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--ink2)', marginBottom: 10 }}>
-                Pelo Art. 354 do Código Civil, todos os pagamentos extras abaixo abatem diretamente o capital principal da dívida:
+                Pela regra de amortização progressiva, todos os pagamentos extras abaixo abatem diretamente o capital principal da dívida:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 8 }}>
                 {unmatchedPayments.slice(0, 40).map(u => (
@@ -1135,7 +1135,7 @@ export default function ReceiptsAndReconciliationPanel({
             <div style={{ fontSize: 12.5, color: '#E2E8F0' }}>{simResult.formulaExplicada}</div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 12, marginTop: 4 }}>
               <span>💰 Valor Justo na Data: <strong style={{ color: '#fff' }}>{fmtBRL(simResult.valorDevidoNaData)}</strong></span>
-              <span>📉 Amortizado no Principal (Art. 354 CC): <strong style={{ color: '#00E59B' }}>{fmtBRL(simResult.amortizacaoEfetivaPrincipal)}</strong></span>
+              <span>📉 Amortizado no Principal: <strong style={{ color: '#00E59B' }}>{fmtBRL(simResult.amortizacaoEfetivaPrincipal)}</strong></span>
               {simResult.excedenteAmortizacaoPrincipal > 0 && (
                 <span>💎 Crédito / Amortização Extra: <strong style={{ color: '#38BDF8' }}>{fmtBRL(simResult.excedenteAmortizacaoPrincipal)}</strong></span>
               )}
