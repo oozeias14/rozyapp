@@ -475,7 +475,7 @@ export default function ExecutiveSummaryView({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
             <div>
               <div style={{ fontSize: 14.5, fontWeight: 900, color: '#F59E0B' }}>
-                🎯 Parcelas Pagas a Mais ("O Pulo do Gato"): {m.parcelasEsticadasContratos} Contratos (+{m.parcelasEsticadasQtd} Parcelas Extras)
+                🎯 Parcelas Pagas a Mais / Esticadas: {m.parcelasEsticadasContratos} Contratos (+{m.parcelasEsticadasQtd} Parcelas Extras)
               </div>
               <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 2 }}>
                 Diferença nominal: <strong>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</strong> •{' '}

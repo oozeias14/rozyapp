@@ -377,7 +377,7 @@ REGRA OBRIGATÓRIA: Apresente expressamente esta separação entre o que foi pag
 ` : ''}
 
 ${confrontoNegociadoVsCobrado ? `
-O PULO DO GATO — CONFRONTO AUDITADO DE EMPRÉSTIMOS NEGOCIADOS NA ORIGEM vs. LANÇADOS NAS TABELAS MENSAIS DE COBRANÇA:
+CONFRONTO AUDITADO DE EMPRÉSTIMOS NEGOCIADOS NA ORIGEM vs. LANÇADOS NAS TABELAS MENSAIS DE COBRANÇA:
 ${JSON.stringify(confrontoNegociadoVsCobrado, null, 2)}
 REGRA OBRIGATÓRIA: Destaque cada empréstimo em que a credora negociou X parcelas na origem (em palavras/texto/áudio) mas lançou X+1, X+2 ou X+3 parcelas nas tabelas de cobrança (ou repetiu o mesmo contador k/N em meses seguidos ou inflou o valor da parcela), quantificando o valor exato cobrado a mais em cada contrato (sempre com juros simples 5% a.m., sem anatocismo e sem restituição em dobro)!
 ` : ''}

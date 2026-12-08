@@ -798,7 +798,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <td>${lancamentosDesc} (duplicidades e terceiros removidos)</td>
     </tr>
     <tr style="background:#fff1f2;">
-      <td><strong>COBRADO A MAIS — Parcelas Esticadas ("O Pulo do Gato")</strong></td>
+      <td><strong>COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais</strong></td>
       <td class="num" style="color:#be123c;"><strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong></td>
       <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${m.withoutFivePctInterest ? ' nominal sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos 5% a.m. até ${escHtml(m.parcelasEsticadasRefBr)}`})</td>
     </tr>
@@ -911,7 +911,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
 
   // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas — Juros Compostos 5% a.m. parcela a parcela após última justa até hoje)
   const puloDoGatoHtml = m.irregularContracts.length > 0 ? `
-    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: "O Pulo do Gato" — Parcelas Esticadas (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. Parcela a Parcela até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
+    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: Parcelas Esticadas / Pagas a Mais (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. Parcela a Parcela até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
     <div class="callout warn">
       Foram auditados <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong>.${m.withoutFivePctInterest
       ? ` No modo <strong>SEM OS 5% (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
@@ -1971,7 +1971,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     ['5. Total Efetivamente Pago em Cartões Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas separadas dos empréstimos`, 'info'],
     ['6. Outros Pagamentos Comprovados', `R$ ${fmtMoney(m.totalPagoOutros)}`, `${fmtPct(m.pctOutros)}% — discriminado nos PIX`, 'muted'],
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', `R$ ${fmtMoney(m.totalPagoGeral)}`, `${m.totalComprovantesValidos} comprovantes + ${m.qtdExtrasConfirmados} extras confirmados`, 'success'],
-    ['COBRADO A MAIS — Parcelas Esticadas ("Pulo do Gato")', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Comp. R$ ${fmtMoney(m.parcelasEsticadasJuros5)})`, 'error'],
+    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Comp. R$ ${fmtMoney(m.parcelasEsticadasJuros5)})`, 'error'],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Juros sobre juros eliminados no recálculo linear', 'warn'],
     ['VEREDITO FINAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA', m.credoraDeveDevolver ? 'success' : 'warn']
   ];
@@ -2017,7 +2017,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
   // ── SEÇÃO 03: "O PULO DO GATO" — PARCELAS PAGAS A MAIS (JUROS COMPOSTOS 5% PARCELA A PARCELA ATÉ HOJE) ──
   if (m.irregularContracts.length > 0) {
     push(sep('─'), 'section');
-    push(`03. COBRANÇA INDEVIDA: "O PULO DO GATO" — PARCELAS ESTICADAS (${m.withoutFivePctInterest ? 'SEM JUROS 0%' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${m.parcelasEsticadasRefBr}`})`, 'section');
+    push(`03. COBRANÇA INDEVIDA: PARCELAS ESTICADAS / PAGAS A MAIS (${m.withoutFivePctInterest ? 'SEM JUROS 0%' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${m.parcelasEsticadasRefBr}`})`, 'section');
     push(sep('─'), 'section');
     m.irregularContracts.forEach((c, idx) => {
       const nNeg = c.parcelasNegociadas ?? '-';
@@ -2045,7 +2045,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
       }
     });
     push(
-      `   = TOTAL PULO DO GATO (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): Nominal R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`,
+      `   = TOTAL PARCELAS PAGAS A MAIS (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): Nominal R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`,
       'success'
     );
     push('', 'muted');

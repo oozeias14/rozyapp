@@ -69,7 +69,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
       }}>
         <div style={{ maxWidth: 820 }}>
           <div style={{ fontSize: 16, fontWeight: 900, color: '#FCA5A5', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>🎯</span> O Pulo do Gato: Confronto de Empréstimos Negociados na Origem × Lançados nas Cobranças
+            <span>🎯</span> Confronto de Empréstimos Negociados na Origem × Lançados nas Cobranças
           </div>
           <div style={{ fontSize: 12.5, color: '#E2E8F0', marginTop: 6, lineHeight: 1.5 }}>
             Varredura cronológica de todas as mensagens de texto e áudios transcritos comparando a <strong>palavra negociada na contratação</strong> (ex.: 9x, 10x) contra o <strong>número de parcelas e valores efetivamente lançados pela credora nas tabelas mensais de cobrança</strong> (ex.: esticados para 12x/13x, contador k/N travado em meses seguidos ou valor da parcela inflado sem acordo).{' '}

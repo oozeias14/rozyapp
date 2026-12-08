@@ -295,10 +295,10 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
     ['5. Total Efetivamente Pago em Cartões de Crédito Dela', num(m.totalPagoCartoes), `${m.pctCard.toFixed(1)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, COLORS.purpleLight, COLORS.purpleDark],
     ['6. Outros Pagamentos Comprovados (Móveis / Comissão)', num(m.totalPagoOutros), `${m.pctOutros.toFixed(1)}% — discriminado literalmente nos comprovantes PIX`, null, COLORS.mutedText],
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', num(m.totalPagoGeral), `${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta`, COLORS.totalBg, COLORS.navy],
-    ['COBRADO A MAIS — Parcelas Esticadas ("O Pulo do Gato")', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos 5% até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
+    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos 5% até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', num(m.anatocismoExpurgado), 'Juros sobre juros eliminados automaticamente no recálculo linear', COLORS.amberLight, COLORS.amberDark],
     ['AMORTIZAÇÕES OMITIDAS NAS 9 RENEGOCIAÇÕES (NOMINAL)', num(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0), '9/9 renegociações conferidas no chat (veja aba "Renegociações & Amortiz.")', COLORS.crimsonLight, COLORS.crimsonDark],
-    [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (EMPRÉSTIMOS − PULO DO GATO)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Saldo Empréstimos (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
+    [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (EMPRÉSTIMOS − PARCELAS EXTRAS)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Saldo Empréstimos (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
   ];
 
   compRows.forEach((row, idx) => {
@@ -400,11 +400,11 @@ function buildPuloDoGatoSheet(wb, auditResult) {
   const refBr = ns.dataReferenciaBr || '08/12/2026';
 
   const widths = [6, 36, 15, 13, 13, 13, 14, 14, 10, 14, 16, 17, 18, 22, 42];
-  const ws = setupSheet(wb, 'Pulo do Gato (Composto 5%)', COLORS.crimsonDark, widths, 5);
+  const ws = setupSheet(wb, 'Parcelas Pagas a Mais (5%)', COLORS.crimsonDark, widths, 5);
 
   addBanner(
     ws,
-    `O PULO DO GATO — PARCELAS PAGAS A MAIS (${isZero ? 'MODO 0% SEM JUROS' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${refBr}`})`,
+    `PARCELAS PAGAS A MAIS / ESTICADAS (${isZero ? 'MODO 0% SEM JUROS' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${refBr}`})`,
     `Contratos Auditados: ${ns.totalContratosAuditados || contracts.length} • Irregulares: ${ns.qtdComIrregularidade || 0} • Parcelas Extras: +${ns.totalParcelasExcedentes || 0} • Nominal: R$ ${fmtMoneyText(ns.totalDiferencaIndevida)} • Atualizado Hoje: R$ ${fmtMoneyText(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct)}`,
     widths.length
   );

@@ -5282,8 +5282,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const ns = negotiatedVsBilledAudit.summary;
         addLog(
           excludeFivePercentInterest
-            ? `🎯 PULO DO GATO (SEM JUROS 0%): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal sem juros).`
-            : `🎯 PULO DO GATO (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal; c/ JUROS COMPOSTOS 5% a.m. até ${ns.dataReferenciaBr || '06/12/2026'} = R$ ${(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
+            ? `🎯 PARCELAS PAGAS A MAIS (SEM JUROS 0%): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal sem juros).`
+            : `🎯 PARCELAS PAGAS A MAIS (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal; c/ JUROS COMPOSTOS 5% a.m. até ${ns.dataReferenciaBr || '06/12/2026'} = R$ ${(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
           ns.qtdComIrregularidade > 0 ? 'warn' : 'success'
         );
       }
@@ -6005,7 +6005,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         selectedContact,
         manualPhone
       });
-      addLog(`📊 Planilha Excel Profissional "${filename}" baixada com sucesso (Resumo Executivo + Pulo do Gato + Renegociações + Soma Acumulada + Amortização + Ano a Ano)!`, 'success');
+      addLog(`📊 Planilha Excel Profissional "${filename}" baixada com sucesso (Resumo Executivo + Parcelas Pagas a Mais + Renegociações + Soma Acumulada + Amortização + Ano a Ano)!`, 'success');
     } catch (exportErr) {
       console.error('Erro ao exportar planilha Excel:', exportErr);
       alert('Erro ao exportar planilha Excel: ' + (exportErr?.message || exportErr));
@@ -6502,7 +6502,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       if (nvbExport && (nvbExport.contracts || []).length > 0) {
         const ns = nvbExport.summary || {};
         const nvbRows = [
-          ['O PULO DO GATO: EMPRESTIMOS NEGOCIADOS NA ORIGEM vs. LANCADOS NAS TABELAS DE COBRANCA'],
+          ['CONFRONTO: EMPRESTIMOS NEGOCIADOS NA ORIGEM vs. LANCADOS NAS TABELAS DE COBRANCA'],
           [`Contratos Auditados: ${ns.totalContratosAuditados || 0} | Com Irregularidade: ${ns.qtdComIrregularidade || 0} | Parcelas A Mais: +${ns.totalParcelasExcedentes || 0} | Diferenca Indevida: R$ ${Number(ns.totalDiferencaIndevida || 0).toFixed(2)} | Total c/ Juros Compostos 5% ate ${ns.dataReferenciaBr || 'hoje'}: R$ ${Number(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct ?? 0).toFixed(2)}`],
           [''],
           ['N', 'Contrato', 'Instituicao', 'Data Origem', 'Ultima Parcela Justa', '1a Parcela Extra', 'Negociado (Parc)', 'Valor Parc Negoc (R$)', 'Total Negociado (R$)', 'Cobrado (Parc)', 'Valor Parc Cobr (R$)', 'Total Cobrado (R$)', 'Parcelas A Mais', 'Diferenca Indevida (R$)', 'Juros Compostos 5% (R$)', 'Total Atualizado Hoje (R$)', 'Status', 'Irregularidade', 'Prova Negociacao', 'Prova Cobranca']
@@ -10787,7 +10787,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         💻 Terminal Forense Integral — Mesmas Informações na Sequência do Laudo Completo
                       </div>
                       <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>
-                        Veredito → 6 Indicadores → 01 Demonstrativo → 02 Anual → 02B Formas Pagto → 03 Pulo do Gato (Composto 5% Parcela a Parcela) → 03B Raio-X 9 Renegociações → 04 Empréstimos Reais → 05 Parecer → Anexo A (171 Pagamentos Soma Acumulada) → Anexo B (Mês a Mês).
+                        Veredito → 6 Indicadores → 01 Demonstrativo → 02 Anual → 02B Formas Pagto → 03 Parcelas Pagas a Mais (Composto 5% Parcela a Parcela) → 03B Raio-X 9 Renegociações → 04 Empréstimos Reais → 05 Parecer → Anexo A (171 Pagamentos Soma Acumulada) → Anexo B (Mês a Mês).
                       </div>
                     </div>
                     <button
@@ -11255,7 +11255,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           </div>
                           <div>
                             <div style={{ fontSize: 15, fontWeight: 900, color: '#F59E0B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                              O Pulo do Gato: {auditResult.negotiatedVsBilledAudit.summary.qtdComIrregularidade} Contratos com Parcelas Esticadas / Alteradas (+{auditResult.negotiatedVsBilledAudit.summary.totalParcelasExcedentes} parcelas a mais)
+                              Parcelas Esticadas / Alteradas: {auditResult.negotiatedVsBilledAudit.summary.qtdComIrregularidade} Contratos (+{auditResult.negotiatedVsBilledAudit.summary.totalParcelasExcedentes} parcelas a mais)
                             </div>
                             <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
                               Auditoria real em tempo real das mensagens e áudios: diferença indevida de <strong>R$ {auditResult.negotiatedVsBilledAudit.summary.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (+R$ {auditResult.negotiatedVsBilledAudit.summary.totalJuros5pctLinear.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} juros 5% linear, sem anatocismo e sem dobra).
@@ -11661,7 +11661,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           gap: 6
                         }}
                       >
-                        <span>🎯</span> Pulo do Gato: Negociado × Cobrado ({auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0} irreg. / +{auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0} parc.)
+                        <span>🎯</span> Negociado × Cobrado ({auditResult.negotiatedVsBilledAudit?.summary?.qtdComIrregularidade || 0} irreg. / +{auditResult.negotiatedVsBilledAudit?.summary?.totalParcelasExcedentes || 0} parc.)
                       </button>
 
 
