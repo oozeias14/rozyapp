@@ -10,6 +10,7 @@ import {
 import ReceiptsAndReconciliationPanel from '../components/ReceiptsAndReconciliationPanel';
 import NegotiatedVsBilledPanel from '../components/NegotiatedVsBilledPanel';
 import ExecutiveSummaryView from '../components/ExecutiveSummaryView';
+import CompleteForensicReportView from '../components/CompleteForensicReportView';
 import AnnualDossierPanel from '../components/AnnualDossierPanel';
 import VerifiedPaymentsCumulativeTable from '../components/VerifiedPaymentsCumulativeTable';
 import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
@@ -307,7 +308,8 @@ async function saveLastAuditReport(payload) {
         auditResult: cleanAudit,
         selectedContact: payload.selectedContact ? sanitizeAuditResultForStorage(payload.selectedContact) : null,
         excludeFivePercentInterest: Boolean(payload.excludeFivePercentInterest),
-        resultViewMode: payload.resultViewMode || 'resumida',
+        resultViewMode: payload.resultViewMode || 'laudo_tela',
+        hasFullScreenReportMode: true,
         auditLogs: Array.isArray(payload.auditLogs) ? payload.auditLogs.slice(-80) : [],
         savedAt: now,
         savedAtFormatted: new Date(now).toLocaleString('pt-BR')
@@ -1830,7 +1832,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   // ── RESULTADOS E LAUDO PERICIAL ──
   const [auditResult, setAuditResult] = useState(null);
   const resultsSectionRef = useRef(null);
-  const [resultViewMode, setResultViewMode] = useState('resumida'); // 'resumida' | 'completa' | 'dossie_anual' | 'terminal'
+  const [resultViewMode, setResultViewMode] = useState('laudo_tela'); // 'laudo_tela' | 'resumida' | 'completa' | 'dossie_anual' | 'terminal'
   const [terminalExpanded, setTerminalExpanded] = useState(true);
   const [terminalCopied, setTerminalCopied] = useState(false);
   const [terminalSubMode, setTerminalSubMode] = useState('laudo'); // 'laudo' (Espelho Integral) | 'logs' (Logs de execução)
@@ -2089,7 +2091,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         if (typeof saved.excludeFivePercentInterest === 'boolean') {
           setExcludeFivePercentInterest(saved.excludeFivePercentInterest);
         }
-        if (saved.resultViewMode) setResultViewMode(saved.resultViewMode);
+        if (saved.resultViewMode && saved.hasFullScreenReportMode) {
+          setResultViewMode(saved.resultViewMode);
+        } else {
+          setResultViewMode('laudo_tela');
+        }
         setAuditResult(saved.auditResult);
         setWizardStep(4);
       }
@@ -2142,8 +2148,10 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     if (typeof lastSavedAuditRecord.excludeFivePercentInterest === 'boolean') {
       setExcludeFivePercentInterest(lastSavedAuditRecord.excludeFivePercentInterest);
     }
-    if (lastSavedAuditRecord.resultViewMode) {
+    if (lastSavedAuditRecord.resultViewMode && lastSavedAuditRecord.hasFullScreenReportMode) {
       setResultViewMode(lastSavedAuditRecord.resultViewMode);
+    } else {
+      setResultViewMode('laudo_tela');
     }
     setAuditResult(lastSavedAuditRecord.auditResult);
     setShowManualSteps(false);
@@ -10444,6 +10452,26 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   }}>
                     <button
                       type="button"
+                      onClick={() => setResultViewMode('laudo_tela')}
+                      style={{
+                        padding: '10px 18px',
+                        borderRadius: 9,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontWeight: 900,
+                        fontSize: 13,
+                        background: resultViewMode === 'laudo_tela'
+                          ? 'linear-gradient(135deg, #0EA5E9, #10B981)'
+                          : 'transparent',
+                        color: resultViewMode === 'laudo_tela' ? '#ffffff' : '#7DD3FC',
+                        boxShadow: resultViewMode === 'laudo_tela' ? '0 4px 14px rgba(14, 165, 233, 0.45)' : 'none',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      📖 Laudo Completo na Tela
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setResultViewMode('resumida')}
                       style={{
                         padding: '10px 18px',
@@ -10460,7 +10488,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         transition: 'all 0.15s ease'
                       }}
                     >
-                      📋 Modo Resumido (até 5 págs)
+                      📋 Modo Resumido
                     </button>
                     <button
                       type="button"
@@ -10480,7 +10508,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         transition: 'all 0.15s ease'
                       }}
                     >
-                      📚 Modo Completo (Perícia Integral)
+                      🔬 Painel Analítico (Abas)
                     </button>
                     <button
                       type="button"
@@ -10771,7 +10799,18 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </div>
               </div>
 
-              {resultViewMode === 'terminal' ? (
+              {resultViewMode === 'laudo_tela' ? (
+                <CompleteForensicReportView
+                  auditResult={auditResult}
+                  selectedContact={selectedContact}
+                  manualPhone={manualPhone}
+                  onDownloadPdfComplete={() => exportAuditToPdf('completo')}
+                  onDownloadWordComplete={() => exportAuditToWord('completo')}
+                  onDownloadExcelComplete={exportAuditToExcel}
+                  onOpenTerminalMode={() => setResultViewMode('terminal')}
+                  onOpenAnalyticalTabs={() => setResultViewMode('completa')}
+                />
+              ) : resultViewMode === 'terminal' ? (
                 <div style={{
                   background: '#050811',
                   border: '1.5px solid rgba(20, 184, 166, 0.45)',
