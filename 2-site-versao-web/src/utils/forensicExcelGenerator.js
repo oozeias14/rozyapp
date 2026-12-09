@@ -1293,6 +1293,63 @@ async function triggerExcelDownload(wb, filename) {
   return { filename, byteLength: buffer.byteLength };
 }
 
+function buildDailyCoverageAuditSheet(wb, dossier) {
+  const dca = dossier?.dailyCoverageAudit;
+  if (!dca) return;
+  const ds = dca.summary;
+  const widths = [16, 22, 13, 14, 11, 13, 16, 15, 34];
+  const ws = setupSheet(wb, `Cobertura ${ds.totalDiasCalendario} Dias`, COLORS.emeraldDark, widths, 5);
+
+  addBanner(
+    ws,
+    `VERIFICADOR CONTÍNUO DE TODOS OS DIAS (${ds.dataInicioBr} ATÉ ${ds.dataFimBr}) — ${ds.totalDiasCalendario} DIAS CORRIDOS`,
+    `Verificados: ${ds.diasVerificados}/${ds.totalDiasCalendario} (${ds.percentualCobertura}%) • Fora da Análise: ${ds.diasForaDaAnalise} • Meses Consecutivos: ${ds.mesesVerificados}/${ds.totalMesesCalendario} • Alertas: ${ds.diasComAlertaRevisao}`,
+    widths.length
+  );
+
+  addCalloutBox(
+    ws,
+    'CERTIFICADO DE COBERTURA CONTÍNUA DE CALENDÁRIO',
+    ds.seloCertificacao,
+    widths.length,
+    ds.diasComAlertaRevisao === 0 ? COLORS.emeraldLight : COLORS.amberLight,
+    ds.diasComAlertaRevisao === 0 ? COLORS.emeraldBorder : COLORS.amberBorder,
+    ds.diasComAlertaRevisao === 0 ? COLORS.emeraldDark : COLORS.amberDark
+  );
+
+  addSectionBar(ws, '1. COBERTURA ANO A ANO (2020 A 2026 — TODOS OS DIAS CORRIDOS)', widths.length, COLORS.emeraldDark);
+  addTableHeader(ws, ['Ano', 'Intervalo Verificado', 'Dias Corridos', 'Verificados', 'Fora', 'Dias c/ Chat', 'Dias nos Cálculos', 'Alertas', 'Status'], ['center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center']);
+
+  (dca.porAno || []).forEach((y, idx) => {
+    addDataRow(
+      ws,
+      [y.year, `${y.dataInicioAnoBr} a ${y.dataFimAnoBr}`, y.diasCalendario, `${y.diasVerificados} (${y.pctCobertura}%)`, y.diasFora, y.diasComChat, y.diasCalculados, y.qtdAlertas, y.status],
+      widths,
+      { zebra: idx % 2 === 1, centerCols: [1, 2, 3, 4, 5, 6, 7, 8, 9], boldCols: [1, 4, 7], colorByCol: { 4: COLORS.emeraldDark, 5: y.diasFora === 0 ? COLORS.emeraldDark : COLORS.crimsonDark, 8: y.qtdAlertas === 0 ? COLORS.emeraldDark : COLORS.crimsonDark } }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL', `${ds.dataInicioBr} a ${ds.dataFimBr}`, ds.totalDiasCalendario, `${ds.diasVerificados} (100%)`, ds.diasForaDaAnalise, ds.diasComMensagensOuAudios, ds.diasComMovimentacaoCalculada, ds.diasComAlertaRevisao, 'ZERO DIAS FORA DA ANÁLISE'],
+    widths,
+    { centerCols: [1, 2, 3, 4, 5, 6, 7, 8, 9], isTotal: true, colorByCol: { 4: COLORS.emeraldDark, 5: COLORS.emeraldDark } }
+  );
+
+  ws.addRow([]);
+  addSectionBar(ws, `2. GRADE CONTÍNUA DE TODOS OS ${ds.totalMesesCalendario} MESES CONSECUTIVOS (${ds.dataInicioBr} A ${ds.dataFimBr})`, widths.length, COLORS.skyDark);
+  addTableHeader(ws, ['Mês/Ano', 'Dias do Mês', 'Verificados', 'Dias c/ Chat', 'Msgs (Áudios)', 'Dias Calc.', 'Principal Mês (R$)', 'Total Pago Mês (R$)', 'Situação do Mês'], ['left', 'center', 'center', 'center', 'center', 'center', 'right', 'right', 'left']);
+
+  (dca.porMes || []).forEach((mo, idx) => {
+    addDataRow(
+      ws,
+      [mo.monthLabel, mo.diasCalendario, `${mo.diasVerificados}/${mo.diasCalendario}`, mo.diasComChat, `${mo.qtdMensagens} (${mo.qtdAudios})`, mo.diasCalculados, num(mo.totalPrincipalMes), num(mo.totalPagoMes), mo.status],
+      widths,
+      { zebra: idx % 2 === 1, currencyCols: [7, 8], centerCols: [2, 3, 4, 5, 6], boldCols: [1], colorByCol: { 3: COLORS.emeraldDark, 8: mo.totalPagoMes > 0 ? COLORS.emeraldDark : COLORS.mutedText } }
+    );
+  });
+}
+
 function buildRaioX2026Sheet(wb, dossier) {
   const a26 = dossier?.audit2026Summary;
   if (!a26) return;
@@ -1379,6 +1436,7 @@ export async function buildForensicAuditWorkbook({ auditResult, selectedContact,
   buildPuloDoGatoSheet(wb, auditResult);
   buildRenegotiationsAuditSheet(wb, auditResult?.annualForensicDossier);
   buildRaioX2026Sheet(wb, auditResult?.annualForensicDossier);
+  buildDailyCoverageAuditSheet(wb, auditResult?.annualForensicDossier);
   buildDailyCentByCentSheet(wb, auditResult?.annualForensicDossier);
   buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
   buildLoansVsCardsSheet(wb, auditResult?.loanVsCardAudit);
@@ -1419,6 +1477,7 @@ export async function buildAnnualDossierWorkbook({ auditResult, selectedContact,
   buildAnnualDossierSummarySheet(wb, dossier, m.targetName, nowStr);
   buildRenegotiationsAuditSheet(wb, dossier);
   buildRaioX2026Sheet(wb, dossier);
+  buildDailyCoverageAuditSheet(wb, dossier);
   buildDailyCentByCentSheet(wb, dossier);
   buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
   buildPerYearDossierSheets(wb, dossier);

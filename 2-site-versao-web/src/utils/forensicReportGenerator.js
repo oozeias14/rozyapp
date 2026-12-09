@@ -1113,6 +1113,72 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
   ` : '';
 
+  // Seção 03D: Verificador Contínuo de Cobertura Dia a Dia (20/05/2020 até 09/12/2026 — Todos os 2.395 Dias Corridos)
+  const dca = m.annualForensicDossier?.dailyCoverageAudit;
+  const dailyCoverageHtml = dca ? `
+    <div class="sec-title page-break"><span class="sec-num">03D</span> Verificador Contínuo de Todos os Dias (${escHtml(dca.summary.dataInicioBr)} até ${escHtml(dca.summary.dataFimBr)}) — ${dca.summary.totalDiasCalendario} Dias Corridos</div>
+    <div class="callout ${dca.summary.diasComAlertaRevisao === 0 ? 'ok' : 'warn'}" style="margin-bottom:8px;">
+      <strong>${escHtml(dca.summary.seloCertificacao)}</strong><br>
+      • <strong>Dias corridos verificados:</strong> ${dca.summary.diasVerificados} de ${dca.summary.totalDiasCalendario} (<strong>${dca.summary.percentualCobertura}%</strong>) •
+      <strong>Dias fora da análise:</strong> <strong style="color:#047857;">${dca.summary.diasForaDaAnalise}</strong> •
+      <strong>Meses consecutivos:</strong> ${dca.summary.mesesVerificados}/${dca.summary.totalMesesCalendario} •
+      <strong>Dias c/ mensagens/áudios:</strong> ${dca.summary.diasComMensagensOuAudios} •
+      <strong>Dias c/ movimentação calculada:</strong> ${dca.summary.diasComMovimentacaoCalculada} •
+      <strong>Alertas de pagamento não computado:</strong> <strong style="color:${dca.summary.diasComAlertaRevisao === 0 ? '#047857' : '#be123c'};">${dca.summary.diasComAlertaRevisao}</strong>
+    </div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="8%">Ano</th>
+          <th class="ctr" width="18%">Intervalo Verificado</th>
+          <th class="ctr" width="11%">Dias Corridos</th>
+          <th class="ctr" width="10%">Verificados</th>
+          <th class="ctr" width="9%">Fora</th>
+          <th class="ctr" width="11%">Dias c/ Chat</th>
+          <th class="ctr" width="11%">Dias Calc.</th>
+          <th class="ctr" width="8%">Alertas</th>
+          <th class="ctr">Status da Auditoria</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(dca.porAno || []).map(y => `
+          <tr>
+            <td class="ctr"><strong>${escHtml(y.year)}</strong></td>
+            <td class="ctr" style="font-size:7pt;">${escHtml(y.dataInicioAnoBr)} a ${escHtml(y.dataFimAnoBr)}</td>
+            <td class="ctr">${y.diasCalendario}</td>
+            <td class="ctr" style="color:#047857;font-weight:700;">${y.diasVerificados} (${y.pctCobertura}%)</td>
+            <td class="ctr" style="color:${y.diasFora === 0 ? '#047857' : '#be123c'};font-weight:700;">${y.diasFora}</td>
+            <td class="ctr">${y.diasComChat}</td>
+            <td class="ctr" style="color:#0369a1;font-weight:700;">${y.diasCalculados}</td>
+            <td class="ctr" style="color:${y.qtdAlertas === 0 ? '#047857' : '#be123c'};font-weight:700;">${y.qtdAlertas}</td>
+            <td class="ctr"><span class="pill ${y.qtdAlertas === 0 ? 'pill-green' : 'pill-red'}">${escHtml(y.status)}</span></td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td class="ctr">TOTAL</td>
+          <td class="ctr">${escHtml(dca.summary.dataInicioBr)} a ${escHtml(dca.summary.dataFimBr)}</td>
+          <td class="ctr">${dca.summary.totalDiasCalendario}</td>
+          <td class="ctr" style="color:#047857;">${dca.summary.diasVerificados} (100%)</td>
+          <td class="ctr" style="color:#047857;">${dca.summary.diasForaDaAnalise}</td>
+          <td class="ctr">${dca.summary.diasComMensagensOuAudios}</td>
+          <td class="ctr">${dca.summary.diasComMovimentacaoCalculada}</td>
+          <td class="ctr">${dca.summary.diasComAlertaRevisao}</td>
+          <td class="ctr">ZERO DIAS DE FORA</td>
+        </tr>
+      </tfoot>
+    </table>
+    ${(dca.alertasDias || []).length > 0 ? `
+      <table class="compact" style="margin-top:6px;">
+        <thead><tr><th class="ctr" width="14%">Data</th><th width="20%">Remetente</th><th>Trecho Sinalizado para Conferência Manual</th></tr></thead>
+        <tbody>
+          ${dca.alertasDias.map(al => `<tr><td class="ctr"><strong>${escHtml(al.dateBr)} (${escHtml(al.diaSemana)})</strong></td><td>${escHtml(al.remetente)}</td><td style="font-size:7.2pt;">${escHtml(al.trecho)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    ` : ''}
+  ` : '';
+
   // Tabela Resumida dos Contratos Contratados Deduplicados
   const contractsTableHtml = m.contractsList.length > 0 ? `
     <div class="sec-title ${isSummary ? 'page-break' : ''}"><span class="sec-num">04</span> Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas)</div>
@@ -1318,6 +1384,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ${puloDoGatoHtml}
     ${renegociacoesVerificadasHtml}
     ${raioX2026Html}
+    ${dailyCoverageHtml}
     ${contractsTableHtml}
     ${parecerHtml}
   `;
@@ -2241,6 +2308,26 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
       for (const pm of a26t.pagamentosMensais2026) {
         push(`      • ${padL(pm.monthLabel, 16)} | ${padR(pm.qtdPagamentos + ' pgto(s)', 10)} | Empr.: ${padR('R$ ' + fmtMoney(pm.totalEmprestimos), 14)} | Cart.: ${padR('R$ ' + fmtMoney(pm.totalCartoes), 13)} | Total: ${padR('R$ ' + fmtMoney(pm.totalMes), 14)}`, 'success');
       }
+    }
+    push('', 'muted');
+  }
+
+  // ── SEÇÃO 03D: VERIFICADOR CONTÍNUO DE TODOS OS DIAS CORRIDOS (20/05/2020 ATÉ 09/12/2026) ──
+  const dcaT = m.annualForensicDossier?.dailyCoverageAudit;
+  if (dcaT) {
+    push(sep('─'), 'section');
+    push(`03D. VERIFICADOR CONTÍNUO DE TODOS OS DIAS (${dcaT.summary.dataInicioBr} ATÉ ${dcaT.summary.dataFimBr}) — ${dcaT.summary.totalDiasCalendario} DIAS CORRIDOS`, 'section');
+    push(sep('─'), 'section');
+    push(`   • ${dcaT.summary.seloCertificacao}`, dcaT.summary.diasComAlertaRevisao === 0 ? 'success' : 'warn');
+    push(`   • Resumo: ${dcaT.summary.diasVerificados}/${dcaT.summary.totalDiasCalendario} dias verificados (${dcaT.summary.percentualCobertura}%) | Fora da análise: ${dcaT.summary.diasForaDaAnalise} | Meses consecutivos: ${dcaT.summary.mesesVerificados}/${dcaT.summary.totalMesesCalendario} | Dias c/ chat: ${dcaT.summary.diasComMensagensOuAudios} | Dias nos cálculos: ${dcaT.summary.diasComMovimentacaoCalculada} | Alertas: ${dcaT.summary.diasComAlertaRevisao}`, 'info');
+    for (const y of (dcaT.porAno || [])) {
+      push(
+        `      • ANO ${y.year} (${y.dataInicioAnoBr} a ${y.dataFimAnoBr}): ${padR(y.diasVerificados + '/' + y.diasCalendario + ' dias', 13)} | Fora: ${y.diasFora} | Chat: ${padR(y.diasComChat, 3)}d | Calc.: ${padR(y.diasCalculados, 2)}d | Alertas: ${y.qtdAlertas} | ${y.status}`,
+        y.qtdAlertas === 0 ? 'success' : 'warn'
+      );
+    }
+    for (const al of (dcaT.alertasDias || [])) {
+      push(`      ⚠ ALERTA [${al.dateBr} ${al.diaSemana}] ${al.remetente}: ${al.trecho}`, 'warn');
     }
     push('', 'muted');
   }

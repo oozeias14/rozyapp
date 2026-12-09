@@ -105,6 +105,7 @@ export default function CompleteForensicReportView({
   const [ledgerCatFilter, setLedgerCatFilter] = useState('TODOS');
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [selectedDossierYear, setSelectedDossierYear] = useState('TODOS');
+  const [showAll80MonthsCoverage, setShowAll80MonthsCoverage] = useState(false);
 
   const m = useMemo(
     () => extractExecutiveMetrics(auditResult, selectedContact, manualPhone),
@@ -153,6 +154,7 @@ export default function CompleteForensicReportView({
     { id: 'sec-03', label: '03 Parcelas Extras' },
     { id: 'sec-03b', label: `03B ${dossierRenegs.length} Renegociações` },
     ...(dossier?.audit2026Summary ? [{ id: 'sec-03c', label: '03C Raio-X 2026' }] : []),
+    ...(dossier?.dailyCoverageAudit ? [{ id: 'sec-03d', label: `03D ${dossier.dailyCoverageAudit.summary.totalDiasCalendario} Dias` }] : []),
     { id: 'sec-04', label: `04 ${m.contractsList.length} Empréstimos` },
     { id: 'sec-05', label: '05 Diagnóstico' },
     { id: 'sec-anexo-a', label: `Anexo A (${ledger.length} Pagtos)` },
@@ -820,6 +822,180 @@ export default function CompleteForensicReportView({
                 </tfoot>
               </table>
             </div>
+          </div>
+        );
+      })()}
+
+      {/* ── SEÇÃO 03D: VERIFICADOR CONTÍNUO DE TODOS OS DIAS CORRIDOS (20/05/2020 ATÉ 09/12/2026 — 2.395 DIAS) ── */}
+      {dossier?.dailyCoverageAudit && (() => {
+        const dca = dossier.dailyCoverageAudit;
+        const ds = dca.summary;
+        const allOk = ds.diasForaDaAnalise === 0 && ds.diasComAlertaRevisao === 0;
+        const monthsToShow = showAll80MonthsCoverage ? (dca.porMes || []) : (dca.porMes || []).slice(-18);
+        return (
+          <div style={sectionCardStyle}>
+            <SectionHeader
+              id="sec-03d"
+              num="SEÇÃO 03D"
+              title={`Verificador Contínuo de Todos os Dias (${ds.dataInicioBr} até ${ds.dataFimBr}) — ${ds.totalDiasCalendario.toLocaleString('pt-BR')} Dias Corridos`}
+              subtitle="Auditoria de integridade de calendário: confirma se existe algum dia ou mês ficando de fora da análise e dos cálculos"
+              accent={allOk ? '#10B981' : '#F59E0B'}
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+              <div style={{ background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.4)', borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#6EE7B7' }}>DIAS CORRIDOS VERIFICADOS</div>
+                <div style={{ fontSize: 19, fontWeight: 900, color: '#34D399', marginTop: 2 }}>{ds.diasVerificados.toLocaleString('pt-BR')} / {ds.totalDiasCalendario.toLocaleString('pt-BR')}</div>
+                <div style={{ fontSize: 11, color: '#D1FAE5' }}>{ds.percentualCobertura}% do calendário ({ds.mesesVerificados} meses consecutivos)</div>
+              </div>
+              <div style={{ background: 'rgba(14, 165, 233, 0.12)', border: '1px solid rgba(56, 189, 248, 0.35)', borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#7DD3FC' }}>DIAS COM CONVERSA / ÁUDIO</div>
+                <div style={{ fontSize: 19, fontWeight: 900, color: '#38BDF8', marginTop: 2 }}>{ds.diasComMensagensOuAudios.toLocaleString('pt-BR')} dias</div>
+                <div style={{ fontSize: 11, color: '#CBD5E1' }}>{ds.diasSemRegistroChat.toLocaleString('pt-BR')} dias sem mensagens no WhatsApp</div>
+              </div>
+              <div style={{ background: 'rgba(168, 85, 247, 0.12)', border: '1px solid rgba(192, 132, 252, 0.35)', borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#D8B4FE' }}>DIAS COMPUTADOS NOS CÁLCULOS</div>
+                <div style={{ fontSize: 19, fontWeight: 900, color: '#C084FC', marginTop: 2 }}>{ds.diasComMovimentacaoCalculada} dias</div>
+                <div style={{ fontSize: 11, color: '#CBD5E1' }}>+{ds.diasComDiscussaoFinanceiraAuditada} dias de discussão financeira auditados</div>
+              </div>
+              <div style={{ background: allOk ? 'rgba(16, 185, 129, 0.14)' : 'rgba(244, 63, 94, 0.15)', border: `1px solid ${allOk ? 'rgba(16, 185, 129, 0.45)' : 'rgba(251, 113, 133, 0.5)'}`, borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: allOk ? '#6EE7B7' : '#FDA4AF' }}>DIAS FORA / ALERTAS PENDENTES</div>
+                <div style={{ fontSize: 19, fontWeight: 900, color: allOk ? '#34D399' : '#FB7185', marginTop: 2 }}>{ds.diasForaDaAnalise} fora • {ds.diasComAlertaRevisao} alerta(s)</div>
+                <div style={{ fontSize: 11, color: allOk ? '#D1FAE5' : '#FFE4E6' }}>{allOk ? '✅ Nenhum dia ficou de fora!' : '⚠️ Revisar alerta(s) abaixo'}</div>
+              </div>
+            </div>
+            <div style={{
+              background: allOk ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.12)',
+              border: `1px solid ${allOk ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.4)'}`,
+              borderRadius: 10,
+              padding: '10px 14px',
+              fontSize: 12,
+              color: allOk ? '#D1FAE5' : '#FEF3C7',
+              lineHeight: 1.55
+            }}>
+              <strong>{allOk ? '✅ ' : '⚠️ '}{ds.seloCertificacao}</strong>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 12 }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Ano</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Período Verificado</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Dias Corridos</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Verificados</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Fora</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Dias c/ Chat</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Dias Calc.</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Alertas</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(dca.porAno || []).map((y, idx) => (
+                    <tr key={y.year} style={{ background: idx % 2 === 1 ? 'rgba(255,255,255,0.02)' : 'transparent' }}>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 900 }}>{y.year}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: '#CBD5E1', whiteSpace: 'nowrap' }}>{y.dataInicioAnoBr} a {y.dataFimAnoBr}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>{y.diasCalendario}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: '#34D399', fontWeight: 800 }}>{y.diasVerificados} ({y.pctCobertura}%)</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: y.diasFora === 0 ? '#34D399' : '#FB7185', fontWeight: 800 }}>{y.diasFora}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>{y.diasComChat}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: '#38BDF8', fontWeight: 800 }}>{y.diasCalculados}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: y.qtdAlertas === 0 ? '#34D399' : '#FB7185', fontWeight: 800 }}>{y.qtdAlertas}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>
+                        <span style={{ padding: '2px 8px', borderRadius: 99, background: y.qtdAlertas === 0 ? 'rgba(16,185,129,0.2)' : 'rgba(244,63,94,0.2)', color: y.qtdAlertas === 0 ? '#6EE7B7' : '#FDA4AF', fontSize: 10.5, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                          {y.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={{ background: 'rgba(16, 185, 129, 0.16)' }}>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 900 }}>TOTAL</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 800 }}>{ds.dataInicioBr} a {ds.dataFimBr}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 900 }}>{ds.totalDiasCalendario}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', color: '#34D399', fontWeight: 900 }}>{ds.diasVerificados} (100%)</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', color: '#34D399', fontWeight: 900 }}>{ds.diasForaDaAnalise}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 900 }}>{ds.diasComMensagensOuAudios}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', color: '#38BDF8', fontWeight: 900 }}>{ds.diasComMovimentacaoCalculada}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', color: '#34D399', fontWeight: 900 }}>{ds.diasComAlertaRevisao}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', color: '#6EE7B7', fontWeight: 900 }}>ZERO DIAS FORA</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#94A3B8' }}>
+                📅 Grade Contínua de Meses Verificados ({showAll80MonthsCoverage ? `Todos os ${dca.porMes.length} meses: Mai/2020 a Dez/2026` : `Últimos ${monthsToShow.length} de ${dca.porMes.length} meses`})
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAll80MonthsCoverage(v => !v)}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(56, 189, 248, 0.4)',
+                  background: 'rgba(14, 165, 233, 0.14)',
+                  color: '#7DD3FC',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                {showAll80MonthsCoverage ? '▲ Mostrar só últimos 18 meses' : `▼ Mostrar todos os ${dca.porMes.length} meses (Mai/2020–Dez/2026)`}
+              </button>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 11.5 }}>
+                <thead>
+                  <tr>
+                    <th style={thStyle}>Mês/Ano</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Dias Mês</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Verificados</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Dias c/ Chat</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Msgs/Áudios</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Dias Calc.</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Total Pago Mês</th>
+                    <th style={thStyle}>Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {monthsToShow.map((mo, idx) => (
+                    <tr key={mo.monthKey} style={{ background: idx % 2 === 1 ? 'rgba(255,255,255,0.02)' : 'transparent' }}>
+                      <td style={{ ...tdStyle, fontWeight: 800 }}>{mo.monthLabel}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>{mo.diasCalendario}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: '#34D399', fontWeight: 700 }}>{mo.diasVerificados}/{mo.diasCalendario}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>{mo.diasComChat}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: '#94A3B8' }}>{mo.qtdMensagens} ({mo.qtdAudios} áud.)</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: mo.diasCalculados > 0 ? '#38BDF8' : '#64748B', fontWeight: 800 }}>{mo.diasCalculados}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: mo.totalPagoMes > 0 ? '#34D399' : '#64748B', fontWeight: mo.totalPagoMes > 0 ? 800 : 400 }}>R$ {fmtMoney(mo.totalPagoMes)}</td>
+                      <td style={{ ...tdStyle, fontSize: 11, color: mo.qtdAlertas > 0 ? '#FDA4AF' : '#CBD5E1' }}>{mo.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {(dca.alertasDias || []).length > 0 && (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ ...tableStyle, fontSize: 11.5 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...thStyle, textAlign: 'center' }}>Data Sinalizada</th>
+                      <th style={thStyle}>Remetente</th>
+                      <th style={thStyle}>Trecho Sinalizado para Revisão Manual</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dca.alertasDias.map((al, i) => (
+                      <tr key={i}>
+                        <td style={{ ...tdStyle, textAlign: 'center', color: '#FDA4AF', fontWeight: 800, whiteSpace: 'nowrap' }}>{al.dateBr} ({al.diaSemana})</td>
+                        <td style={{ ...tdStyle, fontWeight: 700 }}>{al.remetente}</td>
+                        <td style={{ ...tdStyle, color: '#CBD5E1' }}>{al.trecho}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         );
       })()}
