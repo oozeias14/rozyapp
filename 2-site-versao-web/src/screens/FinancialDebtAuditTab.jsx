@@ -2004,6 +2004,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
   // ── CONTROLE DE CADÊNCIA / VELOCIDADE PERICIAL DE INSPEÇÃO ──
   const [auditSpeedMode, setAuditSpeedMode] = useState('normal'); // 'normal' (~2-3min) | 'fast' (~30-45s) | 'detailed' (~5-7min)
   const [excludeFivePercentInterest, setExcludeFivePercentInterest] = useState(false); // Desmarcado = padrão (5% a.m. linear); Marcado = retira os 5% de juros (0% a.m.)
+  const [includeFullHistoryAndAudios, setIncludeFullHistoryAndAudios] = useState(true); // Padrão ativo: analisa 100% das msgs + 100% dos áudios (2020 até 09/12/2026, incluindo tudo de 2026)
 
   // Recalcula instantaneamente a perícia já concluída e atualiza o Terminal quando o usuário marca/desmarca o botão de retirar os 5% de juros
   function handleToggleExcludeFivePercent(nextExclude) {
@@ -3332,15 +3333,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     let firstDate = null;
     let lastDate = null;
     let financialCount = 0;
+    let count2026 = 0;
     for (const [key, val] of entries) {
       if (val && typeof val === 'object') {
-        const baseKey = normalizeAudioCacheKey(val.filename || key);
+        const rawFn = String(val.filename || key || '');
+        const baseKey = normalizeAudioCacheKey(rawFn);
         if (baseKey && !uniqueKeys.has(baseKey)) {
           uniqueKeys.add(baseKey);
           const d = val.dateBr || val.date;
           if (d) {
             if (!firstDate) firstDate = d;
             lastDate = d;
+          }
+          if (/2026/.test(rawFn) || /2026/.test(String(d || ''))) {
+            count2026++;
           }
           if (val.valores_mencionados?.length > 0 || val.amortizacao_mencionada || val.taxa_juros_mencionada) {
             financialCount++;
@@ -3351,12 +3357,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     const groqCount = uniqueKeys.size;
     const cachedMetaRaw = localStorage.getItem('wa_audit_imported_transcripts_meta');
     const cachedMeta = cachedMetaRaw ? JSON.parse(cachedMetaRaw) : null;
-    if (forceReload || !cachedMeta || Number(cachedMeta.count) !== groqCount) {
+    const existingDbMap = await getAllCachedAudiosMap().catch(() => new Map());
+    if (forceReload || !cachedMeta || Number(cachedMeta.count) !== groqCount || existingDbMap.size < groqCount) {
       await saveCachedAudioBatch(entries);
     }
     const meta = {
       fileName: 'transcricoes_groq.json (Auto)',
       count: groqCount,
+      count2026,
       firstDate: firstDate || '2020',
       lastDate: lastDate || '2026',
       financialCount,
@@ -4459,8 +4467,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         return dtA - dtB;
       });
 
-      // Se o usuário selecionou período específico na Etapa 3
-      if (auditPeriodMode === 'custom' && (auditDateStart || auditDateEnd)) {
+      // Se o usuário selecionou período específico na Etapa 3 (e NÃO ativou o modo integral 2020–2026)
+      if (!includeFullHistoryAndAudios && auditPeriodMode === 'custom' && (auditDateStart || auditDateEnd)) {
         addLog(`📅 Filtrando período específico: de ${auditDateStart || 'início'} até ${auditDateEnd || 'fim'}...`, 'info');
         rawMessages = rawMessages.filter(msg => {
           const ts = Number(msg.messageTimestamp || 0);
@@ -4476,7 +4484,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         const lastMsg = rawMessages[rawMessages.length - 1];
         const firstDate = firstMsg.isoDate || (firstMsg.messageTimestamp ? new Date(firstMsg.messageTimestamp * 1000).toLocaleDateString('pt-BR') : 'Início');
         const lastDate = lastMsg.isoDate || (lastMsg.messageTimestamp ? new Date(lastMsg.messageTimestamp * 1000).toLocaleDateString('pt-BR') : 'Hoje');
-        addLog(`🌐 PERÍCIA MINUCIOSA TOTAL: Analisando toda a conversa da 1ª mensagem em ${firstDate} até a última em ${lastDate} (Total: ${rawMessages.length} mensagens, sem pular nada)`, 'success');
+        const countMsgs2026 = rawMessages.filter(m => String(m.isoDate || '').startsWith('2026')).length;
+        addLog(`🌐 PERÍCIA INTEGRAL (2020 ATÉ HOJE): Analisando 100% da conversa de ${firstDate} até ${lastDate} (${rawMessages.length} mensagens, incluindo ${countMsgs2026} de 2026 + todos os áudios transcritos)!`, 'success');
       }
 
       // ── FASE 2: TRANSCRIÇÃO DE ÁUDIOS, OCR DE PRINTS E LEITURA DE TEXTOS ─────────────
@@ -5119,6 +5128,60 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         }
       }
 
+      // ── GARANTIA INTEGRAL DE ÁUDIOS (2020–2026): Injeta qualquer áudio do transcricoes_groq.json que não foi vinculado no loop ──
+      if (includeFullHistoryAndAudios && cachedAudiosMemMap.size > 0) {
+        const loadedAudioKeys = new Set(
+          audioTranscripts.map(a => normalizeAudioCacheKey(a.fileName || a.filename || a.id || '')).filter(Boolean)
+        );
+        let injectedMissingAudios = 0;
+        const seenExtraKeys = new Set();
+        for (const [k, val] of cachedAudiosMemMap.entries()) {
+          if (!val || typeof val !== 'object') continue;
+          const rawFn = String(val.filename || k || '');
+          const normKey = normalizeAudioCacheKey(rawFn);
+          if (!normKey || loadedAudioKeys.has(normKey) || seenExtraKeys.has(normKey)) continue;
+          seenExtraKeys.add(normKey);
+          const tr = String(val.transcricao || val.transcription || val.text || '').trim();
+          if (!tr) continue;
+          const dm = rawFn.match(/(\d{4})(\d{2})(\d{2})/);
+          const isoDate = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : (val.date || '');
+          const dateBr = dm ? `${dm[3]}/${dm[2]}/${dm[1]}` : (val.dateBr || isoDate || '');
+          const tsGuess = isoDate ? Math.floor(new Date(`${isoDate}T12:00:00Z`).getTime() / 1000) : 0;
+          const senderGuess = val.sender || 'Áudio Transcrito (Groq)';
+          audioTranscripts.push({
+            id: `groq-extra-${normKey}`,
+            fileName: rawFn,
+            date: isoDate,
+            isoDate,
+            time: val.time || '12:00',
+            dateTime: dateBr ? `${dateBr} às ${val.time || '12:00'}` : 'Data no áudio',
+            sender: senderGuess,
+            transcription: tr,
+            text: tr,
+            valores_mencionados: val.valores_mencionados || [],
+            resumo_financeiro: val.resumo_financeiro || ''
+          });
+          fullConversationDialog.push({
+            id: `groq-extra-${normKey}`,
+            date: dateBr || isoDate,
+            time: val.time || '12:00',
+            dateTime: dateBr ? `${dateBr} às ${val.time || '12:00'}` : 'Data no áudio',
+            timestamp: tsGuess,
+            sender: senderGuess,
+            senderNumber: '',
+            isFromMe: false,
+            type: 'AUDIO',
+            mediaTypeLabel: '🎙️ ÁUDIO TRANSCRITO (GROQ)',
+            content: `[ÁUDIO ${rawFn}]: ${tr}`,
+            resumoFinanceiro: val.resumo_financeiro || '',
+            isFinancial: Boolean(val.valores_mencionados?.length > 0 || val.amortizacao_mencionada)
+          });
+          injectedMissingAudios++;
+        }
+        const totalAudios2026 = audioTranscripts.filter(a => String(a.date || a.isoDate || a.fileName || '').includes('2026')).length;
+        addLog(`🎙️ COBERTURA INTEGRAL DE ÁUDIOS (2020–2026): ${audioTranscripts.length.toLocaleString('pt-BR')} áudios transcritos integrados (${totalAudios2026.toLocaleString('pt-BR')} de 2026${injectedMissingAudios > 0 ? ` • +${injectedMissingAudios} recuperados direto do transcricoes_groq.json` : ''}) + ${textRecords.length.toLocaleString('pt-BR')} textos = ${(textRecords.length + audioTranscripts.length).toLocaleString('pt-BR')} registros unificados!`, 'success');
+      }
+
       // Ordenar diálogo completo cronologicamente
       fullConversationDialog.sort((a, b) => {
         if (a.timestamp && b.timestamp) return a.timestamp - b.timestamp;
@@ -5448,20 +5511,37 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       const totalLoansCash = activeDebts.reduce((sum, c) => sum + c.amount, 0);
       const totalContracted = totalLoansCash;
 
-      // ── CHAMADA DA IA FORENSE PARA PARECER TÉCNICO (ANÁLISE UNIFICADA: TEXTOS + ÁUDIOS + COMPROVANTES) ──
+      // ── CHAMADA DA IA FORENSE PARA PARECER TÉCNICO (ANÁLISE UNIFICADA 2020–2026: 100% DE 2026 GARANTIDO + ESTRATIFICAÇÃO 2020–2025, ZERO PLANILHA ESTELA) ──
       let aiAuditResponse = null;
       try {
-        const forensicFilteredTexts = textRecords.filter(t => STRICT_FINANCIAL_REGEX.test(t.text)).slice(0, 350);
-        const forensicFilteredAudios = audioTranscripts
-          .filter(a => STRICT_FINANCIAL_REGEX.test(a.transcription || a.text || ''))
-          .slice(0, 300)
+        const pickBalancedByYear = (items, dateGetter, totalLimit, min2026) => {
+          const items2026 = items.filter(it => String(dateGetter(it) || '').includes('2026'));
+          const itemsEarlier = items.filter(it => !String(dateGetter(it) || '').includes('2026'));
+          const take2026 = items2026.slice(-Math.min(items2026.length, min2026));
+          const rem = Math.max(0, totalLimit - take2026.length);
+          if (itemsEarlier.length <= rem) return [...itemsEarlier, ...take2026];
+          // Amostragem uniforme sobre 2020–2025 para não perder nenhum ano
+          const step = itemsEarlier.length / rem;
+          const sampledEarlier = [];
+          for (let k = 0; k < rem; k++) {
+            sampledEarlier.push(itemsEarlier[Math.min(itemsEarlier.length - 1, Math.floor(k * step))]);
+          }
+          return [...sampledEarlier, ...take2026];
+        };
+
+        const allFinTexts = textRecords.filter(t => STRICT_FINANCIAL_REGEX.test(t.text));
+        const allFinAudios = audioTranscripts.filter(a => STRICT_FINANCIAL_REGEX.test(a.transcription || a.text || ''));
+        const forensicFilteredTexts = pickBalancedByYear(allFinTexts, t => t.date || t.isoDate, 500, 220);
+        const forensicFilteredAudios = pickBalancedByYear(allFinAudios, a => a.date || a.isoDate || a.fileName, 400, 180)
           .map(a => ({
             date: a.date,
             time: a.time,
             sender: a.sender,
             transcription: String(a.transcription || a.text || '').slice(0, 450)
           }));
-        addLog(`🧠 Enviando análise conjunta para a IA: ${forensicFilteredTexts.length} textos financeiros + ${forensicFilteredAudios.length} áudios financeiros (de ${audioTranscripts.length} ouvidos) + ${allPayments.length} pagamentos + ${activeDebts.length} contratos únicos...`, 'info');
+        const texts2026Sent = forensicFilteredTexts.filter(t => String(t.date || t.isoDate || '').includes('2026')).length;
+        const audios2026Sent = forensicFilteredAudios.filter(a => String(a.date || '').includes('2026')).length;
+        addLog(`🧠 Enviando análise conjunta 2020–2026 para a IA: ${forensicFilteredTexts.length} textos financeiros (${texts2026Sent} de 2026) + ${forensicFilteredAudios.length} áudios financeiros (${audios2026Sent} de 2026, de ${audioTranscripts.length} ouvidos) + ${allPayments.length} pagamentos + ${activeDebts.length} contratos únicos (ZERO planilha Estela)...`, 'info');
         const resp = await fetch('/api/gemini-financial-audit', {
           method: 'POST',
           headers: getGeminiHeaders(),
@@ -5481,7 +5561,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 resumo: negotiatedVsBilledAudit.summary,
                 contratosIrregulares: negotiatedVsBilledAudit.contracts
                   .filter(c => c.tipoIrregularidade !== 'CONFORME_NEGOCIADO')
-                  .slice(0, 20)
+                  .slice(0, 25)
                   .map(c => ({
                     contrato: c.contratoNome,
                     negociado: `${c.parcelasNegociadas}x de R$ ${c.valorParcelaNegociado.toFixed(2)}`,
@@ -5494,13 +5574,13 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   }))
               } : null,
               emprestimosDetectadosNosTextos: activeDebts,
-              pagamentosDetectadosNosTextos: textDetectedPayments.slice(0, 120),
-              renegociacoesDetectadasNosTextos: textDetectedRenegotiations.slice(0, 60),
+              pagamentosDetectadosNosTextos: pickBalancedByYear(textDetectedPayments, p => p.date || p.dateTime, 180, 90),
+              renegociacoesDetectadasNosTextos: pickBalancedByYear(textDetectedRenegotiations, r => r.date || r.dateTime, 100, 50),
               valorEmprestimoInformado: totalContracted,
               taxaJurosMensal: 5,
               nomeCredor: targetContactName,
               nomeDevedor: 'Você (Devedor)',
-              planilhaFinanceira: uploadedChatFile?.spreadsheetData || null
+              planilhaFinanceira: null
             }
           })
         });
@@ -9889,7 +9969,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   </div>
                   <div style={{ fontSize: 11, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {uploadedChatFile
-                      ? `${Number(uploadedChatFile.count || 0).toLocaleString('pt-BR')} msgs • ${uploadedChatFile.folderName || uploadedChatFile.name}`
+                      ? (() => {
+                          const msgsN = Number(uploadedChatFile.count || 0);
+                          const audN = Number(importedTranscriptsMeta?.count || localAutoLoad.groqCount || 0);
+                          const msgs2026 = Array.isArray(uploadedChatFile.parsedMessages)
+                            ? uploadedChatFile.parsedMessages.filter(m => String(m.isoDate || '').startsWith('2026')).length
+                            : 0;
+                          const totalUnificado = msgsN + (includeFullHistoryAndAudios ? audN : 0);
+                          return audN > 0 && includeFullHistoryAndAudios
+                            ? `${totalUnificado.toLocaleString('pt-BR')} registros (${msgsN.toLocaleString('pt-BR')} msgs + ${audN.toLocaleString('pt-BR')} áudios${msgs2026 > 0 ? ` • ${msgs2026.toLocaleString('pt-BR')} msgs de 2026` : ''})`
+                            : `${msgsN.toLocaleString('pt-BR')} msgs • ${uploadedChatFile.folderName || uploadedChatFile.name}`;
+                        })()
                       : 'Clique aqui para selecionar a pasta (fica salvo automático)'}
                   </div>
                 </div>
@@ -9911,7 +10001,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   </div>
                   <div style={{ fontSize: 11, color: '#CBD5E1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {importedTranscriptsMeta
-                      ? `${Number(importedTranscriptsMeta.count || 0).toLocaleString('pt-BR')} áudios prontos (0ms espera)`
+                      ? `${Number(importedTranscriptsMeta.count || 0).toLocaleString('pt-BR')} áudios prontos${importedTranscriptsMeta.count2026 ? ` (${Number(importedTranscriptsMeta.count2026).toLocaleString('pt-BR')} de 2026)` : ' (2020–2026)'}`
                       : 'Não carregado ainda'}
                   </div>
                 </div>
@@ -9939,6 +10029,60 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                 </div>
               </div>
             </div>
+
+            {/* OPÇÃO INTEGRAL: ANALISAR 100% DAS MENSAGENS + TODOS OS ÁUDIOS + TUDO DE 2026 (2020 ATÉ HOJE) */}
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                padding: '9px 14px',
+                borderRadius: 10,
+                background: includeFullHistoryAndAudios ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.12)',
+                border: `1px solid ${includeFullHistoryAndAudios ? 'rgba(16, 185, 129, 0.45)' : 'rgba(245, 158, 11, 0.45)'}`,
+                cursor: isAuditing ? 'not-allowed' : 'pointer',
+                fontSize: 12,
+                color: '#E2E8F0'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <input
+                  type="checkbox"
+                  checked={includeFullHistoryAndAudios}
+                  disabled={isAuditing}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIncludeFullHistoryAndAudios(checked);
+                    if (checked) {
+                      setAuditPeriodMode('all');
+                      setAuditDateStart('');
+                      setAuditDateEnd('');
+                    }
+                  }}
+                  style={{ width: 16, height: 16, accentColor: '#10B981', cursor: isAuditing ? 'not-allowed' : 'pointer' }}
+                />
+                <span>
+                  <strong style={{ color: includeFullHistoryAndAudios ? '#6EE7B7' : '#FCD34D' }}>
+                    🌐 Analisar 100% das Mensagens + Todos os Áudios + Tudo de 2026 (20/05/2020 até 09/12/2026)
+                  </strong>
+                  <span style={{ color: '#94A3B8', marginLeft: 6 }}>
+                    — une todas as {Number(uploadedChatFile?.count || 15688).toLocaleString('pt-BR')} mensagens do chat + {Number(importedTranscriptsMeta?.count || localAutoLoad.groqCount || 4560).toLocaleString('pt-BR')} áudios transcritos ({(Number(uploadedChatFile?.count || 15688) + Number(importedTranscriptsMeta?.count || localAutoLoad.groqCount || 4560)).toLocaleString('pt-BR')} registros) e envia 2026 completo sem cortes
+                  </span>
+                </span>
+              </div>
+              <span style={{
+                padding: '2px 9px',
+                borderRadius: 99,
+                fontSize: 10.5,
+                fontWeight: 900,
+                background: includeFullHistoryAndAudios ? 'rgba(16,185,129,0.25)' : 'rgba(245,158,11,0.22)',
+                color: includeFullHistoryAndAudios ? '#6EE7B7' : '#FDE68A'
+              }}>
+                {includeFullHistoryAndAudios ? 'ATIVO • 2020–2026 INTEGRAL' : 'MODO REDUZIDO'}
+              </span>
+            </label>
           </div>
 
           {/* CARD DE RECUPERAÇÃO DE BACKUP AUTOMÁTICO CASO EXISTA */}

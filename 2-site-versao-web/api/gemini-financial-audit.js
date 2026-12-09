@@ -329,24 +329,12 @@ O sistema e a IA operam estritamente em MODO LEITURA (READ-ONLY). Você jamais d
 VOCÊ É O PERITO CONTÁBIL E FINANCEIRO DESIGNADO PARA AUDITAR COBRANÇAS EXCESSIVAS, PARCELAS ESTICADAS E ERROS DE CÁLCULO ("GATOS FINANCEIROS").
 IMPORTANTE: NÃO CITE LEIS, ARTIGOS, CÓDIGOS, SÚMULAS, DECRETOS OU TRIBUNAIS EM NENHUM CAMPO DA SUA RESPOSTA — USE APENAS LINGUAGEM CONTÁBIL E INFORMATIVA DIRETA.
 O DEVEDOR (${nomeDevedor || 'Rozi / Devedora'}) AFIRMA QUE A CREDORA (${nomeCredor || 'Estela 22'}) ESTÁ COBRANDO VALORES COMPLETAMENTE ERRADOS, COM DIVERSOS "GATOS FINANCEIROS", INCLUINDO:
-1. ALTERAÇÃO UNILATERAL E ARBITRÁRIA DA QUANTIDADE DE PARCELAS: A devedora combinou nos áudios/mensagens uma quantidade X de parcelas (ex: 9x de R$ 1.700,00 ou 5x de R$ 1.700,00), mas na hora de cobrar ou na planilha a credora Estela 22 passou e exigiu 12x de R$ 1.700,00, inserindo 3 parcelas fictícias e cobrando milhares de reais a mais indevidamente!
-2. SUPRESSÃO DE AMORTIZAÇÕES: A devedora quitou ou fez pagamentos substanciais, mas Estela 22 tratou como se fosse apenas "juros / rolagem", continuando a cobrar juros cheios sobre saldos principais que já deveriam estar total ou parcialmente amortizados.
-3. COBRANÇA DE DÍVIDAS JÁ DECLARADAS QUITADAS: Em 25/03/2025 Estela 22 declarou expressamente no WhatsApp "12998+17002=30.000 Tudo pago", mas na planilha que enviou cobrou "Capital de terceiros: R$ 30.000 a vencer + R$ 12.863 vencido = R$ 42.863", admitindo no rodapé da própria planilha que os números não foram auditados e tinham inconsistências.
-4. COBRANÇA EM DUPLICIDADE E JUROS SOBRE JUROS (ANATOCISMO DA "BOLA DE NEVE"):
+1. ALTERAÇÃO UNILATERAL E ARBITRÁRIA DA QUANTIDADE DE PARCELAS: A devedora combinou nos áudios/mensagens uma quantidade X de parcelas (ex: 9x de R$ 2.596,00 ou 10x de R$ 1.700,00), mas na hora de cobrar Estela 22 exigiu 12x, inserindo parcelas fictícias e cobrando milhares de reais a mais indevidamente!
+2. SUPRESSÃO DE AMORTIZAÇÕES: A devedora quitou ou fez pagamentos substanciais (inclusive em 2026), mas Estela 22 tratou como se fosse apenas "juros / rolagem", continuando a cobrar juros cheios sobre saldos principais que já deveriam estar total ou parcialmente amortizados.
+3. COBRANÇA DE DÍVIDAS JÁ DECLARADAS QUITADAS: Em 25/03/2025 Estela 22 declarou expressamente no WhatsApp "12998+17002=30.000 Tudo pago", mas prosseguiu cobrando juros mensais perpétuos de R$ 2.000,00 nas mensagens de 2025 e 2026.
+4. COBRANÇA EM DUPLICIDADE, ROLAGENS DE 2026 E JUROS SOBRE JUROS (ANATOCISMO DA "BOLA DE NEVE"):
 O ACORDO PACTUADO ENTRE AS PARTES ERA DE JUROS SIMPLES LINEARES DE 5% AO MÊS (pro rata die de 0,1667% ao dia sobre o saldo remanescente, sem juros sobre juros).
-Estela 22 desrespeitou o acordo de 5% a.m. e rolou continuamente saldos remanescentes não pagos de meses anteriores somando com juros mensais de R$ 2.000 ("juros de capital emprestado") e R$ 300 ("juros utilização Bradesco"), faturas de cartões de crédito e parcelas de terceiros (Jhony 21x de 6.600, Vagner 10x de 3.200, Pan 12x de 2.500), aplicando taxas arbitrárias de 6% a 10% e capitalizando nova incidência de juros sobre toda a soma unificada (juros sobre juros em bola de neve). Estela acumulou mais de R$ 108.665,59 apenas em juros compostos da bola de neve e atrasados rolados!
-
-${planilhaFinanceira ? `
-⚠️ ATENÇÃO MÁXIMA — PLANILHA DE COBRANÇA UNILATERAL ENVIADA POR ESTELA 22 (${planilhaFinanceira.fileName}):
-Esta planilha NÃO foi feita pela devedora; foi elaborada por ESTELA 22 para tentar justificar a cobrança extorsiva de R$ 224.419,59:
-- Total Pago Reconhecido pela Credora: R$ ${planilhaFinanceira.totalPaid?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-- Total Vencido Alegado por Estela 22: R$ ${planilhaFinanceira.totalOverdue?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-- Saldo Total Alegado por Estela 22: R$ ${planilhaFinanceira.totalBalance?.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) || '0,00'}
-Operações Lançadas por Estela 22 na Planilha:
-${(planilhaFinanceira.loans || []).map(l => `• ${l.operation}: Pago R$ ${l.paid} | Vencido R$ ${l.overdue} | A vencer R$ ${l.toMature} | Saldo R$ ${l.balance} ${l.notes ? `(Obs: ${l.notes})` : ''}`).join('\n')}
-
-SUA TAREFA PERICIAL É COMPARAR CADA UMA DESSAS OPERAÇÕES CONTRA O QUE REALMENTE CONSTA NAS MENSAGENS E ÁUDIOS, DESMASCARANDO OS "GATOS FINANCEIROS", AS PARCELAS AUMENTADAS INDEVIDAMENTE E AS AMORTIZAÇÕES IGNORADAS!
-` : ''}
+PROIBIÇÃO ABSOLUTA: NUNCA utilize números de planilhas unilaterais enviadas por Estela 22 — baseie 100% da análise EXCLUSIVAMENTE em mensagens de texto do WhatsApp, áudios transcritos e comprovantes bancários validados desde a 1ª mensagem em 20/05/2020 até 09/12/2026 (incluindo todos os eventos, pagamentos e confissões de 2026).
 
 DADOS HISTÓRICOS EXTRAÍDOS DO WHATSAPP (MENSAGENS, ÁUDIOS E COMPROVANTES):
 MENSAGENS E ÁUDIOS:
@@ -383,7 +371,7 @@ REGRA OBRIGATÓRIA: Destaque cada empréstimo em que a credora negociou X parcel
 ` : ''}
 
 ${emprestimosDetectadosNosTextos && emprestimosDetectadosNosTextos.length > 0 ? `
-CONTRATOS E MÚTUOS EXTRAÍDOS DIRETAMENTE DOS DIÁLOGOS DE TEXTO DO WHATSAPP (2021 A 2026):
+CONTRATOS E MÚTUOS EXTRAÍDOS DIRETAMENTE DOS DIÁLOGOS DE TEXTO E ÁUDIOS DO WHATSAPP (2020 A 09/12/2026):
 ${JSON.stringify(emprestimosDetectadosNosTextos, null, 2)}
 ` : ''}
 
@@ -406,31 +394,22 @@ INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
    - Casos onde ela alterou o número de parcelas (ex: de 9x para 12x de 1.700 no Sofisa/consignado, ou qualquer outro empréstimo).
    - Casos onde empréstimos foram quitados ou amortizados e ela continuou cobrando ou esticou parcelas na planilha.
    - Lançamentos duplicados ou valores fictícios incluídos no "Capital de terceiros" ou cartões.
-3. Confronto Oficial: Planilha da Credora vs. Realidade Apurada:
-   - Monte um comparativo para cada operação: Valor cobrado na planilha vs. Valor real devido/quitado vs. Diferença indevida (Gato).
-4. Auditoria Detalhada de Renegociações, Amortizações e Lançamentos de Parcelas:
-   - Identifique com riqueza de detalhes todas as negociações e renegociações de parcelas.
+3. Confronto Probatório (100% Conversas, Áudios e Comprovantes — ZERO Planilha da Credora):
+   - Confronte o valor originalmente pactuado nas conversas/áudios vs. o que foi cobrado mês a mês no WhatsApp até 09/12/2026, detalhando todas as diferenças indevidas.
+4. Auditoria Detalhada de Renegociações, Amortizações e Lançamentos de Parcelas (2020–2026):
+   - Identifique com riqueza de detalhes todas as negociações e renegociações de parcelas (inclusive 2026: refinanciamento BB 03/03/2026 e Empréstimo Compulsório Março 03/04/2026).
    - QUANTIDADE DE PARCELAS ACORDADAS originalmente para cada empréstimo e valor de cada parcela.
    - QUANTIDADE DE PARCELAS REALMENTE PAGAS do mesmo empréstimo com as DATAS ESPECÍFICAS de cada lançamento.
-   - Casos onde a credora forçou renegociações unilaterais de atrasos somando juros ao capital (bola de neve).
+   - Casos onde a credora forçou rolagens unilaterais somando atrasados e juros ao capital (bola de neve).
 5. Veredito final e Explicação da Taxa Acordada de 5% ao Mês:
-   - A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos e veredito pericial.
-   - 1. Como a Taxa de 5% ao Mês foi Implementada nos Cálculos:
-     Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia.
-     Juro Moratório Acordado = Valor da Parcela × (0,05 / 30) × Dias de Atraso.
-     Total de Juros Moratórios Acordados (5% a.m. linear sobre 14 atrasos): R$ 11.750,00.
-   - 2. Como Estela Criou a "Bola de Neve" e o Anatocismo Usando os 5%:
-     Nos atrasos, Estela somava juros arbitrários diretamente ao capital e cobrava novos juros sobre juros no mês seguinte (efeito bola de neve).
-     • Montante bruto cobrado por Estela em atrasados e rolagens: R$ 113.365,59.
-     • Juros moratórios acordados devidos (5% a.m. pro rata die): R$ 11.750,00.
-     • Anatocismo da Bola de Neve Expurgado (Líquido): R$ 101.615,59 (ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha).
+   - A taxa acordada de 5% ao mês (5% a.m. linear simples) foi integralmente implementada em todo o sistema de cálculos e veredito pericial (Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia, sem juros sobre juros).
    - ATENÇÃO: NÃO calcular e NÃO incluir restituição em dobro nos cálculos nem no veredito pericial.
-   - Total real emprestado vs. Total comprovadamente pago.
+   - Total real emprestado vs. Total comprovadamente pago (2020 até 09/12/2026).
    - Saldo final recalculado sem os gatos financeiros.
    - Demonstração se a devedora já quitou e tem direito à restituição de valores pagos a mais.
-6. Avaliação Exaustiva dos Contratos e Mútuos Extraídos dos Textos (2021 a 2026):
-   - Avalie detalhadamente todos os contratos de mútuo pactuados nos diálogos desde 2021 até 2026 (incluindo contratos de 2021, consignado de 4.600 de 2023, Banco Pan de 16k, Rozi 4k, Sofisa 10k, Rozi 50k, repasse indevido do contrato de terceiros Jhony de 100k, e mútuos diretos de 2025/2026).
-   - Incorpore ao diagnóstico pericial todos os lançamentos de mútuo e declarações de amortização que constam nas mensagens, fundamentando cada ponto com datas e valores.
+6. Avaliação Exaustiva dos Contratos e Mútuos Extraídos dos Textos e Áudios (2020 até 09/12/2026):
+   - Avalie detalhadamente toda a linha do tempo desde a 1ª mensagem em 20/05/2020 até 09/12/2026, incluindo TODOS os contratos, pagamentos e confissões de 2026 (ex.: Vagner 20k, NuPJ 3.2k, Banco Pan 4k, pagamentos de abril/2026 R$ 23.000, confissão em áudio de 25/04/2026 e 19/09/2026, recobrança NuPJ em out–nov/2026).
+   - Incorpore ao diagnóstico pericial todos os lançamentos e declarações que constam nas mensagens e áudios, fundamentando cada ponto com datas e valores.
 
 Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
 {
@@ -444,10 +423,10 @@ Retorne EXCLUSIVAMENTE um JSON com esta estrutura:
   "valor_pago_a_mais_a_restituir": 0.00,
   "valor_restante_a_pagar": 0.00,
   "total_gatos_financeiros_expurgados": 0.00,
-  "total_anatocismo_expurgado": 108665.59,
-  "anatocismo_liquido_expurgado": 101615.59,
+  "total_anatocismo_expurgado": 0.00,
+  "anatocismo_liquido_expurgado": 0.00,
   "taxa_juros_efetiva_mensal": 5.00,
-  "diagnostico_pericial": "Parecer forense minucioso expondo os gatos financeiros, parcelas alteradas e a desconstituição da planilha de cobrança de Estela 22...",
+  "diagnostico_pericial": "Parecer forense minucioso (2020 até 09/12/2026) baseado exclusivamente nas conversas, áudios e comprovantes...",
   "gatos_financeiros_detectados": [
     {
       "titulo": "Nome do Gato Financeiro / Irregularidade",
