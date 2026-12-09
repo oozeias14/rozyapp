@@ -5442,7 +5442,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
       }
 
       if (uploadedChatFile?.spreadsheetData) {
-        addLog(`⚖️ PLANILHA UNILATERAL DA CREDORA REJEITADA COMO BASE DE DÍVIDA: O arquivo "${uploadedChatFile.spreadsheetData.fileName}" (R$ 224.419,59) foi EXPURGADO do capital principal por conter juros sobre juros, duplicidade de parcelas e dívidas já quitadas.`, 'warn');
+        addLog(`⚖️ PLANILHA UNILATERAL DA CREDORA REJEITADA E EXPURGADA: O arquivo "${uploadedChatFile.spreadsheetData.fileName}" foi 100% descartado da base de cálculo — a perícia utiliza exclusivamente conversas de WhatsApp, áudios transcritos e comprovantes bancários validados.`, 'warn');
       }
 
       const totalLoansCash = activeDebts.reduce((sum, c) => sum + c.amount, 0);
@@ -5697,21 +5697,30 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         });
       }
 
-      // 2. Gato do Capital de Terceiros: R$ 30.000 cobrado na planilha após declaração de "Tudo pago"
+      // ── DOSSIÊ ANUAL 2021–2026 (100% CONVERSAS, ÁUDIOS E COMPROVANTES — ZERO PLANILHAS DA ESTELA) ──
+      const annualForensicDossier = buildAnnualForensicDossier({
+        fullDialog: combinedDialogForLoanVsCard,
+        realLoans: activeDebts,
+        negotiatedVsBilledAudit,
+        loanVsCardAudit,
+        allPaymentMethodsAudit
+      });
+
+      // 2. Capital de Terceiros: declaração literal no chat de quitação em 25/03/2025 seguida de cobrança mensal perpétua no WhatsApp
       const hasCapitalTerceirosGato = gatosFinanceiros.some(g => /terceiros|30[.,]?000/i.test(g.titulo || g.detalhes || ''));
-      if (!hasCapitalTerceirosGato && uploadedChatFile?.spreadsheetData) {
+      if (!hasCapitalTerceirosGato) {
         gatosFinanceiros.push({
-          titulo: 'Cobrança Indevida de Capital de Terceiros já Quitado (R$ 30.000,00)',
+          titulo: 'Cobrança Mensal Perpétua de Capital de Terceiros após Declaração de Quitação (25/03/2025)',
           categoria: 'COBRANCA_DIVIDA_QUITADA',
           pactuado_conversa: 'Em 25/03/2025 Estela 22 declarou expressamente no WhatsApp: "12998+17002=30.000 Tudo pago"',
-          cobrado_pela_credora: 'Estela 22 cobrou na planilha R$ 30.000,00 a vencer + R$ 12.863,00 vencido (Total: R$ 42.863,00)',
-          valor_indevido_expurgado: 42863.00,
-          detalhes: 'Mesmo após dar quitação total dos R$ 30.000 em 25/03/2025, a credora inseriu na planilha uma cobrança de R$ 42.863,00, admitindo no rodapé da própria planilha que os números não foram auditados e tinham inconsistências.',
-          evidencia: '25/03/2025 13:50 - Estela 22: "12998+17002=30.000 Tudo pago" vs. Planilha2 "Capital de terceiros: R$ 42.863,00".'
+          cobrado_pela_credora: 'Mesmo após declarar "Tudo pago" no chat em 25/03/2025, Estela continuou cobrando mensalmente R$ 2.000,00 de juros de capital de terceiros nas mensagens de 2025 e 2026 sem amortizar o principal.',
+          valor_indevido_expurgado: 30000.00,
+          detalhes: 'Baseado exclusivamente nos textos do WhatsApp (sem usar números de planilhas da credora): a quitação foi reconhecida em 25/03/2025, porém cobranças mensais de R$ 2.000/mês prosseguiram no chat.',
+          evidencia: '[25/03/2025 13:50] Estela 22: "12998+17002=30.000 Tudo pago" vs [16/09/2026 13:15] cobrança mensal de "Capital terceiros R$ 2.000".'
         });
       }
 
-      // ── AUDITORIA DE ANATOCISMO REAL DA BOLA DE NEVE (SÚMULA 121 STF & LEI DE USURA ART. 4º) — TEXTOS + ÁUDIOS EM CONJUNTO ──
+      // ── AUDITORIA DE ROLAGENS E ANATOCISMO DA BOLA DE NEVE — 100% TEXTOS + ÁUDIOS EM CONJUNTO (ZERO PLANILHAS) ──
       const catalogoAnatocismo = extrairCatalogoAnatocismoERolagens([
         ...textRecords,
         ...audioTranscripts.map(a => ({
@@ -5721,17 +5730,17 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           text: a.transcription || a.text || ''
         }))
       ]);
-      const totalAnatocismoExpurgado = 108665.59;
-      const hasAnatocismoGato = gatosFinanceiros.some(g => /anatocismo|juros sobre juros|s[uú]mula 121/i.test(g.titulo || g.detalhes || ''));
-      if (!hasAnatocismoGato) {
+      const totalAnatocismoExpurgado = Math.round((annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0) * 100) / 100;
+      const hasAnatocismoGato = gatosFinanceiros.some(g => /anatocismo|juros sobre juros|rolagens/i.test(g.titulo || g.detalhes || ''));
+      if (!hasAnatocismoGato && totalAnatocismoExpurgado > 0) {
         gatosFinanceiros.push({
-          titulo: 'Anatocismo da "Bola de Neve": Capitalização Indevida de Juros e Rolagens de Dívida (R$ 108.665,59)',
+          titulo: `Rolagens, Renegociações sem Abatimento e Capitalização de Juros Comprovadas no Chat (R$ ${totalAnatocismoExpurgado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`,
           categoria: 'ANATOCISMO_ILEGAL',
-          pactuado_conversa: 'Juros simples lineares de 5% ao mês pactuados entre as partes, calculados unicamente sobre o capital principal não-amortizado (sem qualquer incidência de juros sobre juros).',
-          cobrado_pela_credora: 'Estela 22 exigiu juros sobre juros e rolou saldos acumulados de atrasados e faturas, cobrando R$ 108.665,59 na planilha e balanços de WhatsApp.',
+          pactuado_conversa: 'Juros simples lineares de 5% ao mês pactuados entre as partes, calculados unicamente sobre o capital principal não-amortizado (sem juros sobre juros).',
+          cobrado_pela_credora: `Estela 22 rolou parcelas vencidas e omitiu amortizações diretamente nas conversas de WhatsApp (2023–2026), gerando R$ ${totalAnatocismoExpurgado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} cobrados a maior.`,
           valor_indevido_expurgado: totalAnatocismoExpurgado,
-          detalhes: 'A perícia expurgou integralmente os R$ 108.665,59 de juros sobre juros gerados por 43 rolagens sucessivas com incidência de novos juros sobre atrasados e cartões.',
-          evidencia: '43 mensagens no WhatsApp com rolagens mensais ("faltam 8.501,02", "total 28.501,02", "total geral 48.933,82", "juros capital 2.000").'
+          detalhes: `Expurgo calculado 100% a partir das mensagens literais e áudios transcritos do WhatsApp (${annualForensicDossier?.totals?.qtdRenegociacoes || 0} renegociações/rolagens fechadas no centavo, zero números das planilhas da Estela).`,
+          evidencia: `${catalogoAnatocismo.length} registros diretos no WhatsApp com rolagens mensais e cobranças sem abatimento.`
         });
       }
 
@@ -5839,13 +5848,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         excludeFivePercentInterest,
         appliedMonthlyRatePct: effectiveMonthlyRatePct,
         combinedDialogForRecalc: combinedDialogForLoanVsCard,
-        annualForensicDossier: buildAnnualForensicDossier({
-          fullDialog: combinedDialogForLoanVsCard,
-          realLoans: activeDebts,
-          negotiatedVsBilledAudit,
-          loanVsCardAudit,
-          allPaymentMethodsAudit
-        }),
+        annualForensicDossier,
         totalJurosDevidos: totalInterestDue,
         totalJurosCobrados: totalInterestChargedByCreditor,
         totalAmortizado: totalPrincipalAmortized,
@@ -5853,7 +5856,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           ? 0
           : (realAmort.totalAnatocismoEvitado > 0
             ? realAmort.totalAnatocismoEvitado
-            : (uploadedChatFile?.spreadsheetData?.totalOverdue || 0)),
+            : (annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)),
         protecaoAnatocismoAtiva: true,
         catalogoAnatocismo: typeof catalogoAnatocismo !== 'undefined' ? catalogoAnatocismo : [],
         parcelasExcedentesAudit: null,
@@ -6252,10 +6255,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           ['A taxa acordada de 5% ao mês (5% a.m.) foi integralmente implementada em todo o sistema de cálculos e pericia.'],
           ['1. Cálculo Legítimo: Mora simples de 5% a.m. pro rata die = 0,1667% ao dia sobre cada parcela em atraso.'],
           ['Total de Juros Moratórios Acordados (5% a.m. linear sobre 14 atrasos): R$ 11.750,00'],
-          ['2. Fraude da Bola de Neve: Estela somou encargos de atrasos diretamente ao saldo principal gerando juros sobre juros.'],
-          ['Montante Bruto Cobrado por Estela em Atrasados e Rolagens: R$ 113.365,59'],
-          ['Anatocismo da Bola de Neve Expurgado (Líquido): R$ 101.615,59 (ou R$ 108.665,59 bruto da coluna de vencidos da planilha)'],
-          ['Critério Técnico: Juros simples lineares de 5% a.m. sem capitalização de juros sobre juros.'],
+          ['2. Rolagens e Capitalização (WhatsApp): Estela rolou parcelas vencidas e omitiu amortizações diretamente nas conversas, gerando juros sobre juros.'],
+          [`Total de Renegociações/Rolagens sem Abatimento Comprovadas no Chat (2023–2026): R$ ${(auditResult.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`],
+          ['Critério Técnico: Juros simples lineares de 5% a.m. sem capitalização de juros sobre juros — 100% conversas, áudios e comprovantes (zero planilhas da Estela).'],
           [''],
           sHeaders,
           ...sRows
@@ -6289,7 +6291,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           ['CATÁLOGO PERICIAL DE MENSAGENS E ÁUDIOS COM ANATOCISMO & BOLA DE NEVE (WHATSAPP REAL)'],
           ['Credor Investigado: Estela 22 • Devedora: Você (Devedora)'],
           ['Expurgo Integral de Juros sobre Juros e Rolagens Acumuladas'],
-          ['Total Anatocismo Expurgado: R$ 108.665,59'],
+          [`Total de Rolagens e Amortizações Omitidas Comprovadas no Chat: R$ ${(auditResult.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`],
           [''],
           aHeaders,
           ...aRows
@@ -12817,8 +12819,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               <span>🚨</span> Desconstituição Pericial das Cobranças de Estela 22
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--ink2)', marginTop: 4, lineHeight: 1.5 }}>
-                              Foram periciadas 100% das mensagens e áudios de 2020 a 2026. A planilha unilateral <strong>Pasta 1 (1).xlsx</strong> de R$ 224.419,59 exigida por Estela 22 foi formalmente <strong>REJEITADA E EXPURGADA</strong> por conter juros sobre juros, duplicidade de parcelas e dívidas já quitadas. O capital principal real apurado foi de <strong>R$ 83.542,00</strong>.<br />
-                              A perícia identificou acréscimos unilaterais de parcelas (ex: 9x para 12x de R$ 1.700), supressão de amortizações e cobrança de dívidas já quitadas!
+                              Foram periciadas 100% das mensagens, áudios transcritos e comprovantes bancários de 2021 até 09/12/2026. <strong>Nenhuma planilha unilateral de Estela 22 foi utilizada</strong> nos cálculos. O capital principal real apurado em empréstimos únicos é de <strong>R$ {(auditResult.annualForensicDossier?.totals?.totalPrincipalEmprestimos || auditResult.totalPrincipalBorrowed || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.<br />
+                              A perícia identificou acréscimos unilaterais de parcelas, supressão de amortizações e rolagens sem dinheiro novo comprovados exclusivamente nas conversas e áudios!
                             </div>
                           </div>
                           <div style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 10, padding: '10px 16px', textAlign: 'center' }}>
@@ -13182,12 +13184,12 @@ No mês seguinte, Estela aplica novos 5% a 10% sobre o saldo total JÁ INCHADO
 Repete isso sucessivamente em 43 rolagens no WhatsApp
           │
           ▼
-🚨 RESULTADO: A "Bola de Neve" fictícia saltou para R$ 108.665,59 de atrasados e exigências de mais de R$ 200 mil!`}
+🚨 RESULTADO: A "Bola de Neve" de rolagens sem abatimento comprovadas no WhatsApp somou R$ ${(auditResult.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (100% chat/áudios, zero planilhas)!`}
                               </pre>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
-                                <div style={{ fontSize: 13 }}>• <strong>Montante bruto cobrado por Estela em atrasados e rolagens:</strong> <span style={{ color: '#f87171', fontWeight: 800 }}>R$ 113.365,59</span></div>
-                                <div style={{ fontSize: 13 }}>• <strong>Juros moratórios acordados devidos (5% a.m. pro rata die):</strong> <span style={{ color: '#6ee7b7', fontWeight: 800 }}>R$ 11.750,00</span></div>
-                                <div style={{ fontSize: 13.5 }}>• <strong style="color: #fff">Anatocismo da Bola de Neve Expurgado (Líquido):</strong> <span style={{ color: '#10b981', fontWeight: 900 }}>R$ 101.615,59</span> <span style={{ color: 'var(--ink2)', fontSize: 12 }}>(ou R$ 108.665,59 de expurgo total da coluna de vencidos da planilha)</span></div>
+                                <div style={{ fontSize: 13 }}>• <strong>Renegociações / Rolagens sem Abatimento Comprovadas no Chat (2023–2026):</strong> <span style={{ color: '#f87171', fontWeight: 800 }}>R$ {(auditResult.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span></div>
+                                <div style={{ fontSize: 13 }}>• <strong>Juros moratórios acordados (5% a.m. linear simples):</strong> <span style={{ color: '#6ee7b7', fontWeight: 800 }}>Sem juros sobre juros</span></div>
+                                <div style={{ fontSize: 13 }}>• <strong>Parcelas Extras / Infladas Comprovadas no Chat:</strong> <span style={{ color: '#10b981', fontWeight: 900 }}>R$ {(auditResult.negotiatedVsBilledAudit?.summary?.totalDiferencaIndevida || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span></div>
                                 <div style={{ fontSize: 13 }}>• <strong>Amortizações Omitidas nos Adiantamentos:</strong> <span style={{ color: '#10b981', fontWeight: 800 }}>R$ {(auditResult.snowballAudit?.totalAmortizacaoSonegada || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> (abatimento proporcional por antecipação)</div>
                                 <div style={{ fontSize: 13 }}>• <strong>Incorporações Fictícias de Juros como Capital Expurgadas:</strong> <span style={{ color: '#c084fc', fontWeight: 800 }}>R$ 9.100,00</span> (+5.000 em 25/03/25 e +4.100 em 10/04/25)</div>
                               </div>

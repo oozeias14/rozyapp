@@ -1205,63 +1205,70 @@ function buildRaioX2026Sheet(wb, dossier) {
   const a26 = dossier?.audit2026Summary;
   if (!a26) return;
 
-  const p5 = a26.planilha5Estela;
   const t26 = a26.totaisAuditados2026;
-  const widths = [38, 22, 56, 18];
-  const ws = setupSheet(wb, 'Raio-X 2026 (Planilha5)', COLORS.crimsonDark, widths, 5);
+  const widths = [18, 18, 34, 58, 18];
+  const ws = setupSheet(wb, 'Raio-X 2026 (Chat e Áudios)', COLORS.emeraldDark, widths, 5);
 
   addBanner(
     ws,
-    `RAIO-X COMPLETO DE 2026 (JAN–DEZ/2026 ATÉ ${a26.dataCorteBr}) — PLANILHA5 × AUDITORIA REAL`,
-    `Empréstimos Novos: R$ ${fmtMoneyText(t26.totalPrincipalNovo2026)} • Pagamentos Reais 2026 (${t26.qtdPagamentosReais2026}): R$ ${fmtMoneyText(t26.totalPagoReal2026)} • Exigido Planilha5: R$ ${fmtMoneyText(p5.totalExigidoEstela2026)}`,
+    `RAIO-X COMPLETO DE 2026 (JAN–DEZ/2026 ATÉ ${a26.dataCorteBr}) — 100% CONVERSAS, ÁUDIOS E COMPROVANTES`,
+    `Empréstimos Novos (${t26.qtdEmprestimosNovosReais}): R$ ${fmtMoneyText(t26.totalPrincipalNovo2026)} • Pagamentos Reais 2026 (${t26.qtdPagamentosReais2026} em ${t26.qtdMesesComPagamento2026} meses): R$ ${fmtMoneyText(t26.totalPagoReal2026)} • ZERO planilhas da Estela`,
     widths.length
   );
 
   addCalloutBox(
     ws,
-    `CONFRONTO PLANILHA5 (${p5.fonte})`,
-    `Despesas fev–nov/26: R$ ${fmtMoneyText(p5.totalDespesasLancadasAno)} | Pago reconhecido Estela: R$ ${fmtMoneyText(p5.totalPagoReconhecidoEstela)} | Atrasado alegado: R$ ${fmtMoneyText(p5.totalEmAtrasoAlegado)} | A vencer: R$ ${fmtMoneyText(p5.totalAVencerAlegado)}. ${p5.observacaoConciliacao}`,
+    'CRITÉRIO PROBATÓRIO EXCLUSIVO — EXPURGO TOTAL DAS PLANILHAS DA ESTELA',
+    a26.avisoExpurgoPlanilhas,
     widths.length,
-    COLORS.amberLight,
-    COLORS.amberBorder,
-    COLORS.amberDark
+    COLORS.emeraldLight,
+    COLORS.emeraldBorder,
+    COLORS.emeraldDark
   );
 
-  addSectionBar(ws, '1. ERROS, DUPLICIDADES E PARCELAS ALÉM DO PRAZO NA PLANILHA5 (2026)', widths.length, COLORS.crimsonDark);
-  addTableHeader(ws, ['Contrato (2026)', 'Tipo de Irregularidade', 'Detalhamento Verificado', 'Indevido (R$)'], ['left', 'center', 'left', 'right']);
+  addSectionBar(ws, '1. FATOS, CONFISSÕES E IRREGULARIDADES DE 2026 COMPROVADOS EM CHAT E ÁUDIOS', widths.length, COLORS.crimsonDark);
+  addTableHeader(ws, ['Data (2026)', 'Fonte da Prova', 'Contrato / Fato Comprovado', 'Detalhamento e Evidência Literal', 'Valor / Impacto (R$)'], ['center', 'center', 'left', 'left', 'right']);
 
-  (a26.irregularidadesPlanilha5 || []).forEach((item, idx) => {
+  (a26.fatosComprovadosChatAudios2026 || []).forEach((item, idx) => {
+    const isPag = item.tipo === 'PAGAMENTOS_REAIS_CONFIRMADOS';
     addDataRow(
       ws,
-      [item.contrato, item.tipo.replace(/_/g, ' '), item.detalhe, num(item.valorIndevido)],
+      [
+        item.dataBr,
+        item.fonte,
+        item.contrato,
+        `${item.detalhe} | Prova: ${item.evidenciaLiteral}`,
+        item.valorImpacto > 0 ? num(item.valorImpacto) : 'Confissão'
+      ],
       widths,
-      { zebra: idx % 2 === 1, currencyCols: [4], centerCols: [2], boldCols: [1, 4], colorByCol: { 4: COLORS.crimsonDark } }
+      {
+        zebra: idx % 2 === 1,
+        currencyCols: item.valorImpacto > 0 ? [5] : [],
+        centerCols: [1, 2],
+        boldCols: [1, 3, 5],
+        colorByCol: { 5: isPag ? COLORS.emeraldDark : COLORS.crimsonDark }
+      }
+    );
+  });
+
+  ws.addRow([]);
+  addSectionBar(ws, '2. PAGAMENTOS MENSAIS COMPROVADOS DE 2026 (COMPROVANTES, TEXTOS E ÁUDIOS)', widths.length, COLORS.emeraldDark);
+  addTableHeader(ws, ['Mês/Ano', 'Qtd Pagamentos', 'Alocado Empréstimos (R$)', 'Alocado Cartões (R$)', 'Total Pago no Mês (R$)'], ['left', 'center', 'right', 'right', 'right']);
+  (a26.pagamentosMensais2026 || []).forEach((pm, idx) => {
+    addDataRow(
+      ws,
+      [pm.monthLabel, pm.qtdPagamentos, num(pm.totalEmprestimos), num(pm.totalCartoes), num(pm.totalMes)],
+      widths,
+      { zebra: idx % 2 === 1, currencyCols: [3, 4, 5], centerCols: [2], boldCols: [1, 5], colorByCol: { 3: COLORS.emeraldDark, 4: COLORS.amberDark } }
     );
   });
 
   addDataRow(
     ws,
-    ['TOTAL ERROS/DUPLICIDADES PLANILHA5 (2026)', '', 'Além de juros perpétuos e sobretaxas de rolagem abaixo', num(t26.totalErrosDuplicidadesPlanilha5)],
+    ['TOTAL REAL PAGO EM 2026 (100% COMPROVADO)', t26.qtdPagamentosReais2026, num(t26.totalPagoEmprestimos2026), num(t26.totalPagoCartoes2026), num(t26.totalPagoReal2026)],
     widths,
-    { currencyCols: [4], isTotal: true, colorByCol: { 4: COLORS.crimsonDark } }
+    { currencyCols: [3, 4, 5], centerCols: [2], isTotal: true, colorByCol: { 3: COLORS.emeraldDark, 5: COLORS.emeraldDark } }
   );
-
-  ws.addRow([]);
-  addSectionBar(ws, '2. JUROS PERPÉTUOS COBRADOS EM 2026 (SEM ABATER CAPITAL)', widths.length, COLORS.amberDark);
-  addTableHeader(ws, ['Rubrica Perpétua', 'Cobrado 2026 (R$)', 'Pago Reconhecido / Atrasado / A Vencer', 'A Vencer Alegado (R$)'], ['left', 'right', 'left', 'right']);
-  (a26.jurosPerpetuos2026 || []).forEach((jp, idx) => {
-    addDataRow(
-      ws,
-      [
-        jp.item,
-        num(jp.cobrado2026),
-        `Pago: R$ ${fmtMoneyText(jp.pagoReconhecido)} | Atrasado: R$ ${fmtMoneyText(jp.atrasadoAlegado)} | ${jp.obs}`,
-        num(jp.aVencerAlegado)
-      ],
-      widths,
-      { zebra: idx % 2 === 1, currencyCols: [2, 4], boldCols: [1, 2], colorByCol: { 2: COLORS.crimsonDark, 4: COLORS.crimsonDark } }
-    );
-  });
 }
 
 /**

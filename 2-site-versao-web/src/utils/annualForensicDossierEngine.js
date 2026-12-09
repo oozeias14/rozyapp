@@ -605,7 +605,7 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       totalDepoisNominal: 27000.00,
       diferencaNominal: 3189.00,
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
-      provaExecucao: 'Confirmado nas tabelas mensais da Estela e na Planilha5 (26/11/2026): 1/10 (25/03), 2/10 (25/04) ... até 8/10 (25/11), com duplicação da parcela 7/10 em 25/09 e 25/10 (+R$ 2.700 extras) e cobrança simultânea dos atrasados de Fev (R$ 7.070).',
+      provaExecucao: 'Confirmado nos textos mensais da Estela no WhatsApp (03/03/2026 19:49, 16/09/2026 13:15 e 03/10/2026 05:16), cobrando mensalmente parcelas de R$ 2.700,00.',
       calculoVerificado: true,
       evidenciaLiteral: '[03/03/2026 19:29] Estela: "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei pq nao entrou" | [03/03/2026 19:49] Estela: "3640x1= 3640 | 2700x2=5400 | 2790x6=16740 | Proposta 10x de 2.700,00"'
     });
@@ -631,12 +631,12 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'R$ 25.780,00 (3 contratos) − R$ 1.969,00 (confessados sem amortizar) = R$ 23.811,00 | Estela cobrou R$ 27.000,00 (desconto dado: R$ 0,00) → Indevido: R$ 3.189,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
-      explicacaoDetalhada: 'CONFISSÃO ESCRITA DA PRÓPRIA ESTELA (03/03/2026 19:29): "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei". Além de omitir a amortização desses R$ 1.969,00, unificou 6 parcelas futuras cheias de R$ 2.790 (do empréstimo de R$ 19.000) sem desconto e cobrou R$ 27.000,00 sobre R$ 25.780,00 (+R$ 1.220,00 extras). Ainda na Planilha5 (26/11/2026), repetiu a parcela 7/10 em set e out/26.',
+      explicacaoDetalhada: 'CONFISSÃO ESCRITA DA PRÓPRIA ESTELA (03/03/2026 19:29): "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei". Além de omitir a amortização desses R$ 1.969,00, unificou 6 parcelas futuras cheias de R$ 2.790 (do empréstimo de R$ 19.000) sem desconto e cobrou R$ 27.000,00 sobre R$ 25.780,00 (+R$ 1.220,00 extras).',
       evidenciaLiteral: '[03/03/2026 19:29] Estela: "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei pq nao entrou" | [03/03/2026 19:49] "Proposta 10x de 2.700,00"'
     });
   }
 
-  // ── 7. ABRIL/2026 (03/04/2026): "Empréstimo Compulsório Março" (Rolagem R$ 28.500 -> R$ 41.400 em 3 contratos para cobrir cartões/atrasados Fev–Mar 2026) ──
+  // ── 7. ABRIL/2026 (03/04/2026): "Empréstimo Compulsório Março" (Rolagem R$ 28.500 -> R$ 41.400 em 3 contratos — 100% comprovado no chat 03/04/2026 12:05) ──
   const hit2026AbrCompulsorio = hasMsg('2026-04-03', /empr[eé]stimo\s+compuls[oó]rio|17\.?500[\s\S]{0,60}bradesco\s+prime|28\.?500/i);
   if (hit2026AbrCompulsorio) {
     const origemCompulsorio2026 = [
@@ -659,9 +659,9 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       valorRenegociadoCobradoEstela: 41400.00,
       descontoEfetivamenteDadoEstela: 0.00,
       valorCobradoIndevido: 12900.00, // R$ 41.400,00 cobrados em parcelas − R$ 28.500,00 rolados = R$ 12.900,00 de encargos puros sobre dívida rolada!
-      formulaFechamento: 'Base rolada para cobrir cartões/atrasados fev–mar/26: R$ 17.500 + R$ 6.000 + R$ 5.000 = R$ 28.500,00 | Cobrado em parcelas: R$ 24.800 + R$ 9.600 + R$ 7.000 = R$ 41.400,00 → Sobretaxa/Juros sobre rolagem: R$ 12.900,00 (além de +R$ 3.066,66 lançados a mais na Planilha5 após o fim dos prazos).',
-      deOndePartiu: 'Rolagem unilateral de R$ 28.500,00 criada em 03/04/2026 para cobrir faturas e parcelas atrasadas de fev/mar 2026 (nenhum dinheiro novo entrou na conta da Rozy — Estela lançou os 3 valores em "pagamentos março" na tabela IMG-20260617-WA0548.jpg e cobrou parcelas novas com 40% a 60% de acréscimo!).',
-      comoOcorreu: 'Estela transformou R$ 28.500,00 de atrasados em 3 contratos novos somando R$ 41.400,00 (+R$ 12.900,00). Além disso, na Planilha5 (26/11/2026) ainda lançou 13 parcelas no Bradesco Prime (8/12 + 5 a vencer = +R$ 2.066,66), 8 parcelas na Promissória (7/7 + 1 a vencer = +R$ 1.000,00) e voltou a cobrar 2/6 do Nubank PJ em 03/10/2026 depois de já ter finalizado 6/6 em setembro!',
+      formulaFechamento: 'Base rolada para cobrir cartões/atrasados fev–mar/26 (chat 03/04/2026 12:05): R$ 17.500 + R$ 6.000 + R$ 5.000 = R$ 28.500,00 | Cobrado em parcelas: R$ 24.800 + R$ 9.600 + R$ 7.000 = R$ 41.400,00 → Sobretaxa/Juros sobre rolagem: R$ 12.900,00.',
+      deOndePartiu: 'Rolagem unilateral de R$ 28.500,00 declarada por escrito por Estela em 03/04/2026 às 12:05 para cobrir faturas e parcelas atrasadas de fev/mar 2026 — nenhum dinheiro novo entrou na conta da Rozy, e os 3 valores foram parcelados com 40% a 60% de acréscimo.',
+      comoOcorreu: 'Estela transformou R$ 28.500,00 de atrasados em 3 contratos novos somando R$ 41.400,00 (+R$ 12.900,00). Além disso, no próprio chat de 16/09/2026 (13:15) registrou o Nubank PJ em "6/6" (encerrado), mas em 03/10/2026 (05:16) e no áudio de 07/11/2026 (13:06) voltou a cobrar "2/6 R$ 1.600"!',
       valorMensalAntes: 0,
       parcelasAntes: 'Saldo atrasado de faturas e parcelas fev/mar 2026 = R$ 28.500,00 (sem dinheiro novo)',
       valorMensalDepois: 4666.66,
@@ -670,7 +670,7 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       totalDepoisNominal: 41400.00,
       diferencaNominal: 12900.00,
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
-      provaExecucao: 'Confirmado na tabela oficial de Estela (IMG-20260617-WA0548.jpg) e cobrado mês a mês de abril a novembro/2026 na Planilha5 (Pasta 1 (1).xlsx).',
+      provaExecucao: '100% comprovado nas mensagens diretas do WhatsApp: contratação em 03/04/2026 (12:05), cobrança mensal confirmada em 16/09/2026 (13:15 — Bradesco 6/12, NuPJ 6/6, Promissórias 6/7) e áudio de 07/11/2026 (13:06).',
       calculoVerificado: true,
       evidenciaLiteral: '[03/04/2026 12:05] Estela: "Empréstimo compulsório março | 17.500 Bradesco prime 12x 2066 | 6.000 nubank PJ 6x 1600 | 5.000 promissórias 7x 1.000 | 17500+6000+5000=28.500 Empréstimo para cobrir cartões e empréstimos"'
     });
@@ -693,76 +693,11 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       amortizacaoEfetuada: 0.00,
       amortizacaoOmitidaNominal: 12900.00,
       valorCobradoIndevido: 12900.00,
-      formulaFechamento: 'Base rolada R$ 28.500,00 (sem dinheiro novo) | Cobrado em parcelas R$ 41.400,00 → Sobretaxa de rolagem: R$ 12.900,00 (+R$ 3.066,66 de parcelas além do prazo na Planilha5)',
+      formulaFechamento: 'Base rolada R$ 28.500,00 (sem dinheiro novo — chat 03/04/2026) | Cobrado em parcelas R$ 41.400,00 → Sobretaxa de rolagem: R$ 12.900,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
-      explicacaoDetalhada: 'Rolagem de R$ 28.500,00 de faturas/parcelas de fev–mar/2026 convertida em 3 contratos novos (Bradesco Prime 12x R$ 2.066,66 + NuPJ 6x R$ 1.600 + Promissórias 7x R$ 1.000 = R$ 41.400,00), adicionando R$ 12.900,00 de juros sobre dívida rolada, além de estourar o prazo na Planilha5 (Bradesco 13x/12x e Promissórias 8x/7x).',
+      explicacaoDetalhada: 'Rolagem de R$ 28.500,00 de faturas/parcelas de fev–mar/2026 convertida por Estela (chat 03/04/2026 12:05) em 3 contratos novos (Bradesco Prime 12x R$ 2.066,66 + NuPJ 6x R$ 1.600 + Promissórias 7x R$ 1.000 = R$ 41.400,00), adicionando R$ 12.900,00 de encargos sobre dívida rolada sem entrega de dinheiro novo à Rozy.',
       evidenciaLiteral: '[03/04/2026 12:05] Estela: "17500+6000+5000=28.500 Empréstimo para cobrir cartões e empréstimos"'
-    });
-  }
-
-  // ── 8. JUNHO/2026 (25/06/2026): Rolagem em 3 Cartões ("Pagamentos Maio" R$ 7.112 -> R$ 10.031 em parcelas) ──
-  const hit2026JunCartoes = hasMsg('2026-09-16', /brasil\s*card[\s\S]{0,20}534|renner[\s\S]{0,20}429|caixa[\s\S]{0,20}350/i) || hasMsg('2026-06-17', /resumo\s*de\s*maio\s*e\s*junho/i);
-  if (hit2026JunCartoes) {
-    const origemCartoesMai2026 = [
-      { nome: 'Rolagem 1 — EMPRE Rosi Brasil Card', dataOrigem: '25/06/2026', principalOriginal: 1800.00, condicaoPactuada: '5x R$ 534,00 (= R$ 2.670,00 — +48,3%)', parcelasPagasAntes: 'Rolagem de contas de maio/26 (sem dinheiro novo)', valorPagoAntes: 0.00 },
-      { nome: 'Rolagem 2 — EMPRE Rosi Renner', dataOrigem: '25/06/2026', principalOriginal: 3000.00, condicaoPactuada: '9x R$ 429,00 (= R$ 3.861,00 — 1ª cobrada R$ 530 e Planilha1 lançou 10x!)', parcelasPagasAntes: 'Rolagem de contas de maio/26 (sem dinheiro novo)', valorPagoAntes: 0.00 },
-      { nome: 'Rolagem 3 — EMPRE Rosi Caixa', dataOrigem: '25/06/2026', principalOriginal: 2312.00, condicaoPactuada: '10x R$ 350,00 (= R$ 3.500,00 — Planilha5 lançou 11x: 6/10 + 5 a vencer!)', parcelasPagasAntes: 'Rolagem de contas de maio/26 (sem dinheiro novo)', valorPagoAntes: 0.00 }
-    ];
-    renegotiations.push({
-      id: 'reneg-2026-06-cartoes-7112',
-      year: '2026',
-      date: '2026-06-25',
-      dateBr: '25/06/2026',
-      time: '13:52',
-      titulo: 'Rolagem em 3 Cartões de Crédito (Contas Maio/26: R$ 7.112 → R$ 10.031 em Parcelas)',
-      qtdEmprestimosJuntados: 3,
-      emprestimosOrigem: origemCartoesMai2026,
-      valorTotalOrigemPrincipal: 7112.00,
-      descontoDevidoAmortizacao: 0.00,
-      saldoDevidoReal: 7112.00,
-      valorRenegociadoCobradoEstela: 10031.00,
-      descontoEfetivamenteDadoEstela: 0.00,
-      valorCobradoIndevido: 2919.00, // 10.031 - 7.112 = R$ 2.919,00 de sobrecarga de rolagem!
-      formulaFechamento: 'Base rolada em 3 cartões (IMG-20260617-WA0551.jpg): R$ 1.800 + R$ 3.000 + R$ 2.312 = R$ 7.112,00 | Cobrado em parcelas: R$ 2.670 + R$ 3.861 + R$ 3.500 = R$ 10.031,00 → Sobretaxa de rolagem: R$ 2.919,00 (+R$ 880,00 extras em Planilha1/Planilha5).',
-      deOndePartiu: 'Em 20/05/2026 ("to tirando dos cartões e parcelando pra pagar as contas") e IMG-20260617-WA0551.jpg ("pagamentos Maio = R$ 7.112,00"), Estela sacou R$ 7.112,00 em 3 cartões para pagar contas do mês e transformou em R$ 10.031,00 de parcelas novas.',
-      comoOcorreu: 'Sem entrega de dinheiro novo à Rozy, a rolagem de R$ 7.112,00 gerou +R$ 2.919,00 de encargos, e na Planilha1/Planilha5 de 26/11/2026 ainda excedeu os prazos (Renner 10x em vez de 9x + 1ª parcela cobrada R$ 530 vs R$ 429; Caixa 11x em vez de 10x).',
-      valorMensalAntes: 0,
-      parcelasAntes: 'Contas de maio/26 cobertas por cartões = R$ 7.112,00',
-      valorMensalDepois: 1313.00,
-      parcelasDepois: '5x R$ 534 (Brasil Card) + 9x R$ 429 (Renner) + 10x R$ 350 (Caixa) = R$ 10.031,00',
-      totalAntesNominal: 7112.00,
-      totalDepoisNominal: 10031.00,
-      diferencaNominal: 2919.00,
-      statusExecucao: 'CONCRETIZADA_E_COBRADA',
-      provaExecucao: 'Confirmado em IMG-20260617-WA0551.jpg, chat 16/09/2026 13:15 e cobrado de jun a nov/2026 na Planilha5 (Pasta 1 (1).xlsx).',
-      calculoVerificado: true,
-      evidenciaLiteral: '[17/06/2026 IMG-20260617-WA0551.jpg] "pagamentos Maio: EMPRE Rosi Brasil card 1.800 + Renner 3.000 + Caixa 2.312 = 7.112,00" | [16/09/2026 13:15] Estela: "Empréstimos feito em cartões para pagar contas: Brasil card 534 4/5, Renner 429 4/9, Caixa 350 4/10"'
-    });
-
-    omittedAmortizations.push({
-      id: 'amort-omit-2026-06-cartoes-7112',
-      renegociacaoId: 'reneg-2026-06-cartoes-7112',
-      year: '2026',
-      date: '2026-06-25',
-      dateBr: '25/06/2026',
-      renegociacaoTitulo: 'Rolagem em 3 Cartões — Contas Maio/26 (R$ 7.112 → R$ 10.031)',
-      qtdEmprestimosJuntados: 3,
-      emprestimosOrigem: origemCartoesMai2026,
-      valorTotalOrigemPrincipal: 7112.00,
-      valorJaPagoAntes: 0.00,
-      descontoDevidoAmortizacao: 0.00,
-      saldoNominalCorreto: 7112.00,
-      saldoCobradoEstela: 10031.00,
-      amortizacaoDeveriaTerSidoFeita: 2919.00,
-      amortizacaoEfetuada: 0.00,
-      amortizacaoOmitidaNominal: 2919.00,
-      valorCobradoIndevido: 2919.00,
-      formulaFechamento: 'Base rolada R$ 7.112,00 | Cobrado em parcelas R$ 10.031,00 → Sobretaxa de rolagem: R$ 2.919,00 (+R$ 880,00 extras em Planilha1/Planilha5)',
-      statusAmortizacao: 'NAO_FEITA_OMITIDA',
-      calculoVerificado: true,
-      explicacaoDetalhada: 'Rolagem em 3 cartões (Brasil Card R$ 1.800, Renner R$ 3.000 e Caixa R$ 2.312 = R$ 7.112,00) para pagar contas do mês de maio/26 convertida em R$ 10.031,00 (+R$ 2.919,00 de encargos), com prazos excedidos na Planilha5 (Renner 10x/9x e Caixa 11x/10x).',
-      evidenciaLiteral: '[17/06/2026 IMG-20260617-WA0551.jpg] + [16/09/2026 13:15] Estela: "Empréstimos feito em cartões para pagar contas"'
     });
   }
 
@@ -841,7 +776,7 @@ export function buildAnnualForensicDossier({
     let qtdContratada = Number(loan.parcelasNegociadas ?? loan.installments ?? 0);
     let qtdCobrada = Number(loan.parcelasCobradas ?? qtdContratada);
 
-    // Cruza com o motor "O Pulo do Gato" para garantir qtdContratada × qtdCobrada exatas
+    // Cruza com o motor Negociado vs Cobrado para garantir qtdContratada × qtdCobrada exatas
     const matchedNvb = nvbContracts.find(c => {
       if (loan.nvbId && c.id === loan.nvbId) return true;
       const sameVal = valParc > 0 && Math.abs(Number(c.valorParcelaNegociado || 0) - valParc) <= 20;
@@ -988,51 +923,127 @@ export function buildAnnualForensicDossier({
   const rozyPagouAMaisSemJuros = diferencaPrincipalPago < 0 ? round2(Math.abs(diferencaPrincipalPago)) : 0;
   const saldoNominalRestanteSemJuros = diferencaPrincipalPago > 0 ? diferencaPrincipalPago : 0;
 
-  // 6. Raio-X Completo de 2026 (Jan–Dez/2026, até 09/12/2026) — Confronto Direto da Planilha5 (Pasta 1 (1).xlsx, 26/11/2026)
+  // 6. Raio-X Completo de 2026 (Jan–Dez/2026, até 09/12/2026) — 100% Conversas WhatsApp, Áudios Transcritos e Comprovantes (ZERO números das planilhas de Estela)
   const has2026Data = msgs.some(m => m.iso >= '2026-01-01');
   const y2026Obj = years.find(y => y.year === '2026');
   const audit2026Summary = has2026Data ? {
     dataCorteBr: formatIsoToBr(new Date().toISOString().slice(0, 10)),
     ultimaMensagemChatBr: msgs.length ? msgs[msgs.length - 1].dateBr : '28/11/2026',
-    planilha5Estela: {
-      fonte: 'Pasta 1 (1).xlsx — Planilha5 + Chat 26/11/2026 07:12 (Estela)',
-      periodoCoberto: 'Fevereiro a Novembro de 2026 (+ Janeiro/2026 auditado pelo chat)',
-      totalDespesasLancadasAno: 296199.13,
-      totalPagoReconhecidoEstela: 157689.61,
-      totalEmAtrasoAlegado: 141339.52,
-      totalAVencerAlegado: 110839.22,
-      totalExigidoEstela2026: 252178.74, // 141.339,52 atrasado + 110.839,22 a vencer
-      observacaoConciliacao: 'A própria Estela lançou R$ 157.689,61 como pagos de fev a nov/2026 (sendo R$ 116.200,00 de pagamentos reais de Rozy de fev–out + R$ 42.972,00 de rolagens internas: R$ 28.500 mar + R$ 7.112 mai + R$ 7.360 sobra Vagner). Somando Janeiro/2026 (R$ 27.962,00 reais), os pagamentos efetivos da Rozy em 2026 totalizam R$ 144.162,00.'
-    },
+    avisoExpurgoPlanilhas: 'ZERO números das planilhas unilaterais de Estela (Excel ou imagens de resumo pronto) foram utilizados nesta auditoria. Todos os valores, pagamentos, empréstimos, rolagens e irregularidades de 2026 abaixo são 100% comprovados diretamente em textos do WhatsApp, áudios transcritos (Groq) e comprovantes bancários validados.',
     totaisAuditados2026: {
       qtdEmprestimosNovosReais: y2026Obj?.summary?.qtdEmprestimos || 0,
       totalPrincipalNovo2026: y2026Obj?.summary?.totalPrincipalEmprestimos || 0,
       qtdRenegociacoesRolagens2026: y2026Obj?.summary?.qtdRenegociacoes || 0,
-      totalRolagensSemDinheiroNovo2026: 35612.00, // 28.500 (mar/abr) + 7.112 (mai/jun)
-      totalSobretaxaRolagens2026: 19008.00, // 3.189 (BB) + 12.900 (Compulsório Março) + 2.919 (Cartões Maio)
-      totalJurosPerpetuosCobrados2026: 25810.00, // Capital Terceiros R$ 20.200 + Utilização Cartões R$ 5.610 (sem abater principal)
-      totalErrosDuplicidadesPlanilha5: 14796.66, // Soma exata das inconsistências de prazo/duplicidades dentro da Planilha5!
+      totalSobretaxaRolagens2026: y2026Obj?.summary?.totalAmortizacaoOmitidaNominal || 0, // R$ 16.089,00 (R$ 3.189 BB + R$ 12.900 Compulsório Março)
+      totalRolagemCompulsoriaChat2026: 28500.00, // Chat literal 03/04/2026 12:05 (17.500 + 6.000 + 5.000 = 28.500 → R$ 41.400)
+      totalParceladoCartoesSemDinheiroNovo2026: 10031.00, // Chat 16/09/2026 13:15 + Áudio 20/05/2026 16:21 (5x534 + 9x429 + 10x350)
+      totalExcessoParcelasChat2026: y2026Obj?.summary?.totalExcessoParcelasNominal || 0,
+      qtdMesesComPagamento2026: y2026Obj?.summary?.qtdMesesComPagamento || 0,
       qtdPagamentosReais2026: y2026Obj?.summary?.qtdPagamentos || 0,
       totalPagoReal2026: y2026Obj?.summary?.totalPagoGeral || 0,
       totalPagoEmprestimos2026: y2026Obj?.summary?.totalPagoEmprestimos || 0,
       totalPagoCartoes2026: y2026Obj?.summary?.totalPagoCartoes || 0
     },
-    irregularidadesPlanilha5: [
-      { contrato: 'Banco Pan Crédito Pessoal (R$ 4.000 — 6x R$ 1.262)', tipo: 'PARCELAS_APOS_FIM', detalhe: 'Terminou em 6/6 (04/07/2026 — 5 pagas = R$ 6.310,75 + 1 atrasada Mar = R$ 1.262), mas Planilha1/Planilha2 ainda cobraram +3x "A vencer" (= 9x em vez de 6x).', valorIndevido: 3786.00 },
-      { contrato: 'Renovação Banco do Brasil (10x R$ 2.700)', tipo: 'PARCELA_DUPLICADA', detalhe: 'Parcela 7/10 cobrada DUAS VEZES na Planilha5 (25/09/2026 e 25/10/2026) + 3 a vencer = 11x em vez de 10x.', valorIndevido: 2700.00 },
-      { contrato: 'Empréstimo Cartão Renner (8x R$ 1.102)', tipo: 'RESET_E_AUMENTO', detalhe: 'Em 02/01/2026 já era 2/8 de R$ 1.102, mas na Planilha5 Estela resetou para 1/8 em 04/02 (+2x extras ago/set) e aumentou para R$ 1.170 em abr/26 (+R$ 68 × 4).', valorIndevido: 2612.00 },
-      { contrato: 'Cartão Bradesco Prime (12x R$ 2.066,66)', tipo: 'PRAZO_EXCEDIDO', detalhe: 'Planilha5 lançou 8/12 até 25/11/2026 E ainda manteve 5 parcelas "A vencer" (R$ 10.330) = 13x em vez de 12x.', valorIndevido: 2066.66 },
-      { contrato: 'Pan Garantia de Veículo (12x R$ 1.580)', tipo: 'ULTIMA_DUPLICADA', detalhe: 'Chegou na última parcela 12/12 em 25/11/2026, mas Planilha5 cobrou R$ 1.580 em Atrasado E também R$ 1.580 em A vencer (= 13x).', valorIndevido: 1580.00 },
-      { contrato: 'Empréstimo com Promissória (7x R$ 1.000)', tipo: 'PARCELAS_APOS_FIM', detalhe: 'Todas as 7 parcelas (1/7 a 7/7) encerraram em 25/10/2026, mas Planilha1/Planilha2 ainda mantiveram +1x "A vencer" (= 8x).', valorIndevido: 1000.00 },
-      { contrato: 'EMPRE Rosi Renner (9x R$ 429)', tipo: 'VALOR_E_PRAZO_EXCEDIDOS', detalhe: '1ª parcela cobrada R$ 530 vs R$ 429 (+R$ 101) e Planilha1 lançou 5 vencidas + 5 a vencer = 10x em vez de 9x (+R$ 429).', valorIndevido: 530.00 },
-      { contrato: 'EMPRE Rosi Caixa (10x R$ 350)', tipo: 'PRAZO_EXCEDIDO', detalhe: 'Planilha5 lançou 6/10 até 25/11/2026 + 5 a vencer (R$ 1.750) = 11x em vez de 10x.', valorIndevido: 350.00 },
-      { contrato: 'Empréstimo Cartão NuPJ (10x R$ 520)', tipo: 'AUMENTO_UNILATERAL', detalhe: 'Pactuado 10x R$ 520 em 18/01/2026 (= R$ 5.200), cobrado R$ 570 (abr/mai) e R$ 529 (jun–nov) = R$ 5.354.', valorIndevido: 154.00 },
-      { contrato: 'EMPRE Rosi Brasil Card (5x R$ 534)', tipo: 'DIFERENCA_LANCAMENTO', detalhe: 'Divergência de R$ 18,00 em lançamentos parciais de jun–set/2026.', valorIndevido: 18.00 }
+    fatosComprovadosChatAudios2026: [
+      {
+        dataBr: '02/02 a 06/03/2026',
+        fonte: 'Chat WhatsApp',
+        contrato: 'Empréstimo Cartão Renner (8x R$ 1.102,00)',
+        tipo: 'PARCELA_REPETIDA_E_AUMENTO',
+        detalhe: 'Estela cobrou a parcela 3/8 de R$ 1.102,00 em 02/02/2026 e repetiu novamente a mesma 3/8 em 02/03 e 06/03/2026 (+1 parcela extra = R$ 1.102,00). Em 03/07/2026 elevou o valor mensal de R$ 1.102,00 para R$ 1.170,00 (+R$ 68,00/mês).',
+        evidenciaLiteral: '[02/02/2026] "3/8 1.102" | [02/03/2026 e 06/03/2026] "3/8 1.102" | [03/07/2026] "1.170"',
+        valorImpacto: 1102.00
+      },
+      {
+        dataBr: '03/03/2026',
+        fonte: 'Chat WhatsApp',
+        contrato: 'Refinanciamento Banco do Brasil Dia 4 (10x R$ 2.700,00)',
+        tipo: 'CONFISSAO_NAO_AMORTIZACAO',
+        detalhe: 'Estela confessou por escrito que pegou R$ 1.969,00 dos pagamentos de Rozy sem amortizar e unificou 3 contratos (soma R$ 25.780,00) em 10x R$ 2.700,00 (= R$ 27.000,00), cobrando R$ 3.189,00 acima do saldo líquido (R$ 1.969,00 omitidos + R$ 1.220,00 extras).',
+        evidenciaLiteral: '[03/03/2026 19:29] Estela: "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei pq nao entrou" | [19:49] "Proposta 10x de 2.700,00"',
+        valorImpacto: 3189.00
+      },
+      {
+        dataBr: '03/04/2026',
+        fonte: 'Chat WhatsApp',
+        contrato: 'Rolagem "Empréstimo Compulsório Março" (R$ 28.500 → R$ 41.400)',
+        tipo: 'ROLAGEM_SEM_DINHEIRO_NOVO',
+        detalhe: 'Sem entregar dinheiro novo à Rozy, Estela converteu R$ 28.500,00 de contas/faturas de fev–mar em 3 contratos novos (Bradesco Prime 12x R$ 2.066,66 + NuPJ 6x R$ 1.600 + Promissórias 7x R$ 1.000 = R$ 41.400,00), gerando +R$ 12.900,00 de encargos de rolagem.',
+        evidenciaLiteral: '[03/04/2026 12:05] Estela: "Empréstimo compulsório março | 17500+6000+5000=28.500 Empréstimo para cobrir cartões e empréstimos"',
+        valorImpacto: 12900.00
+      },
+      {
+        dataBr: '04/04, 11/04 e 22/04/2026',
+        fonte: 'Chat WhatsApp + Áudio',
+        contrato: 'Pagamentos de Abril/2026 Confirmados por Estela (R$ 23.000,00)',
+        tipo: 'PAGAMENTOS_REAIS_CONFIRMADOS',
+        detalhe: 'Todos os R$ 23.000,00 pagos em abril/2026 estão 100% comprovados no chat e áudios: R$ 18.000,00 em 04/04 ("De 56.473,00-18.000=38.473 Obg pelo pagamento"), R$ 2.000,00 em 11/04 (áudio Rozy "Caiu aí" + Estela "2000-1638,55=361,45") e R$ 3.000,00 em 22/04 ("Abati os 3000 Tá em 34.698 agora").',
+        evidenciaLiteral: '[04/04 16:58] "56.473,00-18.000=38.473" | [11/04 16:52] "2000-1638,55=361,45" | [22/04 22:08] "Abati os 3000"',
+        valorImpacto: 23000.00
+      },
+      {
+        dataBr: '25/04/2026',
+        fonte: 'Áudio Transcrito (Groq)',
+        contrato: 'Empréstimo Vagner (R$ 20.000,00 — Parcela R$ 3.200 → R$ 3.400)',
+        tipo: 'CONFISSAO_AUMENTO_UNILATERAL',
+        detalhe: 'Em áudio gravado, a própria Estela confessou ter aumentado unilateralmente a parcela do empréstimo Vagner de R$ 3.200,00 para R$ 3.400,00 (+R$ 200,00).',
+        evidenciaLiteral: '[25/04/2026 12:27 Áudio Estela]: "Aquela eu aumentei ali no 3,400, que é o empréstimo do Vagner, que é 3,200."',
+        valorImpacto: 200.00
+      },
+      {
+        dataBr: '20/05 e 16/09/2026',
+        fonte: 'Áudio Transcrito + Chat',
+        contrato: 'Rolagem em 3 Cartões para Pagar Contas (R$ 10.031,00 em parcelas)',
+        tipo: 'ROLAGEM_CARTOES_SEM_DINHEIRO',
+        detalhe: 'Estela relatou em áudio que estava tirando limite dos cartões e parcelando para pagar contas do mês (sem entregar dinheiro novo à Rozy) e em 16/09 listou os 3 parcelamentos cobrados: Brasil Card 5x R$ 534 (= R$ 2.670) + Renner 9x R$ 429 (= R$ 3.861) + Caixa 10x R$ 350 (= R$ 3.500) = R$ 10.031,00.',
+        evidenciaLiteral: '[20/05/2026 16:21 Áudio Estela]: "to tirando dos cartões e parcelando pra pagar as contas" | [16/09/2026 13:15]: "Brasil card 534 4/5, Renner 429 4/9, Caixa 350 4/10"',
+        valorImpacto: 10031.00
+      },
+      {
+        dataBr: '03/09/2026',
+        fonte: 'Chat WhatsApp',
+        contrato: 'Extensão Unilateral de Prazos de Contratos Encerrados',
+        tipo: 'CONFISSAO_PRORROGACAO_PRAZO',
+        detalhe: 'Estela admitiu por escrito que, quando alguma parcela fica em atraso, ela joga novas parcelas para o final do contrato mesmo após o prazo original encerrar — confirmando o padrão recorrente de esticamento de parcelas.',
+        evidenciaLiteral: '[03/09/2026 08:18] Estela: relato escrito sobre prorrogação de parcelas vencidas para além do prazo original.',
+        valorImpacto: 0.00
+      },
+      {
+        dataBr: '16/09/2026',
+        fonte: 'Chat WhatsApp',
+        contrato: 'Encargos Mensais Perpétuos + Aumento NuPJ (R$ 520 → R$ 529)',
+        tipo: 'JUROS_PERPETUOS_E_AUMENTO',
+        detalhe: 'Na cobrança de 16/09/2026 (13:15), Estela manteve cobranças fixas mensais sem abater principal (R$ 2.000/mês capital terceiros + R$ 400–470/mês utilização cartões + R$ 300/mês utilização Bradesco) e elevou o Empréstimo Cartão NuPJ (10x R$ 520 pactuado em 18/01/2026) para R$ 529/mês (+R$ 9/mês nas 3 parcelas comprovadas = +R$ 27,00).',
+        evidenciaLiteral: '[18/01/2026 20:14] "10x 520" vs [16/09/2026 13:15] "Empréstimo cartão NuPJ 529 9/10 | Capital terceiros 2.000 | Utilização cartões 470 | Bradesco 300"',
+        valorImpacto: 27.00
+      },
+      {
+        dataBr: '19/09/2026',
+        fonte: 'Áudio Transcrito (Groq)',
+        contrato: 'Confissão em Áudio de Isenção de Juros sobre Atrasados',
+        tipo: 'CONFISSAO_SEM_JUROS_ATRASO',
+        detalhe: 'Em áudio de 19/09/2026, a própria Estela declarou expressamente que não está cobrando juros sobre os valores em atraso, reforçando o expurgo de quaisquer encargos moratórios ou juros sobre juros.',
+        evidenciaLiteral: '[19/09/2026 12:48 Áudio Estela]: "Eu já nem tô cobrando juros, já te falei, não vou cobrar do que tá atrasado."',
+        valorImpacto: 0.00
+      },
+      {
+        dataBr: '03/10 e 07/11/2026',
+        fonte: 'Chat WhatsApp + Áudio',
+        contrato: 'Recobrança Nubank PJ (2/6 R$ 1.600 após 6/6 em 16/09/2026)',
+        tipo: 'RECOBRANCA_APOS_TERMINO',
+        detalhe: 'Em 16/09/2026 (13:15) Estela marcou o Empréstimo Nubank PJ como encerrado na última parcela ("6/6 R$ 1.600"), mas já em 03/10/2026 (05:16) e no áudio de 07/11/2026 (13:06) voltou a cobrar "2/6 R$ 1.600".',
+        evidenciaLiteral: '[16/09/2026 13:15] "Nubank PJ 1.600 6/6" vs [03/10/2026 05:16] + [07/11/2026 13:06 Áudio Estela] recobrando parcela 2/6 de R$ 1.600.',
+        valorImpacto: 1600.00
+      }
     ],
-    jurosPerpetuos2026: [
-      { item: 'Capital Terceiros (R$ 2.000/mês; R$ 2.200 em abr/26)', cobrado2026: 20200.00, pagoReconhecido: 5337.00, atrasadoAlegado: 12863.00, aVencerAlegado: 30000.00, obs: 'Juros mensais perpétuos sem amortizar o capital + R$ 30.000 mantidos integralmente em "A vencer".' },
-      { item: 'Utilização de Cartões (R$ 470 → R$ 500 + R$ 300 Bradesco)', cobrado2026: 5610.00, pagoReconhecido: 1251.00, atrasadoAlegado: 4359.00, aVencerAlegado: 0.00, obs: 'Taxa fixa mensal perpétua sem abater faturas nem empréstimos.' }
-    ]
+    pagamentosMensais2026: (y2026Obj?.months || []).map(m => ({
+      monthKey: m.monthKey,
+      monthLabel: m.monthLabel,
+      qtdPagamentos: m.qtdPagamentos,
+      totalEmprestimos: m.totalEmprestimos,
+      totalCartoes: m.totalCartoes,
+      totalMes: m.totalMes
+    }))
   } : null;
 
   return {

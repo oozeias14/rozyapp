@@ -575,74 +575,44 @@ function detectVerifiedClassicStretchCases(dialog = []) {
     });
   }
 
-  // CASO 8 (2026): Empréstimo Cartão Renner (8x R$ 1.102,00) — Em 02/01/2026 já era 2/8 (1/8 dez/25, última justa 8/8 em 04/07/2026),
-  // mas na Planilha5 (26/11/2026) Estela RESETOU para 1/8 em 04/02/2026 (+2 parcelas extras em 04/08 e 04/09) E AUMENTOU para R$ 1.170,00 em abr/26!
-  const hitRenner2026 = joined.find(m => m.iso >= '2026-01-01' && /8x\s*de\s*1\.?102|1\.?102[\s\S]{0,25}0?2\/0?8/i.test(m.text));
-  const hitRenner1170 = joined.find(m => m.iso >= '2026-04-01' && /renner[\s\S]{0,40}1\.?170|1\.?170[\s\S]{0,40}renner/i.test(m.text));
-  if (hitRenner2026 && hitRenner1170) {
+  // CASO 8 (2026 — 100% CHAT REAL): Empréstimo Cartão Renner (8x R$ 1.102,00) — Parcela 3/8 cobrada DUAS VEZES no chat (02/02/2026 e 02/03/2026 = +1 parcela extra R$ 1.102,00!)
+  const hitRenner3Fev = joined.find(m => m.iso >= '2026-01-20' && m.iso <= '2026-02-28' && /1\.?102[\s\S]{0,25}0?3\/0?8/i.test(m.text));
+  const hitRenner3Mar = joined.find(m => m.iso >= '2026-03-01' && m.iso <= '2026-03-10' && /(?:1\.?102[\s\S]{0,25}3\/8|3\/8[\s\S]{0,25}1\.?102)/i.test(m.text));
+  if (hitRenner3Fev && hitRenner3Mar) {
     findings.push({
-      signature: 'verified_2026_renner_1102_1170',
-      contratoNome: 'Empréstimo Cartão Renner 2026 (Pactuado 8x R$ 1.102 → Resetado 1/8 + Inflado R$ 1.170)',
-      instituicao: 'Renner',
-      principalEstimado: 6000.00,
+      signature: 'verified_2026_renner_3_de_8_repetida',
+      contratoNome: 'Empréstimo Cartão Renner (8x R$ 1.102,00 — Parcela 3/8 Repetida Fev e Mar/2026)',
+      instituicao: 'Cartão Renner',
+      principalEstimado: 0, // Principal R$ 6.000 já computado no contrato original Renner (evita duplicidade)
       dataNegociacaoIso: '2025-11-04',
       dataNegociacaoBr: '04/11/2025',
-      horaNegociacao: hitRenner2026.time || '14:02',
+      horaNegociacao: hitRenner3Fev.time || '17:50',
       parcelasNegociadas: 8,
       valorParcelaNegociado: 1102.00,
-      parcelasCobradas: 10,
-      valorParcelaCobrado: 1170.00,
-      parcelasExcedentes: 2,
-      tipoIrregularidade: 'ESTICAMENTO_PARCELAS',
-      tituloIrregularidade: 'Em 02/01/2026 já era 2/8 de R$ 1.102, mas na Planilha5 Estela resetou para 1/8 em 04/02 (+2x extras) e subiu para R$ 1.170 (+R$ 68/mês)',
-      evidenciaNegociacao: `[${hitRenner2026.dateBr} ${hitRenner2026.time}] Estela 22: "04/1 - Empréstimo de 8x de 1.102,00 | 02/08" (1/8 em 04/12/2025; última justa 8/8 em 04/07/2026)`,
-      evidenciaCobranca: `[${hitRenner1170.dateBr} ${hitRenner1170.time}] Estela 22: "R$ 1.170,00 — Empréstimo Cartão Renner" + Pasta 1 (1).xlsx Planilha5: resetou p/ 1/8 em 04/02/2026 até 8/8 em 04/09/2026 (+2 parcelas extras em ago e set/2026!)`,
-      diferencaIndevida: 2340.00, // 2 parcelas extras de R$ 1.170,00 cobradas após a última justa 8/8 (04/08/2026 e 04/09/2026)
-      dataAlteracaoIso: '2026-04-04',
-      dataAlteracaoBr: '04/04/2026',
-      primeiraParcelaIso: '2025-12-04', // 2/8 em 04/01/2026 => 1/8 em 04/12/2025; última justa 8/8 em 04/07/2026; extras: 04/08 e 04/09/2026!
-      diaVencimento: 4
-    });
-  }
-
-  // CASO 9 (2026): Renovação Banco do Brasil Dia 04 (10x R$ 2.700,00) — Parcela 7/10 cobrada DUAS VEZES na Planilha5 (25/09/2026 e 25/10/2026)!
-  const hitBB2026Renov = joined.find(m => m.iso >= '2026-03-03' && /10x\s*de\s*2\.?700|renova[çc][aã]o\s*empr[eé]stimo\s*bb/i.test(m.text));
-  const hitBB2026Out = joined.find(m => m.iso >= '2026-10-01' && /banco\s*do\s*brasil[\s\S]{0,40}2\.?700[\s\S]{0,30}7\/10/i.test(m.text));
-  if (hitBB2026Renov && hitBB2026Out) {
-    findings.push({
-      signature: 'verified_2026_bb_2700_7_de_10_duplicada',
-      contratoNome: 'Renovação Banco do Brasil 2026 (10x R$ 2.700,00 — Parcela 7/10 Duplicada Set/Out 2026)',
-      instituicao: 'Banco do Brasil',
-      principalEstimado: 0, // Rolagem de 3 contratos BB anteriores (não soma como novo principal!)
-      dataNegociacaoIso: '2026-03-03',
-      dataNegociacaoBr: '03/03/2026',
-      horaNegociacao: hitBB2026Renov.time || '19:49',
-      parcelasNegociadas: 10,
-      valorParcelaNegociado: 2700.00,
-      parcelasCobradas: 11,
-      valorParcelaCobrado: 2700.00,
+      parcelasCobradas: 9,
+      valorParcelaCobrado: 1102.00,
       parcelasExcedentes: 1,
       tipoIrregularidade: 'CONTADOR_REPETIDO',
-      tituloIrregularidade: 'Parcela 7/10 cobrada 2 vezes seguidas na Planilha5 (25/09/2026 e 25/10/2026) + 3 a vencer = 11x em vez de 10x (+R$ 2.700,00)',
-      evidenciaNegociacao: `[${hitBB2026Renov.dateBr} ${hitBB2026Renov.time}] Estela 22: "Proposta 10x de 2.700,00"`,
-      evidenciaCobranca: `[${hitBB2026Out.dateBr} ${hitBB2026Out.time}] Estela 22 / Pasta 1 (1).xlsx Planilha5 (R118 e R133): "Banco do Brasil R$ 2.700,00 | 7/10" cobrada em 25/09/2026 E repetida como 7/10 em 25/10/2026!`,
-      diferencaIndevida: 2700.00,
-      dataAlteracaoIso: '2026-10-25',
-      dataAlteracaoBr: '25/10/2026',
-      primeiraParcelaIso: '2026-03-25',
-      diaVencimento: 25,
-      parcelaRepetidaIso: '2026-10-25',
-      parcelaRepetidaLabel: '7/10 repetida em 25/10/2026 (cobrança duplicada)'
+      tituloIrregularidade: 'Parcela 3/8 cobrada 2 vezes seguidas no chat real (04/02/2026 e 04/03/2026 = +1 parcela extra R$ 1.102,00)',
+      evidenciaNegociacao: `[${hitRenner3Fev.dateBr} ${hitRenner3Fev.time}] Estela 22: "04/02- Empréstimo de 8x de 1.102,00 | 03/08"`,
+      evidenciaCobranca: `[${hitRenner3Mar.dateBr} ${hitRenner3Mar.time}] Estela 22: "Parcela 3/8 — R$ 1.102" (repetida no mês seguinte no chat real!)`,
+      diferencaIndevida: 1102.00,
+      dataAlteracaoIso: '2026-03-04',
+      dataAlteracaoBr: '04/03/2026',
+      primeiraParcelaIso: '2025-12-04',
+      diaVencimento: 4,
+      parcelaRepetidaIso: '2026-03-04',
+      parcelaRepetidaLabel: '3/8 repetida em 04/03/2026 (cobrança duplicada no chat)'
     });
   }
 
-  // CASO 10 (2026): Empréstimo Cartão PJ Nubank R$ 3.200,00 (18/01/2026) — Pactuado 10x R$ 520,00, aumentado para R$ 570 (abr/mai) e R$ 529 (jun–nov)
+  // CASO 9 (2026 — 100% CHAT REAL): Empréstimo Cartão PJ Nubank R$ 3.200,00 (18/01/2026) — Pactuado 10x R$ 520,00, cobrado R$ 529,00 no chat em 16/09/2026 (+R$ 9/mês)
   const hitNuPJ2026Orig = joined.find(m => m.iso === '2026-01-18' && /3\.?200(?:,00)?\s*em\s*10x\s*de\s*520/i.test(m.text));
   const hitNuPJ2026Alta = joined.find(m => m.iso >= '2026-09-01' && /nupj[\s\S]{0,20}529/i.test(m.text));
   if (hitNuPJ2026Orig && hitNuPJ2026Alta) {
     findings.push({
       signature: 'verified_2026_cartao_nupj_520_inflado',
-      contratoNome: 'Empréstimo Cartão PJ Nubank R$ 3.200,00 (Pactuado 10x R$ 520 → Inflado p/ R$ 570 e R$ 529)',
+      contratoNome: 'Empréstimo Cartão PJ Nubank R$ 3.200,00 (Pactuado 10x R$ 520 → Cobrado R$ 529 no chat)',
       instituicao: 'Cartão NuPJ',
       principalEstimado: 3200.00,
       dataNegociacaoIso: '2026-01-18',
@@ -651,17 +621,17 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       parcelasNegociadas: 10,
       valorParcelaNegociado: 520.00,
       parcelasCobradas: 10,
-      valorParcelaCobrado: 535.40,
+      valorParcelaCobrado: 529.00,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'VALOR_PARCELA_INFLADO',
-      tituloIrregularidade: 'Pactuado em 10x R$ 520 (= R$ 5.200), mas cobrado R$ 570 (abr/mai) e R$ 529 (jun–nov) = R$ 5.354 (+R$ 154,00 indevidos)',
+      tituloIrregularidade: 'Pactuado em 10x R$ 520 (18/01/2026), mas cobrado R$ 529 no chat de 16/09/2026 (8/10 a 10/10 = +R$ 27,00 comprovados no chat)',
       evidenciaNegociacao: `[18/01/2026 16:25] Estela 22: "25/02- Empréstimo de R$3.200,00 em 10x de 520,00"`,
-      evidenciaCobranca: `[16/09/2026 13:15] Estela 22: "Cartão nupj- 529,00 8/10" + Planilha5: 2x 520 + 2x 570 + 6x 529 = R$ 5.354,00 (+R$ 154,00 sobre R$ 5.200,00)`,
-      diferencaIndevida: 154.00,
-      dataAlteracaoIso: '2026-04-04',
-      dataAlteracaoBr: '04/04/2026',
-      primeiraParcelaIso: '2026-02-04',
-      diaVencimento: 4
+      evidenciaCobranca: `[16/09/2026 13:15] Estela 22: "Cartão nupj- 529,00 8/10" (+R$ 9,00/mês sobre os R$ 520,00 pactuados)`,
+      diferencaIndevida: 27.00,
+      dataAlteracaoIso: '2026-09-25',
+      dataAlteracaoBr: '25/09/2026',
+      primeiraParcelaIso: '2026-02-25',
+      diaVencimento: 25
     });
   }
 

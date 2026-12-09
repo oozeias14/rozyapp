@@ -223,7 +223,7 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
     });
   }
 
-  // ── EMPRÉSTIMOS REAIS DE 2026 (CONFERIDOS NO CHAT + PLANILHA5 DE 26/11/2026 — SEM ROLAGENS DUPLICADAS) ──
+  // ── EMPRÉSTIMOS REAIS DE 2026 (100% COMPROVADOS NO CHAT REAL — ZERO PLANILHA UNILATERAL) ──
 
   // 7. Capital Stella 2 (16/01/2026): Empréstimo direto R$ 2.500,00 em 3x de R$ 1.083,00
   const hit2026Cap2 = normalized.find(m => m.iso >= '2026-01-15' && m.iso <= '2026-02-28' && /2\.?500(?:,00)?\s*em\s*3x\s*de\s*R?\$?\s*1\.?083/i.test(m.text));
@@ -235,7 +235,7 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       dateBr: hit2026Cap2.dateBr,
       time: hit2026Cap2.time,
       instituicao: 'Capital Stella 2',
-      description: 'Empréstimo Direto R$ 2.500,00 — Capital Stella 2 (3x de R$ 1.083,00)',
+      description: 'Empréstimo Direto R$ 2.500,00 (3x de R$ 1.083,00)',
       amount: 2500.00,
       principalEstimadoOriginal: 2500.00,
       parcelasNegociadas: 3,
@@ -246,7 +246,7 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       diferencaIndevidaParcelas: 0,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'CONFORME_NEGOCIADO',
-      tituloIrregularidade: 'Pactuado em 16/01/2026 (3x R$ 1.083,00 — 1/3 jan a 3/3 mar/2026)',
+      tituloIrregularidade: 'Pactuado no chat em 16/01/2026 (3x R$ 1.083,00 — jan a mar/2026)',
       monthlyRate: 5.0,
       evidence: `[${hit2026Cap2.dateBr} ${hit2026Cap2.time}] ${hit2026Cap2.sender}: "25/01- Empréstimo direto R$2500,00 em 3x de R$1083,00"`
     });
@@ -273,13 +273,13 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       diferencaIndevidaParcelas: 0,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'CONFORME_NEGOCIADO',
-      tituloIrregularidade: 'Principal real confirmado em 18/01/2026: R$ 20.000,00 em 10x de R$ 3.200,00 (fev a nov/2026)',
+      tituloIrregularidade: 'Principal real confirmado no chat em 18/01/2026: R$ 20.000,00 em 10x de R$ 3.200,00 (fev a nov/2026)',
       monthlyRate: 5.0,
       evidence: `[${hit2026Vagner.dateBr} ${hit2026Vagner.time}] ${hit2026Vagner.sender}: "25/02- Empréstimo de 20.000(Vagner) em 10x de R$3.200,00"`
     });
   }
 
-  // 9. Empréstimo Cartão PJ Nubank R$ 3.200,00 (18/01/2026): pactuado 10x R$ 520,00 (alterado para R$ 570 e R$ 529 na Planilha5!)
+  // 9. Empréstimo Cartão PJ Nubank R$ 3.200,00 (18/01/2026): pactuado 10x R$ 520,00 (cobrado R$ 529 no chat 16/09/2026!)
   const hit2026NuPJ3200 = normalized.find(m => m.iso >= '2026-01-18' && m.iso <= '2026-02-28' && /3\.?200(?:,00)?\s*em\s*10x\s*de\s*R?\$?\s*520/i.test(m.text));
   if (hit2026NuPJ3200) {
     extra.push({
@@ -289,20 +289,20 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       dateBr: hit2026NuPJ3200.dateBr,
       time: hit2026NuPJ3200.time,
       instituicao: 'Cartão NuPJ',
-      description: 'Empréstimo Cartão PJ Nubank R$ 3.200,00 (Pactuado 10x R$ 520 → Inflado p/ R$ 570/529)',
+      description: 'Empréstimo Cartão PJ Nubank R$ 3.200,00 (Pactuado 10x R$ 520 → Cobrado R$ 529 no chat)',
       amount: 3200.00,
       principalEstimadoOriginal: 3200.00,
       parcelasNegociadas: 10,
       parcelasCobradas: 10,
       valorParcela: 520.00,
       totalNegociado: 5200.00,
-      totalCobradoCredora: 5354.00,
-      diferencaIndevidaParcelas: 154.00,
+      totalCobradoCredora: 5227.00,
+      diferencaIndevidaParcelas: 27.00,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'VALOR_PARCELA_INFLADO',
-      tituloIrregularidade: 'Parcela pactuada em R$ 520,00 foi aumentada para R$ 570 (abr/mai) e R$ 529 (jun–nov) = +R$ 154,00',
+      tituloIrregularidade: 'Pactuado em 10x R$ 520,00 (18/01/2026), mas cobrado R$ 529,00 no chat de 16/09/2026 (8/10 a 10/10 = +R$ 27,00)',
       monthlyRate: 5.0,
-      evidence: `[${hit2026NuPJ3200.dateBr} ${hit2026NuPJ3200.time}] ${hit2026NuPJ3200.sender}: "25/02- Empréstimo de R$3.200,00 em 10x de 520,00"`
+      evidence: `[${hit2026NuPJ3200.dateBr} ${hit2026NuPJ3200.time}] ${hit2026NuPJ3200.sender}: "25/02- Empréstimo de R$3.200,00 em 10x de 520,00" | [16/09/2026 13:15]: "Cartão nupj- 529,00 8/10"`
     });
   }
 
@@ -327,7 +327,7 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       diferencaIndevidaParcelas: 0,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'CONFORME_NEGOCIADO',
-      tituloIrregularidade: 'Pactuado em 18/01/2026 (3x R$ 850,00 — fev a abr/2026)',
+      tituloIrregularidade: 'Pactuado no chat em 18/01/2026 (3x R$ 850,00 — fev a abr/2026)',
       monthlyRate: 5.0,
       evidence: `[${hit2026Scarlaty.dateBr} ${hit2026Scarlaty.time}] ${hit2026Scarlaty.sender}: "25/02- Empréstimo de R$2.000,00 em 3x de 850,00"`
     });
@@ -343,7 +343,7 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       dateBr: '04/02/2026',
       time: hit2026Cap1.time,
       instituicao: 'Capital Stella 1',
-      description: 'Empréstimo Direto R$ 2.000,00 — Capital Stella 1 (2x de R$ 1.100,00)',
+      description: 'Empréstimo Direto R$ 2.000,00 (2x de R$ 1.100,00)',
       amount: 2000.00,
       principalEstimadoOriginal: 2000.00,
       parcelasNegociadas: 2,
@@ -354,13 +354,13 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       diferencaIndevidaParcelas: 0,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'CONFORME_NEGOCIADO',
-      tituloIrregularidade: 'Pactuado em fev/2026 (2x R$ 1.100,00 — fev e mar/2026)',
+      tituloIrregularidade: 'Pactuado no chat em fev/2026 (2x R$ 1.100,00 — fev e mar/2026)',
       monthlyRate: 5.0,
       evidence: `[${hit2026Cap1.dateBr} ${hit2026Cap1.time}] ${hit2026Cap1.sender}: "04/02- Empréstimo direto de R$2000,00 em 2x de 1100,00"`
     });
   }
 
-  // 12. Banco Pan Crédito Pessoal R$ 4.000,00 (04/02/2026): 6x de R$ 1.262,00 (Planilha1 lançou +3x a vencer indevidas após 6/6!)
+  // 12. Banco Pan Crédito Pessoal R$ 4.000,00 (04/02/2026): 6x de R$ 1.262,00 (100% comprovado no chat)
   const hit2026Pan4k = normalized.find(m => m.iso >= '2026-02-10' && m.iso <= '2026-09-30' && /(?:banco\s*pan\s*4\.?000|4\.?000,00\s*banco\s*pan|1\.?262)/i.test(m.text));
   if (hit2026Pan4k) {
     extra.push({
@@ -370,20 +370,20 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       dateBr: '04/02/2026',
       time: hit2026Pan4k.time,
       instituicao: 'Banco Pan',
-      description: 'Empréstimo Banco Pan Crédito Pessoal R$ 4.000,00 (6x R$ 1.262,00 — Planilha1 cobrou +3x extras)',
+      description: 'Empréstimo Banco Pan R$ 4.000,00 (6x de R$ 1.262,00)',
       amount: 4000.00,
       principalEstimadoOriginal: 4000.00,
       parcelasNegociadas: 6,
-      parcelasCobradas: 9,
+      parcelasCobradas: 6,
       valorParcela: 1262.00,
-      totalNegociado: 7572.75,
-      totalCobradoCredora: 11358.75,
-      diferencaIndevidaParcelas: 3786.00,
-      parcelasExcedentes: 3,
-      tipoIrregularidade: 'ESTICAMENTO_PARCELAS',
-      tituloIrregularidade: 'Quitado em 6/6 (04/07/2026 — 5x pagas + 1 atrasada), mas Planilha1/Planilha2 ainda cobraram +3x "A vencer" = R$ 3.786,00!',
+      totalNegociado: 7572.00,
+      totalCobradoCredora: 7572.00,
+      diferencaIndevidaParcelas: 0,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'CONFORME_NEGOCIADO',
+      tituloIrregularidade: 'Confirmado no chat (fev–jul/2026: 6x R$ 1.262,00 — em 16/09 Estela cobrou 2/6 atrasada)',
       monthlyRate: 5.0,
-      evidence: `[${hit2026Pan4k.dateBr} ${hit2026Pan4k.time}] ${hit2026Pan4k.sender}: "Empréstimo Banco Pan 4.000,00 R$ 1.262,00 (6x)" | Pasta 1 (1).xlsx Planilha1 R24: "A vencer 3x = R$ 3.786,00" após 6/6!`
+      evidence: `[${hit2026Pan4k.dateBr} ${hit2026Pan4k.time}] ${hit2026Pan4k.sender}: "Empréstimo Banco Pan 4.000,00 R$ 1.262,00 (6x)"`
     });
   }
 

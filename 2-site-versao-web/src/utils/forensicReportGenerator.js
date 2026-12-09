@@ -1045,67 +1045,68 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
   ` : '';
 
-  // Seção 03C: Raio-X Completo de 2026 até Hoje (Confronto Planilha5 da Estela × Auditoria Real)
+  // Seção 03C: Raio-X Completo de 2026 até Hoje — 100% Conversas WhatsApp, Áudios Transcritos e Comprovantes (ZERO planilhas da Estela)
   const a26 = m.annualForensicDossier?.audit2026Summary;
   const raioX2026Html = a26 ? `
-    <div class="sec-title page-break"><span class="sec-num">03C</span> Raio-X Completo de 2026 (Jan–Dez/2026 até ${escHtml(a26.dataCorteBr)}) — Planilha5 da Estela × Auditoria Real</div>
-    <div class="callout warn" style="margin-bottom:8px;">
-      <strong>Resumo da Planilha5 de Estela (${escHtml(a26.planilha5Estela.fonte)}):</strong><br>
-      • <strong>Despesas lançadas (fev–nov/26):</strong> R$ ${fmtMoney(a26.planilha5Estela.totalDespesasLancadasAno)} |
-      <strong>Pago reconhecido por Estela:</strong> R$ ${fmtMoney(a26.planilha5Estela.totalPagoReconhecidoEstela)} |
-      <strong>Atrasado alegado:</strong> R$ ${fmtMoney(a26.planilha5Estela.totalEmAtrasoAlegado)} |
-      <strong>A vencer alegado:</strong> R$ ${fmtMoney(a26.planilha5Estela.totalAVencerAlegado)}<br>
-      • <strong>Total exigido por Estela só em 2026:</strong> <strong style="color:#be123c;">R$ ${fmtMoney(a26.planilha5Estela.totalExigidoEstela2026)}</strong><br>
-      • <strong>Auditoria Real 2026 (Jan–Dez/2026):</strong> ${a26.totaisAuditados2026.qtdEmprestimosNovosReais} empréstimos novos reais (<strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalPrincipalNovo2026)}</strong>) • ${a26.totaisAuditados2026.qtdPagamentosReais2026} pagamentos reais em 10 meses (<strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoReal2026)}</strong>: Empr. R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoEmprestimos2026)} + Cartões R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoCartoes2026)}) • ${a26.totaisAuditados2026.qtdRenegociacoesRolagens2026} rolagens/renegociações (sobretaxa <strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalSobretaxaRolagens2026)}</strong>) • Juros perpétuos sem abater capital (<strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalJurosPerpetuosCobrados2026)}</strong>)<br>
-      <span style="font-size:7.2pt;color:#475569;">${escHtml(a26.planilha5Estela.observacaoConciliacao)}</span>
+    <div class="sec-title page-break"><span class="sec-num">03C</span> Raio-X Completo de 2026 (Jan–Dez/2026 até ${escHtml(a26.dataCorteBr)}) — 100% Conversas, Áudios e Comprovantes</div>
+    <div class="callout ok" style="margin-bottom:8px;">
+      <strong>Expurgo Integral das Planilhas da Estela:</strong> ${escHtml(a26.avisoExpurgoPlanilhas)}<br>
+      • <strong>Empréstimos Novos Reais em 2026:</strong> ${a26.totaisAuditados2026.qtdEmprestimosNovosReais} operações = <strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalPrincipalNovo2026)}</strong> (100% comprovados no WhatsApp, sem rolagens duplicadas)<br>
+      • <strong>Pagamentos Reais de Rozy em 2026 (${a26.totaisAuditados2026.qtdMesesComPagamento2026} meses, ${a26.totaisAuditados2026.qtdPagamentosReais2026} lançamentos):</strong> <strong style="color:#047857;">R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoReal2026)}</strong> (Empréstimos: R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoEmprestimos2026)} + Cartões: R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoCartoes2026)})<br>
+      • <strong>Rolagens e Sobretaxas Comprovadas no Chat/Áudios em 2026:</strong> ${a26.totaisAuditados2026.qtdRenegociacoesRolagens2026} refinanciamentos/rolagens com sobretaxa de <strong style="color:#be123c;">R$ ${fmtMoney(a26.totaisAuditados2026.totalSobretaxaRolagens2026)}</strong> + parcelamento em 3 cartões sem dinheiro novo (<strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalParceladoCartoesSemDinheiroNovo2026)}</strong>) • Última mensagem auditada no chat: <strong>${escHtml(a26.ultimaMensagemChatBr)}</strong>
     </div>
     <table class="compact">
       <thead>
         <tr>
-          <th width="28%">Contrato na Planilha5 (2026)</th>
-          <th class="ctr" width="16%">Irregularidade</th>
-          <th>Detalhamento Verificado</th>
-          <th class="num" width="15%">Indevido (R$)</th>
+          <th class="ctr" width="13%">Data (2026)</th>
+          <th class="ctr" width="13%">Prova</th>
+          <th width="23%">Contrato / Fato Comprovado</th>
+          <th>Detalhamento e Evidência Literal (Chat / Áudio)</th>
+          <th class="num" width="13%">Valor (R$)</th>
         </tr>
       </thead>
       <tbody>
-        ${(a26.irregularidadesPlanilha5 || []).map(item => `
+        ${(a26.fatosComprovadosChatAudios2026 || []).map(item => `
           <tr>
+            <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(item.dataBr)}</strong></td>
+            <td class="ctr"><span class="pill ${item.tipo === 'PAGAMENTOS_REAIS_CONFIRMADOS' ? 'pill-green' : 'pill-red'}">${escHtml(item.fonte)}</span></td>
             <td><strong>${escHtml(item.contrato)}</strong></td>
-            <td class="ctr"><span class="pill pill-red">${escHtml(item.tipo.replace(/_/g, ' '))}</span></td>
-            <td style="font-size:7.3pt;">${escHtml(item.detalhe)}</td>
-            <td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(item.valorIndevido)}</td>
+            <td style="font-size:7.2pt;">${escHtml(item.detalhe)}<br><span style="color:#475569;font-style:italic;">${escHtml(item.evidenciaLiteral)}</span></td>
+            <td class="num" style="color:${item.tipo === 'PAGAMENTOS_REAIS_CONFIRMADOS' ? '#047857' : '#be123c'};font-weight:900;">${item.valorImpacto > 0 ? 'R$ ' + fmtMoney(item.valorImpacto) : 'Confissão'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    <table class="compact" style="margin-top:6px;">
+      <thead>
+        <tr>
+          <th>Pagamentos Mensais Comprovados em 2026 (Comprovantes, Textos e Áudios)</th>
+          <th class="ctr" width="10%">Qtd</th>
+          <th class="num" width="18%">Empréstimos</th>
+          <th class="num" width="18%">Cartões</th>
+          <th class="num" width="18%">Total Pago no Mês</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(a26.pagamentosMensais2026 || []).map(pm => `
+          <tr>
+            <td><strong>${escHtml(pm.monthLabel)}</strong></td>
+            <td class="ctr">${pm.qtdPagamentos}</td>
+            <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(pm.totalEmprestimos)}</td>
+            <td class="num" style="color:#b45309;">R$ ${fmtMoney(pm.totalCartoes)}</td>
+            <td class="num" style="font-weight:900;">R$ ${fmtMoney(pm.totalMes)}</td>
           </tr>
         `).join('')}
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="3">TOTAL DE ERROS, DUPLICIDADES E PARCELAS ALÉM DO PRAZO NA PLANILHA5 (2026)</td>
-          <td class="num" style="color:#be123c;">R$ ${fmtMoney(a26.totaisAuditados2026.totalErrosDuplicidadesPlanilha5)}</td>
+          <td>TOTAL REAL PAGO EM 2026 (100% COMPROVADO — ZERO PLANILHA ESTELA)</td>
+          <td class="ctr">${a26.totaisAuditados2026.qtdPagamentosReais2026}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoEmprestimos2026)}</td>
+          <td class="num" style="color:#b45309;">R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoCartoes2026)}</td>
+          <td class="num">R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoReal2026)}</td>
         </tr>
       </tfoot>
-    </table>
-    <table class="compact" style="margin-top:6px;">
-      <thead>
-        <tr>
-          <th>Juros Perpétuos Cobrados em 2026 (Sem Abater Principal)</th>
-          <th class="num">Cobrado 2026</th>
-          <th class="num">Pago Reconhecido</th>
-          <th class="num">Atrasado Alegado</th>
-          <th class="num">A Vencer Alegado</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${(a26.jurosPerpetuos2026 || []).map(jp => `
-          <tr>
-            <td><strong>${escHtml(jp.item)}</strong><br><span style="font-size:7pt;color:#475569;">${escHtml(jp.obs)}</span></td>
-            <td class="num" style="color:#be123c;font-weight:700;">R$ ${fmtMoney(jp.cobrado2026)}</td>
-            <td class="num" style="color:#047857;">R$ ${fmtMoney(jp.pagoReconhecido)}</td>
-            <td class="num" style="color:#b45309;">R$ ${fmtMoney(jp.atrasadoAlegado)}</td>
-            <td class="num" style="color:#be123c;font-weight:700;">R$ ${fmtMoney(jp.aVencerAlegado)}</td>
-          </tr>
-        `).join('')}
-      </tbody>
     </table>
   ` : '';
 
@@ -2151,19 +2152,26 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     push('', 'muted');
   }
 
-  // ── SEÇÃO 03C: RAIO-X COMPLETO DE 2026 ATÉ HOJE (PLANILHA5 × AUDITORIA REAL) ──
+  // ── SEÇÃO 03C: RAIO-X COMPLETO DE 2026 ATÉ HOJE (100% CONVERSAS, ÁUDIOS E COMPROVANTES — ZERO PLANILHA ESTELA) ──
   const a26t = m.annualForensicDossier?.audit2026Summary;
   if (a26t) {
     push(sep('─'), 'section');
-    push(`03C. RAIO-X COMPLETO DE 2026 (JAN–DEZ/2026 ATÉ ${a26t.dataCorteBr}) — PLANILHA5 DA ESTELA × AUDITORIA REAL`, 'section');
+    push(`03C. RAIO-X COMPLETO DE 2026 (JAN–DEZ/2026 ATÉ ${a26t.dataCorteBr}) — 100% CONVERSAS, ÁUDIOS E COMPROVANTES`, 'section');
     push(sep('─'), 'section');
-    push(`   • Planilha5 Estela (26/11/2026 — fev–nov/26): Despesas R$ ${fmtMoney(a26t.planilha5Estela.totalDespesasLancadasAno)} | Pago reconhecido R$ ${fmtMoney(a26t.planilha5Estela.totalPagoReconhecidoEstela)} | Atrasado R$ ${fmtMoney(a26t.planilha5Estela.totalEmAtrasoAlegado)} | A vencer R$ ${fmtMoney(a26t.planilha5Estela.totalAVencerAlegado)} | TOTAL EXIGIDO: R$ ${fmtMoney(a26t.planilha5Estela.totalExigidoEstela2026)}`, 'warn');
-    push(`   • Auditoria Real 2026 (Jan–Dez/2026): ${a26t.totaisAuditados2026.qtdEmprestimosNovosReais} empréstimos novos reais = R$ ${fmtMoney(a26t.totaisAuditados2026.totalPrincipalNovo2026)} | ${a26t.totaisAuditados2026.qtdPagamentosReais2026} pagamentos reais em 10 meses = R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoReal2026)} (Empr. R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoEmprestimos2026)} + Cartões R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoCartoes2026)})`, 'success');
-    push(`   • Rolagens sem dinheiro novo em 2026: R$ ${fmtMoney(a26t.totaisAuditados2026.totalRolagensSemDinheiroNovo2026)} (sobretaxa R$ ${fmtMoney(a26t.totaisAuditados2026.totalSobretaxaRolagens2026)}) | Juros perpétuos 2026: R$ ${fmtMoney(a26t.totaisAuditados2026.totalJurosPerpetuosCobrados2026)}`, 'error');
-    for (const item of (a26t.irregularidadesPlanilha5 || [])) {
-      push(`      • ${padL(item.contrato, 50)} | ${padR('R$ ' + fmtMoney(item.valorIndevido), 13)} | ${item.detalhe}`, 'warn');
+    push(`   • EXPURGO TOTAL DE PLANILHAS DA ESTELA: ${a26t.avisoExpurgoPlanilhas}`, 'info');
+    push(`   • Empréstimos Novos Reais em 2026: ${a26t.totaisAuditados2026.qtdEmprestimosNovosReais} operações = R$ ${fmtMoney(a26t.totaisAuditados2026.totalPrincipalNovo2026)} | Última mensagem chat: ${a26t.ultimaMensagemChatBr}`, 'info');
+    push(`   • Pagamentos Reais em 2026 (${a26t.totaisAuditados2026.qtdMesesComPagamento2026} meses, ${a26t.totaisAuditados2026.qtdPagamentosReais2026} lançamentos): R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoReal2026)} (Empr. R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoEmprestimos2026)} + Cartões R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoCartoes2026)})`, 'success');
+    push(`   • Rolagens/Refinanciamentos comprovados em chat/áudio em 2026: Sobretaxa R$ ${fmtMoney(a26t.totaisAuditados2026.totalSobretaxaRolagens2026)} (BB + Compulsório Março) | Parcelado em 3 cartões sem dinheiro novo: R$ ${fmtMoney(a26t.totaisAuditados2026.totalParceladoCartoesSemDinheiroNovo2026)}`, 'error');
+    for (const item of (a26t.fatosComprovadosChatAudios2026 || [])) {
+      const valStr = item.valorImpacto > 0 ? 'R$ ' + fmtMoney(item.valorImpacto) : 'Confissão';
+      push(`      • [${item.dataBr}] (${item.fonte}) ${padL(item.contrato, 44)} | ${padR(valStr, 13)} | ${item.detalhe}`, item.tipo === 'PAGAMENTOS_REAIS_CONFIRMADOS' ? 'success' : 'warn');
     }
-    push(`   = TOTAL ERROS/DUPLICIDADES DENTRO DA PLANILHA5 (2026): R$ ${fmtMoney(a26t.totaisAuditados2026.totalErrosDuplicidadesPlanilha5)} (+ R$ ${fmtMoney(a26t.totaisAuditados2026.totalJurosPerpetuosCobrados2026)} juros perpétuos + R$ ${fmtMoney(a26t.totaisAuditados2026.totalSobretaxaRolagens2026)} sobretaxas de rolagem)`, 'error');
+    if ((a26t.pagamentosMensais2026 || []).length > 0) {
+      push('   • Pagamentos Mensais Validados em 2026 (Comprovantes + Textos + Áudios):', 'info');
+      for (const pm of a26t.pagamentosMensais2026) {
+        push(`      • ${padL(pm.monthLabel, 16)} | ${padR(pm.qtdPagamentos + ' pgto(s)', 10)} | Empr.: ${padR('R$ ' + fmtMoney(pm.totalEmprestimos), 14)} | Cart.: ${padR('R$ ' + fmtMoney(pm.totalCartoes), 13)} | Total: ${padR('R$ ' + fmtMoney(pm.totalMes), 14)}`, 'success');
+      }
+    }
     push('', 'muted');
   }
 
