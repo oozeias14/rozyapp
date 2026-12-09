@@ -132,6 +132,9 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     const mY = String(t?.data || '').match(/(20\d{2})/);
     if (mY) yearSet.add(mY[1]);
   }
+  for (const dy of (annualForensicDossier?.years || [])) {
+    if (dy?.year) yearSet.add(dy.year);
+  }
   const sortedYears = [...yearSet].sort();
   const annualMap = {};
   for (const yr of sortedYears) {
@@ -766,7 +769,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <tr>
       <td><strong>1. Capital Principal Contratado (Empréstimos Reais)</strong></td>
       <td class="num"><strong>R$ ${fmtMoney(m.totalEmprestado)}</strong></td>
-      <td>${m.qtdContratosUnicos} operações únicas deduplicadas (2021–2026)</td>
+      <td>${m.qtdContratosUnicos} operações únicas deduplicadas (2020–2026 — desde a 1ª mensagem)</td>
     </tr>
     <tr>
       <td><strong>2. Juros Simples Devidos (${escHtml(m.rateLabelShort)})</strong></td>
@@ -1550,7 +1553,67 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
     </table>
   ` : '';
 
-  return annexCumulativePayments + annexReceipts + annexTimeline + annexNegotiations + annexUnmade + annexKeywords;
+  // Anexo F: Dossiê Cronológico Completo por Ano, Mês e Dia (2020–2026 — Explicando Cada Centavo)
+  const dossierFull = auditResult?.annualForensicDossier;
+  const dossierYearsFull = dossierFull?.years || [];
+  const periodoInfo = dossierFull?.periodoAuditado;
+  const annexDailyDossier = dossierYearsFull.length > 0 ? `
+    <div class="sec-title page-break"><span class="sec-num">ANEXO F</span> Dossiê Cronológico Completo por Ano, Mês e Dia (${escHtml(periodoInfo?.anoInicial || '2020')}–${escHtml(periodoInfo?.anoFinal || '2026')}) — Explicação Centavo a Centavo</div>
+    ${periodoInfo ? `
+      <div class="callout ok" style="margin-bottom:8px;">
+        <strong>Cobertura Integral da Conversa:</strong> da 1ª mensagem em <strong>${escHtml(periodoInfo.primeiraMensagemBr)} ${escHtml(periodoInfo.primeiraMensagemHora)}</strong> (${escHtml(periodoInfo.primeiraMensagemRemetente)}) até a última mensagem em <strong>${escHtml(periodoInfo.ultimaMensagemBr)} ${escHtml(periodoInfo.ultimaMensagemHora)}</strong> — cálculo atualizado até <strong>${escHtml(periodoInfo.dataCorteBr)}</strong> (${periodoInfo.totalMensagensAnalisadas} mensagens auditadas em ${periodoInfo.totalAnosCobertos} anos, ${dossierFull?.totals?.qtdEventosCronologicos || 0} eventos financeiros em ${dossierFull?.totals?.qtdDiasComMovimentacao || 0} dias distintos).
+      </div>
+    ` : ''}
+    ${dossierYearsFull.map(y => `
+      <div style="font-weight:900;font-size:9pt;color:#0f172a;background:#e2e8f0;padding:5px 8px;border-radius:4px;margin:10px 0 4px 0;">
+        ANO ${escHtml(y.year)} — ${y.mensagensNoAno || 0} msgs | Empréstimos (${y.summary.qtdEmprestimos}): R$ ${fmtMoney(y.summary.totalPrincipalEmprestimos)} | Pago Empr.: R$ ${fmtMoney(y.summary.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(y.summary.totalPagoCartoes)}${y.summary.totalPagoOutros > 0 ? ` | Outros: R$ ${fmtMoney(y.summary.totalPagoOutros)}` : ''} | Total Ano: R$ ${fmtMoney(y.summary.totalPagoGeral)}
+      </div>
+      <div class="callout" style="margin-bottom:6px;font-size:7.3pt;">${escHtml(y.observacaoAno || '')}</div>
+      ${(y.months || []).length > 0 ? `
+        <table class="compact">
+          <thead>
+            <tr>
+              <th class="ctr" width="13%">Data (Dia/Hora)</th>
+              <th class="ctr" width="10%">Tipo</th>
+              <th class="num" width="11%">Principal</th>
+              <th class="num" width="11%">Emprést.</th>
+              <th class="num" width="10%">Cartões</th>
+              <th class="num" width="11%">Total Dia</th>
+              <th class="num" width="12%">Acum. Geral</th>
+              <th>Explicação Centavo a Centavo (Composição &amp; Prova)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${y.months.map(mo => `
+              <tr style="background:#f1f5f9;">
+                <td colspan="2"><strong>${escHtml(mo.monthLabel)}</strong></td>
+                <td class="num" style="color:#0369a1;font-weight:700;">${mo.totalPrincipalMes > 0 ? 'R$ ' + fmtMoney(mo.totalPrincipalMes) : '-'}</td>
+                <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(mo.totalEmprestimos)}</td>
+                <td class="num" style="color:#6d28d9;font-weight:700;">R$ ${fmtMoney(mo.totalCartoes)}</td>
+                <td class="num"><strong>R$ ${fmtMoney(mo.totalMes)}</strong></td>
+                <td class="num" style="color:#334155;">Ano: R$ ${fmtMoney(mo.acumuladoAnoAteMes)}</td>
+                <td style="font-size:7pt;color:#334155;"><strong>${escHtml(mo.explicacaoCentavoMes || '')}</strong></td>
+              </tr>
+              ${(mo.days || []).flatMap(d => (d.events || []).map(ev => `
+                <tr>
+                  <td class="ctr" style="white-space:nowrap;font-size:7.1pt;">${escHtml(ev.dateBr)} (${escHtml(ev.diaSemana || '')}) ${escHtml(ev.time || '')}</td>
+                  <td class="ctr" style="font-size:6.8pt;"><strong>${escHtml(ev.tipoLabel || ev.tipo)}</strong></td>
+                  <td class="num" style="font-size:7.2pt;color:#0369a1;">${ev.valorPrincipal > 0 ? 'R$ ' + fmtMoney(ev.valorPrincipal) : '-'}</td>
+                  <td class="num" style="font-size:7.2pt;color:#047857;">${ev.valorEmprestimo > 0 ? 'R$ ' + fmtMoney(ev.valorEmprestimo) : '-'}</td>
+                  <td class="num" style="font-size:7.2pt;color:#6d28d9;">${ev.valorCartao > 0 ? 'R$ ' + fmtMoney(ev.valorCartao) : '-'}</td>
+                  <td class="num" style="font-size:7.2pt;font-weight:700;">${ev.valorPagoTotal > 0 ? 'R$ ' + fmtMoney(ev.valorPagoTotal) : (ev.valorIndevidoRef > 0 ? 'Indev. R$ ' + fmtMoney(ev.valorIndevidoRef) : '-')}</td>
+                  <td class="num" style="font-size:7.2pt;font-weight:700;">R$ ${fmtMoney(ev.acumPagoGeral)}</td>
+                  <td style="font-size:7pt;color:#334155;">${escHtml(ev.explicacaoCentavo || ev.detalhe || '')}</td>
+                </tr>
+              `)).join('')}
+            `).join('')}
+          </tbody>
+        </table>
+      ` : ''}
+    `).join('')}
+  ` : '';
+
+  return annexCumulativePayments + annexReceipts + annexTimeline + annexNegotiations + annexUnmade + annexDailyDossier + annexKeywords;
 }
 
 /**
@@ -1714,6 +1777,9 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
       </div>
     </div>
 
+    <div class="callout" style="margin:6px 0 8px 0;font-size:7.5pt;">
+      <strong>Resumo Pericial de ${escHtml(y.year)}:</strong> ${escHtml(y.observacaoAno || '')}
+    </div>
     <div style="font-weight:900;font-size:8.6pt;color:#0369a1;margin:8px 0 4px 0;">
       A) Empréstimos de ${escHtml(y.year)} (Datas, Valores, Qtd. Contratada × Qtd. Cobrada — Sem Juros Extras)
     </div>
@@ -1818,40 +1884,43 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
     ` : ''}
 
     <div style="font-weight:900;font-size:8.6pt;color:#047857;margin:10px 0 4px 0;">
-      D) Pagamentos Mensais Especificados de ${escHtml(y.year)} — Empréstimos × Cartões Separados Mês a Mês
+      D) Detalhamento Mês a Mês e Dia a Dia de ${escHtml(y.year)} — Explicação Centavo a Centavo
     </div>
-    ${y.months.length === 0 ? `<div class="callout">Nenhum pagamento registrado em ${escHtml(y.year)}.</div>` : `
+    ${y.months.length === 0 ? `<div class="callout">${escHtml(y.observacaoAno || `Nenhum pagamento registrado em ${y.year}.`)}</div>` : `
       <table class="compact">
         <thead>
           <tr>
-            <th>Mês (${escHtml(y.year)})</th>
-            <th class="ctr">Qtd.</th>
-            <th class="num">Empréstimos (R$)</th>
-            <th class="num">Cartões Dela (R$)</th>
-            <th class="num">Outros (R$)</th>
-            <th class="num">Total do Mês (R$)</th>
+            <th width="16%">Mês / Dia (${escHtml(y.year)})</th>
+            <th class="ctr" width="9%">Tipo</th>
+            <th class="num" width="12%">Empréstimos</th>
+            <th class="num" width="11%">Cartões Dela</th>
+            <th class="num" width="9%">Outros</th>
+            <th class="num" width="12%">Total</th>
+            <th>Explicação Centavo a Centavo &amp; Saldo Acumulado</th>
           </tr>
         </thead>
         <tbody>
           ${y.months.map(mo => `
-            <tr style="background:#f8fafc;">
+            <tr style="background:#f1f5f9;">
               <td><strong>${escHtml(mo.monthLabel)}</strong></td>
-              <td class="ctr">${mo.qtdPagamentos}</td>
+              <td class="ctr"><strong>${mo.qtdPagamentos} pgto(s)</strong></td>
               <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(mo.totalEmprestimos)}</td>
               <td class="num" style="color:#6d28d9;font-weight:700;">R$ ${fmtMoney(mo.totalCartoes)}</td>
               <td class="num">R$ ${fmtMoney(mo.totalOutros)}</td>
               <td class="num"><strong>R$ ${fmtMoney(mo.totalMes)}</strong></td>
+              <td style="font-size:7pt;color:#334155;"><strong>${escHtml(mo.explicacaoCentavoMes || '')}</strong></td>
             </tr>
-            ${mo.payments.map(p => `
+            ${(mo.days || []).flatMap(d => (d.events || []).map(ev => `
               <tr>
-                <td style="padding-left:14px;font-size:7.2pt;color:#475569;">↳ ${escHtml(p.dateBr)} ${escHtml(p.time)} • ${escHtml(p.modalidade)}</td>
-                <td class="ctr" style="font-size:7pt;color:#64748b;">1</td>
-                <td class="num" style="font-size:7.3pt;color:#047857;">R$ ${fmtMoney(p.valorEmprestimo)}</td>
-                <td class="num" style="font-size:7.3pt;color:#6d28d9;">R$ ${fmtMoney(p.valorCartao)}</td>
-                <td class="num" style="font-size:7.3pt;">R$ ${fmtMoney(p.valorOutros)}</td>
-                <td class="num" style="font-size:7.3pt;">R$ ${fmtMoney(p.valorTotal)}</td>
+                <td style="padding-left:10px;font-size:7.1pt;color:#334155;white-space:nowrap;">↳ ${escHtml(ev.dateBr)} (${escHtml(ev.diaSemana || '')}) ${escHtml(ev.time || '')}</td>
+                <td class="ctr" style="font-size:6.8pt;color:#475569;">${escHtml(ev.tipoLabel || ev.tipo)}</td>
+                <td class="num" style="font-size:7.2pt;color:#047857;">${ev.valorEmprestimo > 0 ? 'R$ ' + fmtMoney(ev.valorEmprestimo) : '-'}</td>
+                <td class="num" style="font-size:7.2pt;color:#6d28d9;">${ev.valorCartao > 0 ? 'R$ ' + fmtMoney(ev.valorCartao) : '-'}</td>
+                <td class="num" style="font-size:7.2pt;">${ev.valorOutros > 0 ? 'R$ ' + fmtMoney(ev.valorOutros) : '-'}</td>
+                <td class="num" style="font-size:7.2pt;font-weight:700;">${ev.valorPagoTotal > 0 ? 'R$ ' + fmtMoney(ev.valorPagoTotal) : (ev.valorPrincipal > 0 ? 'Empr. R$ ' + fmtMoney(ev.valorPrincipal) : '-')}</td>
+                <td style="font-size:7pt;color:#475569;">${escHtml(ev.explicacaoCompletaComSaldo || ev.explicacaoCentavo || '')}</td>
               </tr>
-            `).join('')}
+            `)).join('')}
           `).join('')}
         </tbody>
         <tfoot>
@@ -1862,6 +1931,7 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
             <td class="num" style="color:#6d28d9;">R$ ${fmtMoney(y.summary.totalPagoCartoes)}</td>
             <td class="num">R$ ${fmtMoney(y.summary.totalPagoOutros)}</td>
             <td class="num">R$ ${fmtMoney(y.summary.totalPagoGeral)}</td>
+            <td style="font-size:7pt;">Acumulado até 31/12/${escHtml(y.year)}: Pago Geral R$ ${fmtMoney(y.summary.acumuladoPagoGeralFimAno)} (Empr.: R$ ${fmtMoney(y.summary.acumuladoPagoEmprestimosFimAno)})</td>
           </tr>
         </tfoot>
       </table>
@@ -1894,8 +1964,8 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
           <div class="banner-top">
             <div>
               <div class="brand-eyebrow">ÓRBITA FORENSE • DOSSIÊ PERICIAL SEPARADO POR ANO (SEM JUROS ADICIONADOS)</div>
-              <h1 class="report-title">DOSSIÊ ANUAL DETALHADO (2021–2026)</h1>
-              <div class="report-subtitle">Empréstimos (Contratado × Cobrado), Origem das Renegociações, Amortizações Omitidas e Pagamentos Mês a Mês (Empréstimos × Cartões)</div>
+              <h1 class="report-title">DOSSIÊ ANUAL DETALHADO (2020–2026)</h1>
+              <div class="report-subtitle">Desde a 1ª mensagem (${escHtml(dossier?.periodoAuditado?.primeiraMensagemBr || '20/05/2020')}) até hoje (${escHtml(dossier?.periodoAuditado?.dataCorteBr || '09/12/2026')}) — Detalhado por Dia, Mês e Ano Explicando Cada Centavo</div>
             </div>
             <div class="mode-badge">SEM JUROS EXTRAS<br>NO QUE ESTELA DITOU</div>
           </div>
@@ -2048,7 +2118,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
   }
   push('', 'muted');
 
-  // ── SEÇÃO 02: RESUMO ANUAL SIMPLIFICADO (2021–2026) ──
+  // ── SEÇÃO 02: RESUMO ANUAL SIMPLIFICADO (2020–2026) ──
   if ((m.annualSummaryRows || []).length > 0) {
     push(sep('─'), 'section');
     push('02. RESUMO ANUAL SIMPLIFICADO: PEGOU × DEVERIA PAGAR × PAGOU × COBROU A MAIS', 'section');
@@ -2225,23 +2295,41 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     push('', 'muted');
   }
 
-  // ── ANEXO B: DOSSIÊ ANO A ANO — PAGAMENTOS MENSAIS ESPECIFICADOS (EMPRÉSTIMOS × CARTÕES) ──
+  // ── ANEXO B: DOSSIÊ ANO A ANO, MÊS A MÊS E DIA A DIA (2020–2026 — EXPLICANDO CADA CENTAVO) ──
   const dossierYears = m.annualForensicDossier?.years || [];
+  const periodoTerm = m.annualForensicDossier?.periodoAuditado;
   if (dossierYears.length > 0) {
     push(sep('─'), 'section');
-    push('ANEXO B. DOSSIÊ ANO A ANO (2021–2026) — PAGAMENTOS MENSAIS SEPARADOS (EMPRÉSTIMOS × CARTÕES)', 'section');
+    push(`ANEXO B. DOSSIÊ CRONOLÓGICO POR ANO, MÊS E DIA (${periodoTerm?.anoInicial || '2020'}–${periodoTerm?.anoFinal || '2026'}) — EXPLICANDO CADA CENTAVO`, 'section');
     push(sep('─'), 'section');
+    if (periodoTerm) {
+      push(
+        `   • Cobertura Integral: 1ª mensagem em ${periodoTerm.primeiraMensagemBr} ${periodoTerm.primeiraMensagemHora} (${periodoTerm.primeiraMensagemRemetente}) até ${periodoTerm.ultimaMensagemBr} ${periodoTerm.ultimaMensagemHora} | Data de corte: ${periodoTerm.dataCorteBr} (${periodoTerm.totalMensagensAnalisadas} mensagens em ${periodoTerm.totalAnosCobertos} anos)`,
+        'info'
+      );
+    }
     for (const y of dossierYears) {
       const ys = y.summary || {};
       push(
-        `   📅 ANO ${y.year}: Empréstimos (${ys.qtdEmprestimos}) R$ ${fmtMoney(ys.totalPrincipalEmprestimos)} | Renegoc.: ${ys.qtdRenegociacoes} | Amortiz. Omit.: R$ ${fmtMoney(ys.totalAmortizacaoOmitidaNominal)} | Pago Empr.: R$ ${fmtMoney(ys.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(ys.totalPagoCartoes)} | Total Ano: R$ ${fmtMoney(ys.totalPagoGeral)}`,
+        `   📅 ANO ${y.year} (${y.mensagensNoAno || 0} msgs): Empréstimos (${ys.qtdEmprestimos}) R$ ${fmtMoney(ys.totalPrincipalEmprestimos)} | Renegoc.: ${ys.qtdRenegociacoes} | Amortiz. Omit.: R$ ${fmtMoney(ys.totalAmortizacaoOmitidaNominal)} | Pago Empr.: R$ ${fmtMoney(ys.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(ys.totalPagoCartoes)}${ys.totalPagoOutros > 0 ? ` | Outros: R$ ${fmtMoney(ys.totalPagoOutros)}` : ''} | Total Ano: R$ ${fmtMoney(ys.totalPagoGeral)}`,
         'highlight'
       );
+      if (y.observacaoAno) {
+        push(`      ℹ ${y.observacaoAno}`, 'muted');
+      }
       for (const mo of (y.months || [])) {
-        push(
-          `      • ${padL(mo.monthLabel, 14)} (${padR(mo.qtdPagamentos, 2)} pagtos): Empréstimos ${padR('R$ ' + fmtMoney(mo.totalEmprestimos), 13)} | Cartões ${padR('R$ ' + fmtMoney(mo.totalCartoes), 13)} | Total Mês ${padR('R$ ' + fmtMoney(mo.totalMes), 13)}`,
-          'muted'
-        );
+        push(`      ▸ ${mo.explicacaoCentavoMes || mo.monthLabel}`, 'info');
+        for (const d of (mo.days || [])) {
+          for (const ev of (d.events || [])) {
+            const valCol = ev.valorPagoTotal > 0
+              ? `Pago R$ ${fmtMoney(ev.valorPagoTotal)} (Empr ${fmtMoney(ev.valorEmprestimo)} + Cart ${fmtMoney(ev.valorCartao)}${ev.valorOutros > 0 ? ' + Out ' + fmtMoney(ev.valorOutros) : ''})`
+              : (ev.valorPrincipal > 0 ? `Principal R$ ${fmtMoney(ev.valorPrincipal)}` : `Indevido R$ ${fmtMoney(ev.valorIndevidoRef)}`);
+            push(
+              `         • [${ev.dateBr} ${ev.diaSemana || ''} ${ev.time || ''}] ${padL(ev.tipoLabel || ev.tipo, 22)} | ${valCol} | Acum. Geral: R$ ${fmtMoney(ev.acumPagoGeral)} | ${ev.explicacaoCentavo}`,
+              ev.tipo === 'PAGAMENTO' ? 'success' : (ev.tipo === 'RENEGOCIACAO' ? 'warn' : 'muted')
+            );
+          }
+        }
       }
     }
   }

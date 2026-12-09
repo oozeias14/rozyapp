@@ -258,6 +258,12 @@ export default function AnnualDossierPanel({
             </div>
           </div>
 
+          {y.observacaoAno && (
+            <div style={{ padding: '9px 12px', borderRadius: 8, background: 'rgba(14, 165, 233, 0.1)', border: '1px solid rgba(56, 189, 248, 0.28)', fontSize: 12, color: '#E2E8F0', lineHeight: 1.5 }}>
+              📌 {y.observacaoAno}
+            </div>
+          )}
+
           {/* ── BLOCO A: EMPRÉSTIMOS DO ANO (DATA, VALOR, QTD CONTRATADA × COBRADA) ── */}
           <div>
             <div style={{ fontSize: 13, fontWeight: 900, color: '#38BDF8', marginBottom: 8 }}>
@@ -542,28 +548,28 @@ export default function AnnualDossierPanel({
                               <tr>
                                 <td colSpan={7} style={{ padding: '8px 12px', background: 'rgba(0,0,0,0.35)' }}>
                                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.2 }}>
-                                    <thead>
-                                      <tr style={{ color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                                        <th style={{ padding: '4px 6px', textAlign: 'center' }}>Data / Hora</th>
-                                        <th style={{ padding: '4px 6px', textAlign: 'left' }}>Modalidade</th>
-                                        <th style={{ padding: '4px 6px', textAlign: 'right' }}>Empréstimo</th>
-                                        <th style={{ padding: '4px 6px', textAlign: 'right' }}>Cartão</th>
-                                        <th style={{ padding: '4px 6px', textAlign: 'right' }}>Total</th>
-                                        <th style={{ padding: '4px 6px', textAlign: 'left' }}>Especificação / Comprovante</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {mo.payments.map((p, pIdx) => (
-                                        <tr key={p.id || pIdx} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                                          <td style={{ padding: '4px 6px', textAlign: 'center', color: '#CBD5E1', whiteSpace: 'nowrap' }}>{p.dateBr} {p.time}</td>
-                                          <td style={{ padding: '4px 6px', color: '#FCD34D', whiteSpace: 'nowrap' }}>{p.modalidade}</td>
-                                          <td style={{ padding: '4px 6px', textAlign: 'right', color: '#34D399', fontWeight: 700 }}>R$ {fmtMoney(p.valorEmprestimo)}</td>
-                                          <td style={{ padding: '4px 6px', textAlign: 'right', color: '#C084FC', fontWeight: 700 }}>R$ {fmtMoney(p.valorCartao)}</td>
-                                          <td style={{ padding: '4px 6px', textAlign: 'right', color: '#fff', fontWeight: 800 }}>R$ {fmtMoney(p.valorTotal)}</td>
-                                          <td style={{ padding: '4px 6px', color: '#CBD5E1' }}>{p.detalhe}</td>
+                                      <thead>
+                                        <tr style={{ color: '#94A3B8', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                                          <th style={{ padding: '4px 6px', textAlign: 'center' }}>Dia / Hora</th>
+                                          <th style={{ padding: '4px 6px', textAlign: 'left' }}>Modalidade</th>
+                                          <th style={{ padding: '4px 6px', textAlign: 'right' }}>Empréstimo</th>
+                                          <th style={{ padding: '4px 6px', textAlign: 'right' }}>Cartão</th>
+                                          <th style={{ padding: '4px 6px', textAlign: 'right' }}>Total</th>
+                                          <th style={{ padding: '4px 6px', textAlign: 'left' }}>Explicação Centavo a Centavo (Composição &amp; Prova)</th>
                                         </tr>
-                                      ))}
-                                    </tbody>
+                                      </thead>
+                                      <tbody>
+                                        {mo.payments.map((p, pIdx) => (
+                                          <tr key={p.id || pIdx} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                                            <td style={{ padding: '4px 6px', textAlign: 'center', color: '#CBD5E1', whiteSpace: 'nowrap' }}>{p.dateBr} {p.diaSemana ? `(${p.diaSemana})` : ''} {p.time}</td>
+                                            <td style={{ padding: '4px 6px', color: '#FCD34D', whiteSpace: 'nowrap' }}>{p.modalidade}</td>
+                                            <td style={{ padding: '4px 6px', textAlign: 'right', color: '#34D399', fontWeight: 700 }}>R$ {fmtMoney(p.valorEmprestimo)}</td>
+                                            <td style={{ padding: '4px 6px', textAlign: 'right', color: '#C084FC', fontWeight: 700 }}>R$ {fmtMoney(p.valorCartao)}</td>
+                                            <td style={{ padding: '4px 6px', textAlign: 'right', color: '#fff', fontWeight: 800 }}>R$ {fmtMoney(p.valorTotal)}</td>
+                                            <td style={{ padding: '4px 6px', color: '#CBD5E1' }}>{p.explicacaoCentavo || p.detalhe}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
                                   </table>
                                 </td>
                               </tr>

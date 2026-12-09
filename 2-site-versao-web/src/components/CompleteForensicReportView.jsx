@@ -104,6 +104,7 @@ export default function CompleteForensicReportView({
   const [ledgerFilter, setLedgerFilter] = useState('');
   const [ledgerCatFilter, setLedgerCatFilter] = useState('TODOS');
   const [timelineExpanded, setTimelineExpanded] = useState(false);
+  const [selectedDossierYear, setSelectedDossierYear] = useState('TODOS');
 
   const m = useMemo(
     () => extractExecutiveMetrics(auditResult, selectedContact, manualPhone),
@@ -391,7 +392,7 @@ export default function CompleteForensicReportView({
             </thead>
             <tbody>
               {[
-                ['1. Capital Principal Contratado (Empréstimos Reais)', `R$ ${fmtMoney(m.totalEmprestado)}`, `${m.qtdContratosUnicos} operações únicas deduplicadas (2021–2026)`, '#38BDF8', null],
+                ['1. Capital Principal Contratado (Empréstimos Reais)', `R$ ${fmtMoney(m.totalEmprestado)}`, `${m.qtdContratosUnicos} operações únicas deduplicadas (2020–2026 — desde a 1ª mensagem)`, '#38BDF8', null],
                 [`2. Juros Simples Devidos (${m.rateLabelShort})`, `R$ ${fmtMoney(m.totalJurosDevidos)}`, m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro rata die (0,1667%/dia), sem juros sobre juros', '#E2E8F0', null],
                 ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', `R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}`, 'Total real devido nos empréstimos (amortização progressiva)', '#38BDF8', 'rgba(14, 165, 233, 0.1)'],
                 ['4. Total Efetivamente Pago em Empréstimos (Validado)', `R$ ${fmtMoney(m.totalPagoEmprestimos)}`, `${fmtPct(m.pctEmp)}% dos pagamentos validados (somente Stellamar)`, '#34D399', 'rgba(16, 185, 129, 0.1)'],
@@ -413,13 +414,13 @@ export default function CompleteForensicReportView({
         </div>
       </div>
 
-      {/* ── SEÇÃO 02: RESUMO ANUAL SIMPLIFICADO (2021–2026) ── */}
+      {/* ── SEÇÃO 02: RESUMO ANUAL SIMPLIFICADO (2020–2026) ── */}
       {(m.annualSummaryRows || []).length > 0 && (
         <div style={sectionCardStyle}>
           <SectionHeader
             id="sec-02"
             num="SEÇÃO 02"
-            title="Resumo Anual Simplificado (2021–2026): Pegou × Deveria Pagar × Pagou × Cobrou a Mais"
+            title="Resumo Anual Simplificado (2020–2026): Pegou × Deveria Pagar × Pagou × Cobrou a Mais"
             accent="#0EA5E9"
           />
           <div style={{ overflowX: 'auto' }}>
@@ -1081,73 +1082,145 @@ export default function CompleteForensicReportView({
         </div>
       )}
 
-      {/* ── ANEXO C: DOSSIÊ ANO A ANO (2021–2026) — PAGAMENTOS MENSAIS SEPARADOS ── */}
-      {(dossier?.years || []).length > 0 && (
-        <div style={sectionCardStyle}>
-          <SectionHeader
-            id="sec-anexo-c"
-            num="ANEXO C"
-            title="Dossiê Ano a Ano (2021–2026) — Pagamentos Mensais Separados (Empréstimos × Cartões)"
-            subtitle="Visão mensal detalhada de cada ano, separando exatamente o que foi pago em empréstimos e o que foi pago em cartões"
-            accent="#A855F7"
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {dossier.years.map(y => {
-              const ys = y.summary || {};
-              return (
-                <div key={y.year} style={{
-                  background: 'rgba(2, 6, 23, 0.55)',
-                  border: '1px solid rgba(168, 85, 247, 0.3)',
-                  borderRadius: 12,
-                  padding: '14px 16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ fontSize: 15, fontWeight: 900, color: '#C084FC' }}>📅 ANO {y.year}</div>
-                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12, color: '#CBD5E1' }}>
-                      <span>Empréstimos ({ys.qtdEmprestimos}): <strong style={{ color: '#38BDF8' }}>R$ {fmtMoney(ys.totalPrincipalEmprestimos)}</strong></span>
-                      <span>Renegoc.: <strong style={{ color: '#FBBF24' }}>{ys.qtdRenegociacoes}</strong> (Omit.: <strong style={{ color: '#FB7185' }}>R$ {fmtMoney(ys.totalAmortizacaoOmitidaNominal)}</strong>)</span>
-                      <span>Pago Empr.: <strong style={{ color: '#34D399' }}>R$ {fmtMoney(ys.totalPagoEmprestimos)}</strong></span>
-                      <span>Cartões: <strong style={{ color: '#C084FC' }}>R$ {fmtMoney(ys.totalPagoCartoes)}</strong></span>
-                      <span>Total Ano: <strong style={{ color: '#FFFFFF' }}>R$ {fmtMoney(ys.totalPagoGeral)}</strong></span>
+      {/* ── ANEXO C: DOSSIÊ CRONOLÓGICO DETALHADO POR ANO, MÊS E DIA (2020–2026 — EXPLICANDO CADA CENTAVO) ── */}
+      {(dossier?.years || []).length > 0 && (() => {
+        const pAud = dossier.periodoAuditado;
+        const visibleYears = selectedDossierYear === 'TODOS'
+          ? dossier.years
+          : dossier.years.filter(y => y.year === selectedDossierYear);
+        return (
+          <div style={sectionCardStyle}>
+            <SectionHeader
+              id="sec-anexo-c"
+              num="ANEXO C"
+              title={`Dossiê Cronológico por Ano, Mês e Dia (${pAud?.anoInicial || '2020'}–${pAud?.anoFinal || '2026'}) — Explicação Centavo a Centavo`}
+              subtitle={pAud
+                ? `Desde a 1ª mensagem (${pAud.primeiraMensagemBr} ${pAud.primeiraMensagemHora}) até hoje (${pAud.dataCorteBr}) • ${dossier.totals?.qtdEventosCronologicos || 0} eventos em ${dossier.totals?.qtdDiasComMovimentacao || 0} dias para conferência manual`
+                : 'Visão detalhada por dia, mês e ano explicando cada centavo'}
+              accent="#A855F7"
+            />
+            {pAud && (
+              <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 10, padding: '10px 14px', fontSize: 12, color: '#D1FAE5', lineHeight: 1.55 }}>
+                <strong style={{ color: '#6EE7B7' }}>📌 Cobertura Integral:</strong> 1ª mensagem auditada em <strong>{pAud.primeiraMensagemBr} às {pAud.primeiraMensagemHora}</strong> ({pAud.primeiraMensagemRemetente}: &ldquo;{pAud.primeiraMensagemTexto}&rdquo;) → Última mensagem em <strong>{pAud.ultimaMensagemBr} às {pAud.ultimaMensagemHora}</strong> → Data de corte: <strong>{pAud.dataCorteBr}</strong> ({pAud.totalMensagensAnalisadas} mensagens em {pAud.totalAnosCobertos} anos, <strong>zero planilhas da Estela</strong>).
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 11.5, fontWeight: 800, color: '#94A3B8', marginRight: 4 }}>Filtrar Ano:</span>
+              {['TODOS', ...dossier.years.map(y => y.year)].map(yrOpt => {
+                const active = selectedDossierYear === yrOpt;
+                return (
+                  <button
+                    key={yrOpt}
+                    type="button"
+                    onClick={() => setSelectedDossierYear(yrOpt)}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: 99,
+                      border: `1px solid ${active ? '#A855F7' : 'rgba(148,163,184,0.28)'}`,
+                      background: active ? 'rgba(168, 85, 247, 0.25)' : 'rgba(15, 23, 42, 0.7)',
+                      color: active ? '#F3E8FF' : '#CBD5E1',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {yrOpt === 'TODOS' ? `Todos (${pAud?.anoInicial || '2020'}–${pAud?.anoFinal || '2026'})` : yrOpt}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {visibleYears.map(y => {
+                const ys = y.summary || {};
+                return (
+                  <div key={y.year} style={{
+                    background: 'rgba(2, 6, 23, 0.6)',
+                    border: '1px solid rgba(168, 85, 247, 0.35)',
+                    borderRadius: 12,
+                    padding: '14px 16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontSize: 15.5, fontWeight: 900, color: '#C084FC' }}>
+                        📅 ANO {y.year} <span style={{ fontSize: 11.5, fontWeight: 600, color: '#94A3B8' }}>({y.mensagensNoAno || 0} mensagens • {ys.qtdDiasComMovimentacao || 0} dia(s) com movimentação)</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 12, color: '#CBD5E1' }}>
+                        <span>Empréstimos ({ys.qtdEmprestimos}): <strong style={{ color: '#38BDF8' }}>R$ {fmtMoney(ys.totalPrincipalEmprestimos)}</strong></span>
+                        <span>Renegoc.: <strong style={{ color: '#FBBF24' }}>{ys.qtdRenegociacoes}</strong> (Omit.: <strong style={{ color: '#FB7185' }}>R$ {fmtMoney(ys.totalAmortizacaoOmitidaNominal)}</strong>)</span>
+                        <span>Pago Empr.: <strong style={{ color: '#34D399' }}>R$ {fmtMoney(ys.totalPagoEmprestimos)}</strong></span>
+                        <span>Cartões: <strong style={{ color: '#C084FC' }}>R$ {fmtMoney(ys.totalPagoCartoes)}</strong></span>
+                        {ys.totalPagoOutros > 0 && <span>Outros: <strong style={{ color: '#94A3B8' }}>R$ {fmtMoney(ys.totalPagoOutros)}</strong></span>}
+                        <span>Total Ano: <strong style={{ color: '#FFFFFF' }}>R$ {fmtMoney(ys.totalPagoGeral)}</strong></span>
+                      </div>
                     </div>
+                    {y.observacaoAno && (
+                      <div style={{ background: 'rgba(30, 41, 59, 0.7)', borderLeft: '3px solid #A855F7', borderRadius: 6, padding: '8px 12px', fontSize: 12, color: '#E2E8F0', lineHeight: 1.5 }}>
+                        {y.observacaoAno}
+                      </div>
+                    )}
+                    {(y.months || []).length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {y.months.map((mo, mIdx) => (
+                          <div key={mo.monthKey || mIdx} style={{ background: 'rgba(15, 23, 42, 0.75)', border: '1px solid rgba(148, 163, 184, 0.2)', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                              <div style={{ fontSize: 13, fontWeight: 900, color: '#38BDF8' }}>🗓️ {mo.monthLabel}</div>
+                              <div style={{ fontSize: 11.5, color: '#CBD5E1' }}>{mo.explicacaoCentavoMes}</div>
+                            </div>
+                            <div style={{ overflowX: 'auto' }}>
+                              <table style={{ ...tableStyle, fontSize: 11.5 }}>
+                                <thead>
+                                  <tr>
+                                    <th style={{ ...thStyle, textAlign: 'center' }}>Dia / Hora</th>
+                                    <th style={{ ...thStyle, textAlign: 'center' }}>Tipo</th>
+                                    <th style={{ ...thStyle, textAlign: 'right' }}>Principal</th>
+                                    <th style={{ ...thStyle, textAlign: 'right' }}>Emprést.</th>
+                                    <th style={{ ...thStyle, textAlign: 'right' }}>Cartões</th>
+                                    <th style={{ ...thStyle, textAlign: 'right' }}>Outros</th>
+                                    <th style={{ ...thStyle, textAlign: 'right' }}>Total Dia</th>
+                                    <th style={{ ...thStyle, textAlign: 'right' }}>Acum. Geral</th>
+                                    <th style={thStyle}>Explicação Centavo a Centavo (Composição &amp; Prova)</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {(mo.days || []).flatMap(d => (d.events || []).map((ev, eIdx) => {
+                                    const badgeBg = ev.tipo === 'PAGAMENTO' ? 'rgba(16,185,129,0.2)' : ev.tipo === 'EMPRESTIMO' ? 'rgba(56,189,248,0.2)' : 'rgba(245,158,11,0.2)';
+                                    const badgeClr = ev.tipo === 'PAGAMENTO' ? '#6EE7B7' : ev.tipo === 'EMPRESTIMO' ? '#7DD3FC' : '#FCD34D';
+                                    return (
+                                      <tr key={ev.id || `${d.date}-${eIdx}`} style={{ background: eIdx % 2 === 1 ? 'rgba(255,255,255,0.02)' : 'transparent' }}>
+                                        <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', fontWeight: 700 }}>{ev.dateBr} ({ev.diaSemana}) {ev.time}</td>
+                                        <td style={{ ...tdStyle, textAlign: 'center' }}>
+                                          <span style={{ padding: '2px 7px', borderRadius: 99, background: badgeBg, color: badgeClr, fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                                            {ev.tipoLabel || ev.tipo}
+                                          </span>
+                                        </td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', color: '#38BDF8', fontWeight: ev.valorPrincipal > 0 ? 800 : 400, whiteSpace: 'nowrap' }}>{ev.valorPrincipal > 0 ? `R$ ${fmtMoney(ev.valorPrincipal)}` : '—'}</td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', color: '#34D399', fontWeight: ev.valorEmprestimo > 0 ? 800 : 400, whiteSpace: 'nowrap' }}>{ev.valorEmprestimo > 0 ? `R$ ${fmtMoney(ev.valorEmprestimo)}` : '—'}</td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', color: '#C084FC', fontWeight: ev.valorCartao > 0 ? 700 : 400, whiteSpace: 'nowrap' }}>{ev.valorCartao > 0 ? `R$ ${fmtMoney(ev.valorCartao)}` : '—'}</td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', color: '#94A3B8', whiteSpace: 'nowrap' }}>{ev.valorOutros > 0 ? `R$ ${fmtMoney(ev.valorOutros)}` : '—'}</td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900, color: ev.valorPagoTotal > 0 ? '#FFFFFF' : '#FB7185', whiteSpace: 'nowrap' }}>
+                                          {ev.valorPagoTotal > 0 ? `R$ ${fmtMoney(ev.valorPagoTotal)}` : (ev.valorIndevidoRef > 0 ? `Indev. R$ ${fmtMoney(ev.valorIndevidoRef)}` : '—')}
+                                        </td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800, color: '#E2E8F0', whiteSpace: 'nowrap' }}>R$ {fmtMoney(ev.acumPagoGeral)}</td>
+                                        <td style={{ ...tdStyle, color: '#CBD5E1', fontSize: 11.5 }}>{ev.explicacaoCentavo}</td>
+                                      </tr>
+                                    );
+                                  }))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  {(y.months || []).length > 0 && (
-                    <div style={{ overflowX: 'auto' }}>
-                      <table style={{ ...tableStyle, fontSize: 12 }}>
-                        <thead>
-                          <tr>
-                            <th style={thStyle}>Mês</th>
-                            <th style={{ ...thStyle, textAlign: 'center' }}>Qtd. Pagtos</th>
-                            <th style={{ ...thStyle, textAlign: 'right' }}>Empréstimos (R$)</th>
-                            <th style={{ ...thStyle, textAlign: 'right' }}>Cartões Dela (R$)</th>
-                            <th style={{ ...thStyle, textAlign: 'right' }}>Outros (R$)</th>
-                            <th style={{ ...thStyle, textAlign: 'right' }}>Total do Mês (R$)</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {y.months.map((mo, mIdx) => (
-                            <tr key={mo.monthKey || mIdx} style={{ background: mIdx % 2 === 1 ? 'rgba(255,255,255,0.02)' : 'transparent' }}>
-                              <td style={{ ...tdStyle, fontWeight: 700 }}>{mo.monthLabel}</td>
-                              <td style={{ ...tdStyle, textAlign: 'center', color: '#94A3B8' }}>{mo.qtdPagamentos}</td>
-                              <td style={{ ...tdStyle, textAlign: 'right', color: '#34D399', fontWeight: 700 }}>R$ {fmtMoney(mo.totalEmprestimos)}</td>
-                              <td style={{ ...tdStyle, textAlign: 'right', color: '#C084FC', fontWeight: 700 }}>R$ {fmtMoney(mo.totalCartoes)}</td>
-                              <td style={{ ...tdStyle, textAlign: 'right', color: '#94A3B8' }}>R$ {fmtMoney(mo.totalOutros)}</td>
-                              <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900 }}>R$ {fmtMoney(mo.totalMes)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── ANEXO D: AMORTIZAÇÕES DEVIDAS NÃO CONCEDIDAS (SE HOUVER) ── */}
       {unmadeAmort.length > 0 && (

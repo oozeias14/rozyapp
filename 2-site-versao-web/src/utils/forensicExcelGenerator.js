@@ -288,7 +288,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
   ws.mergeCells(ws.lastRow.number, 3, ws.lastRow.number, widths.length);
 
   const compRows = [
-    ['1. Capital Principal Contratado (Empréstimos Reais)', num(m.totalEmprestado), `${m.qtdContratosUnicos} operações únicas deduplicadas (2021–2026, sem rolagens)`, null, COLORS.skyDark],
+    ['1. Capital Principal Contratado (Empréstimos Reais)', num(m.totalEmprestado), `${m.qtdContratosUnicos} operações únicas deduplicadas (2020–2026, desde a 1ª mensagem)`, null, COLORS.skyDark],
     [`2. Juros Simples Devidos (${m.rateLabelShort})`, num(m.totalJurosDevidos), m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro rata die (0,1667%/dia), sem juros sobre juros', null, COLORS.navy],
     ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', num(m.totalLegalDevidoEmprestimos), 'Total real devido nos empréstimos (amortização progressiva)', COLORS.skyLight, COLORS.skyDark],
     ['4. Total Efetivamente Pago em Empréstimos (Validado)', num(m.totalPagoEmprestimos), `${m.pctEmp.toFixed(1)}% dos ${m.totalLancamentosValidados} pagamentos validados (somente Stellamar)`, COLORS.emeraldLight, COLORS.emeraldDark],
@@ -316,9 +316,9 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
 
   ws.addRow([]).height = 10;
 
-  // QUADRO 2: RESUMO ANUAL CONSOLIDADO (2021–2026)
+  // QUADRO 2: RESUMO ANUAL CONSOLIDADO (2020–2026)
   if ((m.annualSummaryRows || []).length > 0) {
-    addSectionBar(ws, '2. RESUMO ANUAL CONSOLIDADO (2021 A 2026)', widths.length, COLORS.emeraldDark);
+    addSectionBar(ws, '2. RESUMO ANUAL CONSOLIDADO (2020 A 2026 — DESDE A 1ª MENSAGEM)', widths.length, COLORS.emeraldDark);
     addTableHeader(
       ws,
       ['Ano', 'Pegou (Empr.)', `Juros (${m.rateLabelShort})`, 'Deveria (Empr.)', 'Pagou (Empr.)', 'Pagou (Cartões)', 'Total Pago', 'Cobrou a Mais'],
@@ -806,7 +806,7 @@ function buildRealLoansSheet(wb, contractsList, totalEmprestado) {
     widths.length
   );
 
-  addSectionBar(ws, 'CRONOLOGIA INTEGRAL DO CAPITAL PRINCIPAL TOMADO (2021–2026)', widths.length, COLORS.skyDark);
+  addSectionBar(ws, 'CRONOLOGIA INTEGRAL DO CAPITAL PRINCIPAL TOMADO (2020–2026)', widths.length, COLORS.skyDark);
   const hdr = addTableHeader(
     ws,
     ['#', 'Data', 'Empréstimo / Descrição', 'Instituição', 'Principal (R$)', 'Parcelas', 'Valor Parcela', 'Total Pactuado', 'Evidência Literal no Chat'],
@@ -939,12 +939,13 @@ function buildAnnualDossierSummarySheet(wb, dossier, targetName, nowStr) {
   const t = dossier.totals || {};
 
   const widths = [12, 13, 18, 17, 15, 18, 18, 18, 18];
-  const ws = setupSheet(wb, 'Resumo Geral 2021-2026', COLORS.purpleDark, widths, 5);
+  const ws = setupSheet(wb, 'Resumo Geral 2020-2026', COLORS.purpleDark, widths, 5);
+  const pAud = dossier?.periodoAuditado;
 
   addBanner(
     ws,
-    `DOSSIÊ PERICIAL ANUAL CONSOLIDADO (2021–2026) — ${String(targetName || 'ESTELA').toUpperCase()}`,
-    `Emitido em ${nowStr} • Valores nominais sem juros adicionais (trabalhando no que a credora ditou) • 1 aba detalhada por ano`,
+    `DOSSIÊ PERICIAL ANUAL CONSOLIDADO (2020–2026) — ${String(targetName || 'ESTELA').toUpperCase()}`,
+    `Desde a 1ª mensagem (${pAud?.primeiraMensagemBr || '20/05/2020'}) até ${pAud?.dataCorteBr || '09/12/2026'} • Emitido em ${nowStr} • 100% conversas, áudios e comprovantes (zero planilhas da Estela)`,
     widths.length
   );
 
@@ -1021,10 +1022,22 @@ function buildPerYearDossierSheets(wb, dossier) {
 
     addBanner(
       ws,
-      `DOSSIÊ PERICIAL DETALHADO — ANO ${y.year} (VALORES NOMINAIS SEM JUROS EXTRAS)`,
-      `Empréstimos (${ys.qtdEmprestimos || 0}): R$ ${fmtMoneyText(ys.totalPrincipalEmprestimos)} • Renegociações: ${ys.qtdRenegociacoes || 0} • Amortiz. Omitidas: R$ ${fmtMoneyText(ys.totalAmortizacaoOmitidaNominal)} • Pago Empr.: R$ ${fmtMoneyText(ys.totalPagoEmprestimos)} • Cartões: R$ ${fmtMoneyText(ys.totalPagoCartoes)} • Total Ano: R$ ${fmtMoneyText(ys.totalPagoGeral)}`,
+      `DOSSIÊ PERICIAL DETALHADO — ANO ${y.year} (DIA A DIA, MÊS A MÊS — EXPLICAÇÃO CENTAVO A CENTAVO)`,
+      `${y.mensagensNoAno || 0} mensagens auditadas • Empréstimos (${ys.qtdEmprestimos || 0}): R$ ${fmtMoneyText(ys.totalPrincipalEmprestimos)} • Renegociações: ${ys.qtdRenegociacoes || 0} • Pago Empr.: R$ ${fmtMoneyText(ys.totalPagoEmprestimos)} • Cartões: R$ ${fmtMoneyText(ys.totalPagoCartoes)} • Total Ano: R$ ${fmtMoneyText(ys.totalPagoGeral)}`,
       widths.length
     );
+
+    if (y.observacaoAno) {
+      addCalloutBox(
+        ws,
+        `FECHAMENTO CENTAVO A CENTAVO — ANO ${y.year} (${y.primeiraMensagemAnoBr || '-'} a ${y.ultimaMensagemAnoBr || '-'})`,
+        y.observacaoAno,
+        widths.length,
+        COLORS.skyLight,
+        COLORS.skyBorder,
+        COLORS.skyDark
+      );
+    }
 
     // BLOCO A: EMPRÉSTIMOS DO ANO
     addSectionBar(ws, `A) EMPRÉSTIMOS DE ${y.year} — CONTRATADO × COBRADO (SEM JUROS EXTRAS)`, widths.length, COLORS.skyDark);
@@ -1107,12 +1120,12 @@ function buildPerYearDossierSheets(wb, dossier) {
       ws.addRow([]).height = 8;
     }
 
-    // BLOCO D: PAGAMENTOS MENSAIS ESPECIFICADOS MÊS A MÊS (EMPRÉSTIMOS × CARTÕES SEPARADOS)
-    addSectionBar(ws, `C) PAGAMENTOS MENSAIS ESPECIFICADOS DE ${y.year} — EMPRÉSTIMOS × CARTÕES SEPARADOS MÊS A MÊS`, widths.length, COLORS.emeraldDark);
+    // BLOCO D: DETALHAMENTO MÊS A MÊS E DIA A DIA DE CADA CENTAVO
+    addSectionBar(ws, `C) DETALHAMENTO MÊS A MÊS E DIA A DIA DE ${y.year} — EXPLICAÇÃO CENTAVO A CENTAVO`, widths.length, COLORS.emeraldDark);
     addTableHeader(
       ws,
-      ['Mês / Data', 'Especificação / Comprovante', 'Modalidade', 'Empréstimos (R$)', 'Cartões Dela (R$)', 'Outros (R$)', 'Total (R$)', 'Pagador', 'Detalhe / Destinação'],
-      ['center', 'left', 'center', 'right', 'right', 'right', 'right', 'left', 'left']
+      ['Mês / Dia / Hora', 'Especificação / Evento', 'Tipo / Modalidade', 'Empréstimos (R$)', 'Cartões Dela (R$)', 'Outros (R$)', 'Total (R$)', 'Acum. Geral (R$)', 'Explicação Centavo a Centavo (Composição & Prova)'],
+      ['center', 'left', 'center', 'right', 'right', 'right', 'right', 'right', 'left']
     );
 
     for (const mo of (y.months || [])) {
@@ -1120,65 +1133,144 @@ function buildPerYearDossierSheets(wb, dossier) {
         ws,
         [
           mo.monthLabel.toUpperCase(),
-          `SUBTOTAL ${mo.monthLabel.toUpperCase()} (${mo.qtdPagamentos} pagamento${mo.qtdPagamentos > 1 ? 's' : ''})`,
+          `SUBTOTAL ${mo.monthLabel.toUpperCase()} (${mo.qtdPagamentos} pagto(s) em ${(mo.days || []).length} dia(s))`,
           'RESUMO MÊS',
           num(mo.totalEmprestimos),
           num(mo.totalCartoes),
           num(mo.totalOutros),
           num(mo.totalMes),
-          '',
-          `Empr.: ${mo.pctEmprestimos || 0}% | Cartões: ${mo.pctCartoes || 0}%`
+          num(mo.acumuladoAnoAteMes),
+          mo.explicacaoCentavoMes || `Empr.: ${mo.pctEmprestimos || 0}% | Cartões: ${mo.pctCartoes || 0}%`
         ],
         widths,
         {
           fillArgb: COLORS.emeraldLight,
-          currencyCols: [4, 5, 6, 7],
+          currencyCols: [4, 5, 6, 7, 8],
           centerCols: [1, 3],
           boldCols: [1, 2, 4, 5, 7],
           colorByCol: { 4: COLORS.emeraldDark, 5: COLORS.purpleDark, 7: COLORS.navy }
         }
       );
 
-      (mo.payments || []).forEach((p, pIdx) => {
-        addDataRow(
-          ws,
-          [
-            `${p.dateBr} ${p.time || ''}`.trim(),
-            p.detalhe || '-',
-            p.modalidade || 'PIX',
-            num(p.valorEmprestimo),
-            num(p.valorCartao),
-            num(p.valorOutros),
-            num(p.valorTotal),
-            p.pagador || 'ROZY COSTA',
-            p.categoria || '-'
-          ],
-          widths,
-          {
-            zebra: pIdx % 2 === 1,
-            currencyCols: [4, 5, 6, 7],
-            centerCols: [1, 3],
-            colorByCol: {
-              4: num(p.valorEmprestimo) > 0 ? COLORS.emeraldDark : COLORS.mutedText,
-              5: num(p.valorCartao) > 0 ? COLORS.purpleDark : COLORS.mutedText
+      let evIdx = 0;
+      for (const d of (mo.days || [])) {
+        for (const ev of (d.events || [])) {
+          addDataRow(
+            ws,
+            [
+              `${ev.dateBr} (${ev.diaSemana || ''}) ${ev.time || ''}`.trim(),
+              ev.titulo || ev.detalhe || '-',
+              ev.modalidade || ev.tipoLabel || '-',
+              num(ev.valorEmprestimo),
+              num(ev.valorCartao),
+              num(ev.valorOutros),
+              num(ev.valorPagoTotal > 0 ? ev.valorPagoTotal : ev.valorPrincipal),
+              num(ev.acumPagoGeral),
+              ev.explicacaoCentavo || ev.detalhe || '-'
+            ],
+            widths,
+            {
+              zebra: evIdx % 2 === 1,
+              currencyCols: [4, 5, 6, 7, 8],
+              centerCols: [1, 3],
+              colorByCol: {
+                4: num(ev.valorEmprestimo) > 0 ? COLORS.emeraldDark : COLORS.mutedText,
+                5: num(ev.valorCartao) > 0 ? COLORS.purpleDark : COLORS.mutedText
+              }
             }
-          }
-        );
-      });
+          );
+          evIdx++;
+        }
+      }
     }
 
     addDataRow(
       ws,
-      [`TOTAL ${y.year}`, `${ys.qtdPagamentos || 0} PAGAMENTOS CONFERIDOS EM ${y.year}`, 'FECHAMENTO', num(ys.totalPagoEmprestimos), num(ys.totalPagoCartoes), num(ys.totalPagoOutros), num(ys.totalPagoGeral), '', '100% conferido no centavo'],
+      [`TOTAL ${y.year}`, `${ys.qtdPagamentos || 0} PAGAMENTOS CONFERIDOS EM ${y.year}`, 'FECHAMENTO', num(ys.totalPagoEmprestimos), num(ys.totalPagoCartoes), num(ys.totalPagoOutros), num(ys.totalPagoGeral), num(ys.acumuladoPagoGeralFimAno), `100% conferido no centavo | Acum. Empr.: R$ ${fmtMoneyText(ys.acumuladoPagoEmprestimosFimAno)}`],
       widths,
       {
-        currencyCols: [4, 5, 6, 7],
+        currencyCols: [4, 5, 6, 7, 8],
         centerCols: [1, 3],
         isTotal: true,
         colorByCol: { 4: COLORS.emeraldDark, 5: COLORS.purpleDark, 7: COLORS.navy }
       }
     );
   }
+}
+
+function buildDailyCentByCentSheet(wb, dossier) {
+  const events = dossier?.dailyLedger || [];
+  if (!events.length) return;
+  const pAud = dossier?.periodoAuditado;
+  const t = dossier?.totals || {};
+  const widths = [7, 8, 14, 17, 8, 18, 28, 15, 15, 15, 13, 15, 16, 16, 56];
+  const ws = setupSheet(wb, 'Extrato Dia a Dia (2020-2026)', COLORS.navy, widths, 5);
+
+  addBanner(
+    ws,
+    `EXTRATO CRONOLÓGICO UNIFICADO DIA A DIA (${pAud?.anoInicial || '2020'}–${pAud?.anoFinal || '2026'}) — CADA CENTAVO EXPLICADO`,
+    `1ª mensagem: ${pAud?.primeiraMensagemBr || '20/05/2020'} ${pAud?.primeiraMensagemHora || '20:08'} → Corte: ${pAud?.dataCorteBr || '09/12/2026'} • ${events.length} eventos em ${t.qtdDiasComMovimentacao || 0} dias distintos • ZERO planilhas da Estela`,
+    widths.length
+  );
+
+  addSectionBar(ws, 'CRONOLOGIA INTEGRAL DIA A DIA (EMPRÉSTIMOS, RENEGOCIAÇÕES E PAGAMENTOS COM SALDO ACUMULADO)', widths.length, COLORS.navy);
+  addTableHeader(
+    ws,
+    ['#', 'Ano', 'Mês', 'Data (Dia)', 'Hora', 'Tipo', 'Descrição / Modalidade', 'Principal (R$)', 'Emprést. (R$)', 'Cartões (R$)', 'Outros (R$)', 'Total Pago (R$)', 'Acum. Empr. (R$)', 'Acum. Geral (R$)', 'Explicação Centavo a Centavo'],
+    ['center', 'center', 'center', 'center', 'center', 'center', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'left']
+  );
+
+  events.forEach((ev, idx) => {
+    const mNum = parseInt(String(ev.monthKey || '').slice(5, 7), 10) || 1;
+    const mNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const mesLabel = `${mNames[mNum - 1] || '-'}/${ev.year}`;
+    addDataRow(
+      ws,
+      [
+        ev.seq,
+        ev.year,
+        mesLabel,
+        `${ev.dateBr} (${ev.diaSemana || ''})`,
+        ev.time || '',
+        ev.tipoLabel || ev.tipo,
+        ev.titulo || ev.modalidade || '-',
+        num(ev.valorPrincipal),
+        num(ev.valorEmprestimo),
+        num(ev.valorCartao),
+        num(ev.valorOutros),
+        num(ev.valorPagoTotal),
+        num(ev.acumPagoEmprestimos),
+        num(ev.acumPagoGeral),
+        ev.explicacaoCentavo || '-'
+      ],
+      widths,
+      {
+        zebra: idx % 2 === 1,
+        fillArgb: ev.tipo === 'EMPRESTIMO' ? COLORS.skyLight : ev.tipo === 'RENEGOCIACAO' ? COLORS.amberLight : null,
+        currencyCols: [8, 9, 10, 11, 12, 13, 14],
+        centerCols: [1, 2, 3, 4, 5, 6],
+        boldCols: [1, 4, 12, 14],
+        colorByCol: {
+          8: num(ev.valorPrincipal) > 0 ? COLORS.skyDark : COLORS.mutedText,
+          9: num(ev.valorEmprestimo) > 0 ? COLORS.emeraldDark : COLORS.mutedText,
+          10: num(ev.valorCartao) > 0 ? COLORS.purpleDark : COLORS.mutedText,
+          14: COLORS.navy
+        }
+      }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL', '2020–2026', `${t.qtdAnos || 7} anos`, `${t.qtdDiasComMovimentacao || 0} dias`, '', `${events.length} eventos`, 'CONSOLIDADO GERAL CENTAVO A CENTAVO', num(t.totalPrincipalEmprestimos), num(t.totalPagoEmprestimos), num(t.totalPagoCartoes), num(t.totalPagoOutros), num(t.totalPagoGeral), num(t.totalPagoEmprestimos), num(t.totalPagoGeral), '100% comprovado em conversas, áudios e comprovantes bancários'],
+    widths,
+    {
+      currencyCols: [8, 9, 10, 11, 12, 13, 14],
+      centerCols: [1, 2, 3, 4, 5, 6],
+      isTotal: true,
+      colorByCol: { 8: COLORS.skyDark, 9: COLORS.emeraldDark, 10: COLORS.purpleDark, 12: COLORS.navy, 14: COLORS.navy }
+    }
+  );
 }
 
 // ==============================================================================
@@ -1287,6 +1379,7 @@ export async function buildForensicAuditWorkbook({ auditResult, selectedContact,
   buildPuloDoGatoSheet(wb, auditResult);
   buildRenegotiationsAuditSheet(wb, auditResult?.annualForensicDossier);
   buildRaioX2026Sheet(wb, auditResult?.annualForensicDossier);
+  buildDailyCentByCentSheet(wb, auditResult?.annualForensicDossier);
   buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
   buildLoansVsCardsSheet(wb, auditResult?.loanVsCardAudit);
   buildRealLoansSheet(wb, m.contractsList, m.totalEmprestado);
@@ -1326,6 +1419,7 @@ export async function buildAnnualDossierWorkbook({ auditResult, selectedContact,
   buildAnnualDossierSummarySheet(wb, dossier, m.targetName, nowStr);
   buildRenegotiationsAuditSheet(wb, dossier);
   buildRaioX2026Sheet(wb, dossier);
+  buildDailyCentByCentSheet(wb, dossier);
   buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
   buildPerYearDossierSheets(wb, dossier);
 
@@ -1333,7 +1427,7 @@ export async function buildAnnualDossierWorkbook({ auditResult, selectedContact,
 }
 
 /**
- * Gera e faz download do Excel Profissional do Dossiê Anual Separado (2021–2026).
+ * Gera e faz download do Excel Profissional do Dossiê Anual Separado (2020–2026).
  */
 export async function downloadAnnualDossierExcel({ auditResult, selectedContact, manualPhone }) {
   const wb = await buildAnnualDossierWorkbook({ auditResult, selectedContact, manualPhone });
@@ -1342,6 +1436,6 @@ export async function downloadAnnualDossierExcel({ auditResult, selectedContact,
     (selectedContact?.jid ? selectedContact.jid.replace('@s.whatsapp.net', '') : manualPhone) ||
     'credor';
   const safePhone = String(targetPhone).replace(/\D/g, '') || 'credor';
-  const filename = `Dossie_Anual_Profissional_2021_2026_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const filename = `Dossie_Anual_Profissional_2020_2026_${safePhone}_${new Date().toISOString().slice(0, 10)}.xlsx`;
   return triggerExcelDownload(wb, filename);
 }

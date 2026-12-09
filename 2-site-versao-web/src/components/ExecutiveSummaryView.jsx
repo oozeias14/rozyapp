@@ -329,7 +329,7 @@ export default function ExecutiveSummaryView({
           padding: '18px 20px'
         }}>
           <div style={{ fontSize: 14.5, fontWeight: 900, color: '#38BDF8', marginBottom: 4 }}>
-            📅 Resumo Anual Simplificado (2021–2026) — Quanto Pegou × Deveria Pagar × Pagou × Cobrou a Mais
+            📅 Resumo Anual Simplificado (2020–2026) — Quanto Pegou × Deveria Pagar × Pagou × Cobrou a Mais
           </div>
           <div style={{ fontSize: 11.5, color: '#94A3B8', marginBottom: 12 }}>
             Valores 100% reais deduplicados ({m.withoutFivePctInterest ? 'SIMULAÇÃO SEM OS 5% DE JUROS — 0% a.m., somente capital principal' : 'juros simples lineares 5% a.m., zero anatocismo'} e pagamentos exclusivos da Stellamar).
