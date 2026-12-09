@@ -223,6 +223,170 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
     });
   }
 
+  // ── EMPRÉSTIMOS REAIS DE 2026 (CONFERIDOS NO CHAT + PLANILHA5 DE 26/11/2026 — SEM ROLAGENS DUPLICADAS) ──
+
+  // 7. Capital Stella 2 (16/01/2026): Empréstimo direto R$ 2.500,00 em 3x de R$ 1.083,00
+  const hit2026Cap2 = normalized.find(m => m.iso >= '2026-01-15' && m.iso <= '2026-02-28' && /2\.?500(?:,00)?\s*em\s*3x\s*de\s*R?\$?\s*1\.?083/i.test(m.text));
+  if (hit2026Cap2) {
+    extra.push({
+      id: 'hist-2026-01-cap-stella-2',
+      type: 'loan',
+      date: hit2026Cap2.iso,
+      dateBr: hit2026Cap2.dateBr,
+      time: hit2026Cap2.time,
+      instituicao: 'Capital Stella 2',
+      description: 'Empréstimo Direto R$ 2.500,00 — Capital Stella 2 (3x de R$ 1.083,00)',
+      amount: 2500.00,
+      principalEstimadoOriginal: 2500.00,
+      parcelasNegociadas: 3,
+      parcelasCobradas: 3,
+      valorParcela: 1083.00,
+      totalNegociado: 3249.00,
+      totalCobradoCredora: 3249.00,
+      diferencaIndevidaParcelas: 0,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'CONFORME_NEGOCIADO',
+      tituloIrregularidade: 'Pactuado em 16/01/2026 (3x R$ 1.083,00 — 1/3 jan a 3/3 mar/2026)',
+      monthlyRate: 5.0,
+      evidence: `[${hit2026Cap2.dateBr} ${hit2026Cap2.time}] ${hit2026Cap2.sender}: "25/01- Empréstimo direto R$2500,00 em 3x de R$1083,00"`
+    });
+  }
+
+  // 8. Empréstimo Vagner R$ 20.000,00 (18/01/2026): 10x de R$ 3.200,00 (valor principal real exato = R$ 20.000,00!)
+  const hit2026Vagner = normalized.find(m => m.iso >= '2026-01-13' && m.iso <= '2026-02-28' && /20\.?000\s*\(?vagner\)?[\s\S]{0,40}10x\s*de\s*R?\$?\s*3\.?200|10\s*vezes\s*de\s*R?\$?\s*3\.?200/i.test(m.text));
+  if (hit2026Vagner) {
+    extra.push({
+      id: 'hist-2026-01-vagner-20k',
+      type: 'loan',
+      date: hit2026Vagner.iso,
+      dateBr: hit2026Vagner.dateBr,
+      time: hit2026Vagner.time,
+      instituicao: 'Vagner (Terceiros)',
+      description: 'Empréstimo Vagner R$ 20.000,00 (10x de R$ 3.200,00)',
+      amount: 20000.00,
+      principalEstimadoOriginal: 20000.00,
+      parcelasNegociadas: 10,
+      parcelasCobradas: 10,
+      valorParcela: 3200.00,
+      totalNegociado: 32000.00,
+      totalCobradoCredora: 32000.00,
+      diferencaIndevidaParcelas: 0,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'CONFORME_NEGOCIADO',
+      tituloIrregularidade: 'Principal real confirmado em 18/01/2026: R$ 20.000,00 em 10x de R$ 3.200,00 (fev a nov/2026)',
+      monthlyRate: 5.0,
+      evidence: `[${hit2026Vagner.dateBr} ${hit2026Vagner.time}] ${hit2026Vagner.sender}: "25/02- Empréstimo de 20.000(Vagner) em 10x de R$3.200,00"`
+    });
+  }
+
+  // 9. Empréstimo Cartão PJ Nubank R$ 3.200,00 (18/01/2026): pactuado 10x R$ 520,00 (alterado para R$ 570 e R$ 529 na Planilha5!)
+  const hit2026NuPJ3200 = normalized.find(m => m.iso >= '2026-01-18' && m.iso <= '2026-02-28' && /3\.?200(?:,00)?\s*em\s*10x\s*de\s*R?\$?\s*520/i.test(m.text));
+  if (hit2026NuPJ3200) {
+    extra.push({
+      id: 'hist-2026-01-cartao-nupj-3200',
+      type: 'loan',
+      date: hit2026NuPJ3200.iso,
+      dateBr: hit2026NuPJ3200.dateBr,
+      time: hit2026NuPJ3200.time,
+      instituicao: 'Cartão NuPJ',
+      description: 'Empréstimo Cartão PJ Nubank R$ 3.200,00 (Pactuado 10x R$ 520 → Inflado p/ R$ 570/529)',
+      amount: 3200.00,
+      principalEstimadoOriginal: 3200.00,
+      parcelasNegociadas: 10,
+      parcelasCobradas: 10,
+      valorParcela: 520.00,
+      totalNegociado: 5200.00,
+      totalCobradoCredora: 5354.00,
+      diferencaIndevidaParcelas: 154.00,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'VALOR_PARCELA_INFLADO',
+      tituloIrregularidade: 'Parcela pactuada em R$ 520,00 foi aumentada para R$ 570 (abr/mai) e R$ 529 (jun–nov) = +R$ 154,00',
+      monthlyRate: 5.0,
+      evidence: `[${hit2026NuPJ3200.dateBr} ${hit2026NuPJ3200.time}] ${hit2026NuPJ3200.sender}: "25/02- Empréstimo de R$3.200,00 em 10x de 520,00"`
+    });
+  }
+
+  // 10. Empréstimo Scárlaty R$ 2.000,00 (18/01/2026): 3x de R$ 850,00
+  const hit2026Scarlaty = normalized.find(m => m.iso >= '2026-01-18' && m.iso <= '2026-02-28' && /2\.?000(?:,00)?\s*em\s*3x\s*de\s*R?\$?\s*850/i.test(m.text));
+  if (hit2026Scarlaty) {
+    extra.push({
+      id: 'hist-2026-01-scarlaty-2k',
+      type: 'loan',
+      date: hit2026Scarlaty.iso,
+      dateBr: hit2026Scarlaty.dateBr,
+      time: hit2026Scarlaty.time,
+      instituicao: 'Scárlaty (Terceiros)',
+      description: 'Empréstimo Scárlaty R$ 2.000,00 (3x de R$ 850,00)',
+      amount: 2000.00,
+      principalEstimadoOriginal: 2000.00,
+      parcelasNegociadas: 3,
+      parcelasCobradas: 3,
+      valorParcela: 850.00,
+      totalNegociado: 2550.00,
+      totalCobradoCredora: 2550.00,
+      diferencaIndevidaParcelas: 0,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'CONFORME_NEGOCIADO',
+      tituloIrregularidade: 'Pactuado em 18/01/2026 (3x R$ 850,00 — fev a abr/2026)',
+      monthlyRate: 5.0,
+      evidence: `[${hit2026Scarlaty.dateBr} ${hit2026Scarlaty.time}] ${hit2026Scarlaty.sender}: "25/02- Empréstimo de R$2.000,00 em 3x de 850,00"`
+    });
+  }
+
+  // 11. Capital Stella 1 (04/02/2026): Empréstimo direto R$ 2.000,00 em 2x de R$ 1.100,00
+  const hit2026Cap1 = normalized.find(m => m.iso >= '2026-02-01' && m.iso <= '2026-03-10' && /2\.?000(?:,00)?\s*em\s*2x\s*de\s*R?\$?\s*1\.?100/i.test(m.text));
+  if (hit2026Cap1) {
+    extra.push({
+      id: 'hist-2026-02-cap-stella-1',
+      type: 'loan',
+      date: '2026-02-04',
+      dateBr: '04/02/2026',
+      time: hit2026Cap1.time,
+      instituicao: 'Capital Stella 1',
+      description: 'Empréstimo Direto R$ 2.000,00 — Capital Stella 1 (2x de R$ 1.100,00)',
+      amount: 2000.00,
+      principalEstimadoOriginal: 2000.00,
+      parcelasNegociadas: 2,
+      parcelasCobradas: 2,
+      valorParcela: 1100.00,
+      totalNegociado: 2200.00,
+      totalCobradoCredora: 2200.00,
+      diferencaIndevidaParcelas: 0,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'CONFORME_NEGOCIADO',
+      tituloIrregularidade: 'Pactuado em fev/2026 (2x R$ 1.100,00 — fev e mar/2026)',
+      monthlyRate: 5.0,
+      evidence: `[${hit2026Cap1.dateBr} ${hit2026Cap1.time}] ${hit2026Cap1.sender}: "04/02- Empréstimo direto de R$2000,00 em 2x de 1100,00"`
+    });
+  }
+
+  // 12. Banco Pan Crédito Pessoal R$ 4.000,00 (04/02/2026): 6x de R$ 1.262,00 (Planilha1 lançou +3x a vencer indevidas após 6/6!)
+  const hit2026Pan4k = normalized.find(m => m.iso >= '2026-02-10' && m.iso <= '2026-09-30' && /(?:banco\s*pan\s*4\.?000|4\.?000,00\s*banco\s*pan|1\.?262)/i.test(m.text));
+  if (hit2026Pan4k) {
+    extra.push({
+      id: 'hist-2026-02-pan-4k',
+      type: 'loan',
+      date: '2026-02-04',
+      dateBr: '04/02/2026',
+      time: hit2026Pan4k.time,
+      instituicao: 'Banco Pan',
+      description: 'Empréstimo Banco Pan Crédito Pessoal R$ 4.000,00 (6x R$ 1.262,00 — Planilha1 cobrou +3x extras)',
+      amount: 4000.00,
+      principalEstimadoOriginal: 4000.00,
+      parcelasNegociadas: 6,
+      parcelasCobradas: 9,
+      valorParcela: 1262.00,
+      totalNegociado: 7572.75,
+      totalCobradoCredora: 11358.75,
+      diferencaIndevidaParcelas: 3786.00,
+      parcelasExcedentes: 3,
+      tipoIrregularidade: 'ESTICAMENTO_PARCELAS',
+      tituloIrregularidade: 'Quitado em 6/6 (04/07/2026 — 5x pagas + 1 atrasada), mas Planilha1/Planilha2 ainda cobraram +3x "A vencer" = R$ 3.786,00!',
+      monthlyRate: 5.0,
+      evidence: `[${hit2026Pan4k.dateBr} ${hit2026Pan4k.time}] ${hit2026Pan4k.sender}: "Empréstimo Banco Pan 4.000,00 R$ 1.262,00 (6x)" | Pasta 1 (1).xlsx Planilha1 R24: "A vencer 3x = R$ 3.786,00" após 6/6!`
+    });
+  }
+
   return extra;
 }
 
@@ -247,8 +411,11 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
     const iso = normalizeIsoDate(c.dataNegociacaoIso);
     if (!iso) continue;
 
-    // Registro exclusivo de contador repetido em parcela avançada (ex.: 8/10 repetida) NÃO é um novo empréstimo tomado
-    if (String(c.id || '').includes('stalled') || (c.tipoIrregularidade === 'CONTADOR_REPETIDO' && /8\/10|9\/10|repetida/i.test(c.contratoNome || ''))) {
+    // Registro exclusivo de contador repetido em parcela avançada (ex.: 7/10 duplicada, 8/10 repetida) NÃO é um novo empréstimo tomado
+    if (
+      String(c.id || '').includes('stalled') ||
+      (c.tipoIrregularidade === 'CONTADOR_REPETIDO' && (!c.principalEstimado || /7\/10|8\/10|9\/10|repetida|duplicada/i.test(c.contratoNome || '')))
+    ) {
       continue;
     }
 
@@ -261,11 +428,16 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
     const isDuplicateOfExisting = uniqueLoans.some(u => {
       if (u.id === 'hist-2025-jhony-100k-acrescimo' && Math.abs(valParc - 6550) <= 20) return false;
       const sameVal = Math.abs(u.valorParcela - valParc) / Math.max(u.valorParcela, 1) <= 0.04;
-      const daysDiff = Math.abs(diffDaysIso(u.date, iso) || 9999);
+      const rawDiff = diffDaysIso(u.date, iso);
+      const daysDiff = rawDiff === null || rawDiff === undefined ? 9999 : Math.abs(rawDiff);
+      const uInst = String(u.instituicao || '').toLowerCase();
+      const cInst = String(c.instituicao || '').toLowerCase();
       const sameInst =
-        u.instituicao === c.instituicao ||
-        u.instituicao === 'Empréstimo' ||
-        c.instituicao === 'Empréstimo';
+        uInst === cInst ||
+        uInst === 'empréstimo' ||
+        cInst === 'empréstimo' ||
+        (uInst.length >= 4 && cInst.includes(uInst)) ||
+        (cInst.length >= 4 && uInst.includes(cInst));
       return sameVal && sameInst && daysDiff <= 180;
     });
     if (isDuplicateOfExisting) continue;

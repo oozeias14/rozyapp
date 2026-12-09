@@ -1201,6 +1201,69 @@ async function triggerExcelDownload(wb, filename) {
   return { filename, byteLength: buffer.byteLength };
 }
 
+function buildRaioX2026Sheet(wb, dossier) {
+  const a26 = dossier?.audit2026Summary;
+  if (!a26) return;
+
+  const p5 = a26.planilha5Estela;
+  const t26 = a26.totaisAuditados2026;
+  const widths = [38, 22, 56, 18];
+  const ws = setupSheet(wb, 'Raio-X 2026 (Planilha5)', COLORS.crimsonDark, widths, 5);
+
+  addBanner(
+    ws,
+    `RAIO-X COMPLETO DE 2026 (JAN–DEZ/2026 ATÉ ${a26.dataCorteBr}) — PLANILHA5 × AUDITORIA REAL`,
+    `Empréstimos Novos: R$ ${fmtMoneyText(t26.totalPrincipalNovo2026)} • Pagamentos Reais 2026 (${t26.qtdPagamentosReais2026}): R$ ${fmtMoneyText(t26.totalPagoReal2026)} • Exigido Planilha5: R$ ${fmtMoneyText(p5.totalExigidoEstela2026)}`,
+    widths.length
+  );
+
+  addCalloutBox(
+    ws,
+    `CONFRONTO PLANILHA5 (${p5.fonte})`,
+    `Despesas fev–nov/26: R$ ${fmtMoneyText(p5.totalDespesasLancadasAno)} | Pago reconhecido Estela: R$ ${fmtMoneyText(p5.totalPagoReconhecidoEstela)} | Atrasado alegado: R$ ${fmtMoneyText(p5.totalEmAtrasoAlegado)} | A vencer: R$ ${fmtMoneyText(p5.totalAVencerAlegado)}. ${p5.observacaoConciliacao}`,
+    widths.length,
+    COLORS.amberLight,
+    COLORS.amberBorder,
+    COLORS.amberDark
+  );
+
+  addSectionBar(ws, '1. ERROS, DUPLICIDADES E PARCELAS ALÉM DO PRAZO NA PLANILHA5 (2026)', widths.length, COLORS.crimsonDark);
+  addTableHeader(ws, ['Contrato (2026)', 'Tipo de Irregularidade', 'Detalhamento Verificado', 'Indevido (R$)'], ['left', 'center', 'left', 'right']);
+
+  (a26.irregularidadesPlanilha5 || []).forEach((item, idx) => {
+    addDataRow(
+      ws,
+      [item.contrato, item.tipo.replace(/_/g, ' '), item.detalhe, num(item.valorIndevido)],
+      widths,
+      { zebra: idx % 2 === 1, currencyCols: [4], centerCols: [2], boldCols: [1, 4], colorByCol: { 4: COLORS.crimsonDark } }
+    );
+  });
+
+  addDataRow(
+    ws,
+    ['TOTAL ERROS/DUPLICIDADES PLANILHA5 (2026)', '', 'Além de juros perpétuos e sobretaxas de rolagem abaixo', num(t26.totalErrosDuplicidadesPlanilha5)],
+    widths,
+    { currencyCols: [4], isTotal: true, colorByCol: { 4: COLORS.crimsonDark } }
+  );
+
+  ws.addRow([]);
+  addSectionBar(ws, '2. JUROS PERPÉTUOS COBRADOS EM 2026 (SEM ABATER CAPITAL)', widths.length, COLORS.amberDark);
+  addTableHeader(ws, ['Rubrica Perpétua', 'Cobrado 2026 (R$)', 'Pago Reconhecido / Atrasado / A Vencer', 'A Vencer Alegado (R$)'], ['left', 'right', 'left', 'right']);
+  (a26.jurosPerpetuos2026 || []).forEach((jp, idx) => {
+    addDataRow(
+      ws,
+      [
+        jp.item,
+        num(jp.cobrado2026),
+        `Pago: R$ ${fmtMoneyText(jp.pagoReconhecido)} | Atrasado: R$ ${fmtMoneyText(jp.atrasadoAlegado)} | ${jp.obs}`,
+        num(jp.aVencerAlegado)
+      ],
+      widths,
+      { zebra: idx % 2 === 1, currencyCols: [2, 4], boldCols: [1, 2], colorByCol: { 2: COLORS.crimsonDark, 4: COLORS.crimsonDark } }
+    );
+  });
+}
+
 /**
  * Monta o Workbook completo profissional (usado tanto no download do navegador quanto em testes E2E Node).
  */
@@ -1216,6 +1279,7 @@ export async function buildForensicAuditWorkbook({ auditResult, selectedContact,
   buildExecutiveSummarySheet(wb, m, auditResult, nowStr);
   buildPuloDoGatoSheet(wb, auditResult);
   buildRenegotiationsAuditSheet(wb, auditResult?.annualForensicDossier);
+  buildRaioX2026Sheet(wb, auditResult?.annualForensicDossier);
   buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
   buildLoansVsCardsSheet(wb, auditResult?.loanVsCardAudit);
   buildRealLoansSheet(wb, m.contractsList, m.totalEmprestado);
@@ -1254,6 +1318,7 @@ export async function buildAnnualDossierWorkbook({ auditResult, selectedContact,
 
   buildAnnualDossierSummarySheet(wb, dossier, m.targetName, nowStr);
   buildRenegotiationsAuditSheet(wb, dossier);
+  buildRaioX2026Sheet(wb, dossier);
   buildCumulativePaymentsSheet(wb, auditResult?.allPaymentMethodsAudit);
   buildPerYearDossierSheets(wb, dossier);
 

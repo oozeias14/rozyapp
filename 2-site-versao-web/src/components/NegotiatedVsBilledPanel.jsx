@@ -13,7 +13,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
   const summary = negotiatedVsBilledAudit?.summary || {};
   const contracts = negotiatedVsBilledAudit?.contracts || [];
   const isZeroRate = Number(summary.monthlyRatePct ?? 5) === 0;
-  const refDateBr = summary.dataReferenciaBr || '06/12/2026';
+  const refDateBr = summary.dataReferenciaBr || new Date().toLocaleDateString('pt-BR');
 
   const q = searchTerm.trim().toLowerCase();
 

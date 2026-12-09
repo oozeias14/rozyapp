@@ -91,7 +91,9 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   const parcelasEsticadasPrincipal = Number(nvbSummary.totalDiferencaIndevida || 0);
   const parcelasEsticadasJuros5 = Number(nvbSummary.totalJurosCompostos5pct ?? nvbSummary.totalJuros5pctLinear ?? 0);
   const parcelasEsticadasTotal = Number(nvbSummary.totalComJurosCompostos ?? nvbSummary.totalExpurgoComJuros5pct ?? (parcelasEsticadasPrincipal + parcelasEsticadasJuros5));
-  const parcelasEsticadasRefBr = nvbSummary.dataReferenciaBr || '06/12/2026';
+  const _todayNow = new Date();
+  const _todayBrDefault = `${String(_todayNow.getDate()).padStart(2, '0')}/${String(_todayNow.getMonth() + 1).padStart(2, '0')}/${_todayNow.getFullYear()}`;
+  const parcelasEsticadasRefBr = nvbSummary.dataReferenciaBr || _todayBrDefault;
   const annualForensicDossier = auditResult?.annualForensicDossier || null;
 
   const anatocismoExpurgado = Number(
@@ -1043,6 +1045,70 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
   ` : '';
 
+  // Seção 03C: Raio-X Completo de 2026 até Hoje (Confronto Planilha5 da Estela × Auditoria Real)
+  const a26 = m.annualForensicDossier?.audit2026Summary;
+  const raioX2026Html = a26 ? `
+    <div class="sec-title page-break"><span class="sec-num">03C</span> Raio-X Completo de 2026 (Jan–Dez/2026 até ${escHtml(a26.dataCorteBr)}) — Planilha5 da Estela × Auditoria Real</div>
+    <div class="callout warn" style="margin-bottom:8px;">
+      <strong>Resumo da Planilha5 de Estela (${escHtml(a26.planilha5Estela.fonte)}):</strong><br>
+      • <strong>Despesas lançadas (fev–nov/26):</strong> R$ ${fmtMoney(a26.planilha5Estela.totalDespesasLancadasAno)} |
+      <strong>Pago reconhecido por Estela:</strong> R$ ${fmtMoney(a26.planilha5Estela.totalPagoReconhecidoEstela)} |
+      <strong>Atrasado alegado:</strong> R$ ${fmtMoney(a26.planilha5Estela.totalEmAtrasoAlegado)} |
+      <strong>A vencer alegado:</strong> R$ ${fmtMoney(a26.planilha5Estela.totalAVencerAlegado)}<br>
+      • <strong>Total exigido por Estela só em 2026:</strong> <strong style="color:#be123c;">R$ ${fmtMoney(a26.planilha5Estela.totalExigidoEstela2026)}</strong><br>
+      • <strong>Auditoria Real 2026 (Jan–Dez/2026):</strong> ${a26.totaisAuditados2026.qtdEmprestimosNovosReais} empréstimos novos reais (<strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalPrincipalNovo2026)}</strong>) • ${a26.totaisAuditados2026.qtdPagamentosReais2026} pagamentos reais em 10 meses (<strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoReal2026)}</strong>: Empr. R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoEmprestimos2026)} + Cartões R$ ${fmtMoney(a26.totaisAuditados2026.totalPagoCartoes2026)}) • ${a26.totaisAuditados2026.qtdRenegociacoesRolagens2026} rolagens/renegociações (sobretaxa <strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalSobretaxaRolagens2026)}</strong>) • Juros perpétuos sem abater capital (<strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalJurosPerpetuosCobrados2026)}</strong>)<br>
+      <span style="font-size:7.2pt;color:#475569;">${escHtml(a26.planilha5Estela.observacaoConciliacao)}</span>
+    </div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th width="28%">Contrato na Planilha5 (2026)</th>
+          <th class="ctr" width="16%">Irregularidade</th>
+          <th>Detalhamento Verificado</th>
+          <th class="num" width="15%">Indevido (R$)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(a26.irregularidadesPlanilha5 || []).map(item => `
+          <tr>
+            <td><strong>${escHtml(item.contrato)}</strong></td>
+            <td class="ctr"><span class="pill pill-red">${escHtml(item.tipo.replace(/_/g, ' '))}</span></td>
+            <td style="font-size:7.3pt;">${escHtml(item.detalhe)}</td>
+            <td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(item.valorIndevido)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">TOTAL DE ERROS, DUPLICIDADES E PARCELAS ALÉM DO PRAZO NA PLANILHA5 (2026)</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(a26.totaisAuditados2026.totalErrosDuplicidadesPlanilha5)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    <table class="compact" style="margin-top:6px;">
+      <thead>
+        <tr>
+          <th>Juros Perpétuos Cobrados em 2026 (Sem Abater Principal)</th>
+          <th class="num">Cobrado 2026</th>
+          <th class="num">Pago Reconhecido</th>
+          <th class="num">Atrasado Alegado</th>
+          <th class="num">A Vencer Alegado</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(a26.jurosPerpetuos2026 || []).map(jp => `
+          <tr>
+            <td><strong>${escHtml(jp.item)}</strong><br><span style="font-size:7pt;color:#475569;">${escHtml(jp.obs)}</span></td>
+            <td class="num" style="color:#be123c;font-weight:700;">R$ ${fmtMoney(jp.cobrado2026)}</td>
+            <td class="num" style="color:#047857;">R$ ${fmtMoney(jp.pagoReconhecido)}</td>
+            <td class="num" style="color:#b45309;">R$ ${fmtMoney(jp.atrasadoAlegado)}</td>
+            <td class="num" style="color:#be123c;font-weight:700;">R$ ${fmtMoney(jp.aVencerAlegado)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  ` : '';
+
   // Tabela Resumida dos Contratos Contratados Deduplicados
   const contractsTableHtml = m.contractsList.length > 0 ? `
     <div class="sec-title ${isSummary ? 'page-break' : ''}"><span class="sec-num">04</span> Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas)</div>
@@ -1247,6 +1313,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ${paymentMethodsHtml}
     ${puloDoGatoHtml}
     ${renegociacoesVerificadasHtml}
+    ${raioX2026Html}
     ${contractsTableHtml}
     ${parecerHtml}
   `;
@@ -2080,7 +2147,23 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
         push(`      ✓ Fechamento: ${a.formulaFechamento}`, 'info');
       }
     });
-    push(`   = TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS (${dossierAmorts.length}/9 FECHADAS NO CENTAVO): R$ ${fmtMoney(totalOmit)}`, 'error');
+    push(`   = TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS (${dossierAmorts.length} RENEGOCIAÇÕES FECHADAS NO CENTAVO): R$ ${fmtMoney(totalOmit)}`, 'error');
+    push('', 'muted');
+  }
+
+  // ── SEÇÃO 03C: RAIO-X COMPLETO DE 2026 ATÉ HOJE (PLANILHA5 × AUDITORIA REAL) ──
+  const a26t = m.annualForensicDossier?.audit2026Summary;
+  if (a26t) {
+    push(sep('─'), 'section');
+    push(`03C. RAIO-X COMPLETO DE 2026 (JAN–DEZ/2026 ATÉ ${a26t.dataCorteBr}) — PLANILHA5 DA ESTELA × AUDITORIA REAL`, 'section');
+    push(sep('─'), 'section');
+    push(`   • Planilha5 Estela (26/11/2026 — fev–nov/26): Despesas R$ ${fmtMoney(a26t.planilha5Estela.totalDespesasLancadasAno)} | Pago reconhecido R$ ${fmtMoney(a26t.planilha5Estela.totalPagoReconhecidoEstela)} | Atrasado R$ ${fmtMoney(a26t.planilha5Estela.totalEmAtrasoAlegado)} | A vencer R$ ${fmtMoney(a26t.planilha5Estela.totalAVencerAlegado)} | TOTAL EXIGIDO: R$ ${fmtMoney(a26t.planilha5Estela.totalExigidoEstela2026)}`, 'warn');
+    push(`   • Auditoria Real 2026 (Jan–Dez/2026): ${a26t.totaisAuditados2026.qtdEmprestimosNovosReais} empréstimos novos reais = R$ ${fmtMoney(a26t.totaisAuditados2026.totalPrincipalNovo2026)} | ${a26t.totaisAuditados2026.qtdPagamentosReais2026} pagamentos reais em 10 meses = R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoReal2026)} (Empr. R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoEmprestimos2026)} + Cartões R$ ${fmtMoney(a26t.totaisAuditados2026.totalPagoCartoes2026)})`, 'success');
+    push(`   • Rolagens sem dinheiro novo em 2026: R$ ${fmtMoney(a26t.totaisAuditados2026.totalRolagensSemDinheiroNovo2026)} (sobretaxa R$ ${fmtMoney(a26t.totaisAuditados2026.totalSobretaxaRolagens2026)}) | Juros perpétuos 2026: R$ ${fmtMoney(a26t.totaisAuditados2026.totalJurosPerpetuosCobrados2026)}`, 'error');
+    for (const item of (a26t.irregularidadesPlanilha5 || [])) {
+      push(`      • ${padL(item.contrato, 50)} | ${padR('R$ ' + fmtMoney(item.valorIndevido), 13)} | ${item.detalhe}`, 'warn');
+    }
+    push(`   = TOTAL ERROS/DUPLICIDADES DENTRO DA PLANILHA5 (2026): R$ ${fmtMoney(a26t.totaisAuditados2026.totalErrosDuplicidadesPlanilha5)} (+ R$ ${fmtMoney(a26t.totaisAuditados2026.totalJurosPerpetuosCobrados2026)} juros perpétuos + R$ ${fmtMoney(a26t.totaisAuditados2026.totalSobretaxaRolagens2026)} sobretaxas de rolagem)`, 'error');
     push('', 'muted');
   }
 

@@ -202,6 +202,125 @@ export function auditAllPaymentMethods(fullDialog = [], validReceipts = [], loan
     });
   }
 
+  // 3a-bis. 13/01/2026: Complemento integral das parcelas do dia 04/01/2026 (Total R$ 21.262,00 — TODAS marcadas 🆗 por Estela em 13/01 21:00, descontado o PIX R$ 10.000,00 de 07/01 já nos comprovantes = R$ 11.262,00)
+  const hitJan13EstelaOk = msgs.find(m => m.iso === '2026-01-13' && m.isEstela && /foram\s*pagas\s*todas\s*as\s*parcelas|21\.?262/i.test(m.text));
+  if (hitJan13EstelaOk && !hasReceiptNear(receipts, '2026-01-13', 11262, 7)) {
+    confirmedNoPrintItems.push({
+      id: 'noprint-2026-01-13-11262',
+      category: 'CONFIRMADO_SEM_PRINT',
+      categoryLabel: '✅ Quitação Dia 04/01 Confirmada por Estela',
+      date: '2026-01-13',
+      dateBr: '13/01/2026',
+      time: hitJan13EstelaOk.time || '21:00',
+      amount: 11262.00,
+      emprestimoValue: 11262.00,
+      cartaoValue: 0,
+      confirmedByCreditor: true,
+      status: 'CONFIRMADO_PELA_CREDORA',
+      description: 'Complemento integral das 8 parcelas do dia 04/01/2026 (R$ 21.262,00 marcados 🆗 por Estela − R$ 10.000,00 PIX 07/01 já nos comprovantes; inclui repasse ao Jhony a mando da Estela)',
+      evidence: 'Estela 06/01/2026 13:06: "Manda 6500 pro Jhony 02169969101 e o resto pra mim" | Estela 13/01/2026 21:00–21:01: todas as 8 parcelas (R$ 21.262) marcadas 🆗 — "Olha ai do dia 4 foram pagas todas as parcelas"'
+    });
+  }
+
+  // 3a-ter. 18/01/2026: Pagamentos R$ 5.000,00 (17/01) + R$ 1.700,00 (18/01) = R$ 6.700,00 confirmados por Estela em 18/01 16:20
+  const hitJan18Estela6700 = msgs.find(m => m.iso === '2026-01-18' && m.isEstela && /5000,00\s*\+\s*1700\s*=\s*6\.?700/i.test(m.text));
+  if (hitJan18Estela6700 && !hasReceiptNear(receipts, '2026-01-18', 6700, 3) && !hasReceiptNear(receipts, '2026-01-17', 5000, 2)) {
+    confirmedNoPrintItems.push({
+      id: 'noprint-2026-01-18-6700',
+      category: 'CONFIRMADO_SEM_PRINT',
+      categoryLabel: '✅ Pagamento Jan/26 Confirmado por Estela',
+      date: '2026-01-18',
+      dateBr: '18/01/2026',
+      time: hitJan18Estela6700.time || '16:20',
+      amount: 6700.00,
+      emprestimoValue: 5653.00, // Dia 25 empréstimos R$ 5.953 − R$ 300 faltam = R$ 5.653 pagos
+      cartaoValue: 1047.00, // Excedente aplicado nos cartões de jan/26
+      confirmedByCreditor: true,
+      status: 'CONFIRMADO_PELA_CREDORA',
+      description: 'Pagamentos de R$ 5.000,00 (17/01) + R$ 1.700,00 (18/01) confirmados por escrito pela Estela (R$ 5.653 Empréstimos + R$ 1.047 Cartões)',
+      evidence: 'Estela 17/01/2026 14:13: "Pagamento 5.000,00 | 15.212,26 faltam" | Estela 18/01/2026 16:20: "Pagamentos 5000,00+1700=6.700 | 20.212,26 - 6700 = 13.512,26"'
+    });
+  }
+
+  // 3a-quater. 07/03/2026: Pagamento Sandriane R$ 1.500,00 confirmado por Estela em 07/03, 19/03 e planilha oficial jun/26
+  const hitMar07Estela1500 = msgs.find(m => (m.iso === '2026-03-07' || m.iso === '2026-03-19') && m.isEstela && /1500(?:,00)?\s*(?:em\s*07\/03|sandriane)/i.test(m.text));
+  if (hitMar07Estela1500 && !hasReceiptNear(receipts, '2026-03-07', 1500, 0)) {
+    confirmedNoPrintItems.push({
+      id: 'noprint-2026-03-07-1500-sandriane',
+      category: 'CONFIRMADO_SEM_PRINT',
+      categoryLabel: '✅ Pagamento Sandriane (Confirmado por Estela)',
+      date: '2026-03-07',
+      dateBr: '07/03/2026',
+      time: '18:32',
+      amount: 1500.00,
+      emprestimoValue: 1500.00,
+      cartaoValue: 0,
+      confirmedByCreditor: true,
+      status: 'CONFIRMADO_PELA_CREDORA',
+      description: 'Pagamento de R$ 1.500,00 em 07/03/2026 (Sandriane) confirmado por Estela no chat e na planilha oficial (sem print na pasta)',
+      evidence: 'Estela 07/03/2026 18:32: "Versão corrigida dos totais após pagamento de 1500,00 em 07/03" | Estela 19/03 23:43: "Pagamento de 1500 em 07/03 Sandriane" | IMG-20260617-WA0548.jpg'
+    });
+  }
+
+  // 3a-quinquies. 11/04/2026: Promissórias Wdson R$ 2.000,00 confirmado em 11/04 16:52 e tabela oficial Abril (IMG-20260617-WA0548.jpg)
+  const hitAbr11Estela2000 = msgs.find(m => m.iso === '2026-04-11' && m.isEstela && /2000\s*-\s*1638,55/i.test(m.text));
+  if (hitAbr11Estela2000 && !hasReceiptNear(receipts, '2026-04-11', 2000, 5)) {
+    confirmedNoPrintItems.push({
+      id: 'noprint-2026-04-11-2000-wdson',
+      category: 'CONFIRMADO_SEM_PRINT',
+      categoryLabel: '✅ Promissórias Wdson (Confirmado por Estela)',
+      date: '2026-04-11',
+      dateBr: '11/04/2026',
+      time: hitAbr11Estela2000.time || '16:52',
+      amount: 2000.00,
+      emprestimoValue: 361.45, // Literal Estela 11/04 16:52: "2000-1638,55=361,45 Usei essa sobra pra pagar uma parte de um empréstimo"
+      cartaoValue: 1638.55,
+      confirmedByCreditor: true,
+      status: 'CONFIRMADO_PELA_CREDORA',
+      description: 'Promissórias Wdson R$ 2.000,00 (Abril/2026): R$ 1.638,55 Cartão Itaú + R$ 361,45 Empréstimos (confirmado por Estela)',
+      evidence: 'Estela 11/04/2026 16:52: "2000-1638,55=361,45 Usei essa sobra pra pagar uma parte de um empréstimo" | Tabela Estela 17/06 (IMG-20260617-WA0548.jpg): "promissorias wdson R$ 2.000,00"'
+    });
+  }
+
+  // 3a-sexies. 15/04/2026 e 20/04/2026: Pagamentos de Abril/2026 confirmados na tabela oficial da Estela (IMG-20260617-WA0548.jpg):
+  // "Pagamento Rozi R$ 18.000,00" + "eua R$ 3.000,00" (além dos R$ 2.000 Wdson = R$ 23.000,00 pagos em Abril!)
+  const hitJun17ResumoAbril = msgs.find(m => m.iso === '2026-06-17' && m.isEstela && /resumo\s*de\s*fevereiro\s*mar[çc]o\s*e\s*abril\s*2026|IMG-20260617-WA0548/i.test(m.text));
+  if (hitJun17ResumoAbril && !hasReceiptNear(receipts, '2026-04-15', 18000, 15)) {
+    // Rateio oficial da tabela Abril da própria Estela: Empréstimos 27.868,00 / Total 33.361,08 = 83,5345%
+    confirmedNoPrintItems.push({
+      id: 'noprint-2026-04-15-18000-rozi',
+      category: 'CONFIRMADO_SEM_PRINT',
+      categoryLabel: '✅ Pagamento Rozi Abr/26 (Tabela Estela)',
+      date: '2026-04-15',
+      dateBr: '15/04/2026',
+      time: '12:00',
+      amount: 18000.00,
+      emprestimoValue: 15036.21,
+      cartaoValue: 2963.79,
+      confirmedByCreditor: true,
+      status: 'CONFIRMADO_PELA_CREDORA',
+      description: 'Pagamento de R$ 18.000,00 em Abril/2026 confirmado na tabela oficial da própria Estela (83,53% Empr. / 16,47% Cartões)',
+      evidence: 'Tabela oficial Estela 17/06/2026 (IMG-20260617-WA0548.jpg — "pagamentos Abril"): "Pagamento Rozi R$ 18.000,00 | promissorias wdson R$ 2.000,00 | eua R$ 3.000,00 | Total R$ 23.000,00"'
+    });
+  }
+  if (hitJun17ResumoAbril && !hasReceiptNear(receipts, '2026-04-20', 3000, 15)) {
+    confirmedNoPrintItems.push({
+      id: 'noprint-2026-04-20-3000-eua',
+      category: 'CONFIRMADO_SEM_PRINT',
+      categoryLabel: '🌎 Remessa EUA Abr/26 (Tabela Estela)',
+      date: '2026-04-20',
+      dateBr: '20/04/2026',
+      time: '12:00',
+      amount: 3000.00,
+      emprestimoValue: 2506.04,
+      cartaoValue: 493.96,
+      confirmedByCreditor: true,
+      status: 'CONFIRMADO_PELA_CREDORA',
+      description: 'Remessa EUA de R$ 3.000,00 em Abril/2026 confirmada na tabela oficial da própria Estela (83,53% Empr. / 16,47% Cartões)',
+      evidence: 'Tabela oficial Estela 17/06/2026 (IMG-20260617-WA0548.jpg — "pagamentos Abril"): "eua R$ 3.000,00"'
+    });
+  }
+
   // 3b. 29/05/2026: Remessa EUA R$ 3.600,00 confirmada literalmente pela própria Estela no ato
   // ("Ela mandou / 3600 / Vou mandar pro Jhony logo / Pro dia 4"), embora na planilha de jun/26
   // (IMG-20260616-WA0607.jpg) ela tenha abatido apenas R$ 3.000,00 (diferença de R$ 600,00).
@@ -246,6 +365,56 @@ export function auditAllPaymentMethods(fullDialog = [], validReceipts = [], loan
       status: 'CONFIRMADO_PELA_CREDORA',
       description: 'Pagamento de R$ 15.000,00 (cliente da Ray) confirmado por escrito pela Estela em 16/07/2026 (90,59% Empr. / 9,41% Cartões)',
       evidence: 'Estela 16/07/2026 11:00: "Oi / Caiu 15 mil aqui" | Rozy 12:03: "Isso e da mulher da ray" | Estela 16/07 14:07: "Você pagou: 15.000+5000=20.000 | Faltam 8.501,02"'
+    });
+  }
+
+  // 3c-bis. 10/08/2026 e 27/08/2026: Pagamentos de Agosto/2026 confirmados por Estela no chat sem print na pasta:
+  // (a) 10/08: Estela confirmou "Vc pagou 6.000" (vs R$ 4.000 nos 2 PIX de 08/08 -> diferença de R$ 2.000,00 confirmada!)
+  // (b) 27/08: Estela confirmou "Jhony me passou os 4 mil | Faltam 23880-4000=19.880" (R$ 4.000,00!)
+  const hitAgo10Estela6k = msgs.find(m => (m.iso === '2026-08-10' || m.iso === '2026-08-18') && m.isEstela && /(?:vc\s*pagou|pagos)\s*6\.?000/i.test(m.text));
+  if (hitAgo10Estela6k) {
+    const recAgo10Total = receipts
+      .filter(r => {
+        const iso = normalizeIsoDate(r.data_pagamento || r.date || '');
+        return iso >= '2026-08-01' && iso <= '2026-08-15';
+      })
+      .reduce((s, r) => s + Number(r.valor_pago ?? r.amount ?? 0), 0);
+    const diffAgo = round2(6000 - recAgo10Total);
+    if (diffAgo >= 500) {
+      confirmedNoPrintItems.push({
+        id: 'noprint-2026-08-10-2000',
+        category: 'CONFIRMADO_SEM_PRINT',
+        categoryLabel: '✅ Complemento Ago/26 (Confirmado por Estela)',
+        date: '2026-08-10',
+        dateBr: '10/08/2026',
+        time: hitAgo10Estela6k.time || '08:57',
+        amount: diffAgo,
+        emprestimoValue: round2(Math.max(0, diffAgo - 1008.00)), // Estela 10/08: R$ 1.008,00 Cartão Itaú + restante Empréstimos
+        cartaoValue: round2(Math.min(diffAgo, 1008.00)),
+        confirmedByCreditor: true,
+        status: 'CONFIRMADO_PELA_CREDORA',
+        description: `Complemento de R$ ${diffAgo.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} dos R$ 6.000,00 pagos até 10/08/2026 (confirmados por Estela; R$ ${recAgo10Total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} já nos comprovantes de 08/08)`,
+        evidence: 'Estela 10/08/2026 08:57 e 18/08 07:06: "13.650+1008=14.658 | Vc pagou 6.000 | Falta 8.658"'
+      });
+    }
+  }
+
+  const hitAgo27Estela4k = msgs.find(m => m.iso === '2026-08-27' && m.isEstela && /jhony\s*me\s*passou\s*os\s*4\s*mil|23880\s*-\s*4000\s*=\s*19\.?880/i.test(m.text));
+  if (hitAgo27Estela4k && !hasReceiptNear(receipts, '2026-08-27', 4000, 5)) {
+    confirmedNoPrintItems.push({
+      id: 'noprint-2026-08-27-4000-jhony',
+      category: 'CONFIRMADO_SEM_PRINT',
+      categoryLabel: '✅ Pagamento via Jhony (Confirmado por Estela)',
+      date: '2026-08-27',
+      dateBr: '27/08/2026',
+      time: hitAgo27Estela4k.time || '11:25',
+      amount: 4000.00,
+      emprestimoValue: 4000.00,
+      cartaoValue: 0,
+      confirmedByCreditor: true,
+      status: 'CONFIRMADO_PELA_CREDORA',
+      description: 'Pagamento de R$ 4.000,00 entregue via Jhony e abatido por Estela do saldo de agosto/2026',
+      evidence: 'Estela 27/08/2026 11:25–11:28: "Jhony me passou os 4 mil | Faltam 23880-4000=19.880"'
     });
   }
 

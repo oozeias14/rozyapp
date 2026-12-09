@@ -151,6 +151,7 @@ export default function CompleteForensicReportView({
     { id: 'sec-02b', label: '02B Formas Pagto' },
     { id: 'sec-03', label: '03 Parcelas Extras' },
     { id: 'sec-03b', label: `03B ${dossierRenegs.length} Renegociações` },
+    ...(dossier?.audit2026Summary ? [{ id: 'sec-03c', label: '03C Raio-X 2026' }] : []),
     { id: 'sec-04', label: `04 ${m.contractsList.length} Empréstimos` },
     { id: 'sec-05', label: '05 Diagnóstico' },
     { id: 'sec-anexo-a', label: `Anexo A (${ledger.length} Pagtos)` },
@@ -704,12 +705,111 @@ export default function CompleteForensicReportView({
               fontSize: 13.5,
               color: '#FEF3C7'
             }}>
-              <span>TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS ({dossierAmorts.length}/9 FECHADAS NO CENTAVO)</span>
+              <span>TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS ({dossierAmorts.length} RENEGOCIAÇÕES FECHADAS NO CENTAVO)</span>
               <span>R$ {fmtMoney(totalAmortOmitidas)}</span>
             </div>
           </div>
         </div>
       )}
+
+      {/* ── SEÇÃO 03C: RAIO-X COMPLETO DE 2026 ATÉ HOJE (PLANILHA5 DA ESTELA × AUDITORIA REAL) ── */}
+      {dossier?.audit2026Summary && (() => {
+        const a26 = dossier.audit2026Summary;
+        const p5 = a26.planilha5Estela;
+        const t26 = a26.totaisAuditados2026;
+        return (
+          <div style={sectionCardStyle}>
+            <SectionHeader
+              id="sec-03c"
+              num="SEÇÃO 03C"
+              title={`Raio-X Completo de 2026 (Jan–Dez/2026 até ${a26.dataCorteBr}) — Planilha5 da Estela × Auditoria Real`}
+              subtitle={`Confronto detalhado de todos os lançamentos de 2026 (${p5.fonte})`}
+              accent="#F43F5E"
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 10 }}>
+              <div style={{ background: 'rgba(14, 165, 233, 0.12)', border: '1px solid rgba(56, 189, 248, 0.35)', borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#94A3B8' }}>EMPRÉSTIMOS NOVOS 2026 ({t26.qtdEmprestimosNovosReais})</div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#38BDF8', marginTop: 2 }}>R$ {fmtMoney(t26.totalPrincipalNovo2026)}</div>
+                <div style={{ fontSize: 11, color: '#CBD5E1' }}>Sem rolagens duplicadas</div>
+              </div>
+              <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#94A3B8' }}>PAGO REAL 2026 ({t26.qtdPagamentosReais2026} PAGTOS)</div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#34D399', marginTop: 2 }}>R$ {fmtMoney(t26.totalPagoReal2026)}</div>
+                <div style={{ fontSize: 11, color: '#CBD5E1' }}>Empr.: R$ {fmtMoney(t26.totalPagoEmprestimos2026)} | Cart.: R$ {fmtMoney(t26.totalPagoCartoes2026)}</div>
+              </div>
+              <div style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#94A3B8' }}>EXIGIDO PLANILHA5 (26/11/26)</div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#FBBF24', marginTop: 2 }}>R$ {fmtMoney(p5.totalExigidoEstela2026)}</div>
+                <div style={{ fontSize: 11, color: '#CBD5E1' }}>Atraso R$ {fmtMoney(p5.totalEmAtrasoAlegado)} + A vencer R$ {fmtMoney(p5.totalAVencerAlegado)}</div>
+              </div>
+              <div style={{ background: 'rgba(244, 63, 94, 0.14)', border: '1px solid rgba(251, 113, 133, 0.45)', borderRadius: 11, padding: 12 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#FDA4AF' }}>ERROS + PERPÉTUOS + ROLAGENS 2026</div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#FB7185', marginTop: 2 }}>R$ {fmtMoney(t26.totalErrosDuplicidadesPlanilha5 + t26.totalJurosPerpetuosCobrados2026 + t26.totalSobretaxaRolagens2026)}</div>
+                <div style={{ fontSize: 11, color: '#FFE4E6' }}>Erros R$ {fmtMoney(t26.totalErrosDuplicidadesPlanilha5)} | Perp. R$ {fmtMoney(t26.totalJurosPerpetuosCobrados2026)} | Rol. R$ {fmtMoney(t26.totalSobretaxaRolagens2026)}</div>
+              </div>
+            </div>
+            <div style={{ background: 'rgba(2, 6, 23, 0.55)', border: '1px solid rgba(148, 163, 184, 0.2)', borderRadius: 10, padding: '10px 14px', fontSize: 12, color: '#CBD5E1', lineHeight: 1.55 }}>
+              <strong style={{ color: '#FCD34D' }}>Conciliação Planilha5 (Estela 26/11/2026):</strong> Despesas lançadas fev–nov/26: <strong>R$ {fmtMoney(p5.totalDespesasLancadasAno)}</strong> | Pago reconhecido por Estela: <strong>R$ {fmtMoney(p5.totalPagoReconhecidoEstela)}</strong>. {p5.observacaoConciliacao}
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={tableStyle}>
+                <thead>
+                  <tr>
+                    <th style={thStyle}>Contrato na Planilha5 (2026)</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Tipo</th>
+                    <th style={thStyle}>Irregularidade Comprovada</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Valor Indevido (R$)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(a26.irregularidadesPlanilha5 || []).map((item, idx) => (
+                    <tr key={idx} style={{ background: idx % 2 === 1 ? 'rgba(255,255,255,0.02)' : 'transparent' }}>
+                      <td style={{ ...tdStyle, fontWeight: 800, color: '#FDA4AF' }}>{item.contrato}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>
+                        <span style={{ padding: '2px 8px', borderRadius: 99, background: 'rgba(244,63,94,0.2)', color: '#FDA4AF', fontSize: 10.5, fontWeight: 800 }}>
+                          {item.tipo.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td style={{ ...tdStyle, color: '#CBD5E1', fontSize: 12 }}>{item.detalhe}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#FB7185', fontWeight: 900, whiteSpace: 'nowrap' }}>R$ {fmtMoney(item.valorIndevido)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={{ background: 'rgba(244, 63, 94, 0.16)' }}>
+                    <td colSpan={3} style={{ ...tdStyle, fontWeight: 900 }}>TOTAL DE ERROS, DUPLICIDADES E PARCELAS ALÉM DO PRAZO NA PLANILHA5 (2026)</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#FB7185', fontWeight: 900, fontSize: 14 }}>R$ {fmtMoney(t26.totalErrosDuplicidadesPlanilha5)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 12 }}>
+                <thead>
+                  <tr>
+                    <th style={thStyle}>Juros Perpétuos Cobrados em 2026 (Sem Abater Capital)</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Cobrado 2026</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Pago Reconhecido</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Atrasado Alegado</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>A Vencer Alegado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(a26.jurosPerpetuos2026 || []).map((jp, idx) => (
+                    <tr key={idx}>
+                      <td style={tdStyle}><strong>{jp.item}</strong><br /><span style={{ fontSize: 11, color: '#94A3B8' }}>{jp.obs}</span></td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#FB7185', fontWeight: 800 }}>R$ {fmtMoney(jp.cobrado2026)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#34D399' }}>R$ {fmtMoney(jp.pagoReconhecido)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#FBBF24' }}>R$ {fmtMoney(jp.atrasadoAlegado)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#FB7185', fontWeight: 800 }}>R$ {fmtMoney(jp.aVencerAlegado)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── SEÇÃO 04: RELAÇÃO CONSOLIDADA DOS EMPRÉSTIMOS REAIS DEDUPLICADOS ── */}
       {m.contractsList.length > 0 && (

@@ -481,7 +481,7 @@ export default function ExecutiveSummaryView({
                 Diferença nominal: <strong>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</strong> •{' '}
                 {m.withoutFivePctInterest
                   ? 'Modo 0% (sem juros): '
-                  : `Com Juros Compostos (5% a.m. parcela a parcela após a última justa até ${auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || '06/12/2026'}): `}
+                  : `Com Juros Compostos (5% a.m. parcela a parcela após a última justa até ${auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || new Date().toLocaleDateString('pt-BR')}): `}
                 <strong style={{ color: '#FBBF24' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong>
               </div>
             </div>
@@ -575,7 +575,7 @@ export default function ExecutiveSummaryView({
               </tbody>
               <tfoot>
                 <tr style={{ background: 'rgba(245, 158, 11, 0.12)', borderTop: '2px solid rgba(245, 158, 11, 0.45)', fontWeight: 900 }}>
-                  <td colSpan={3} style={{ padding: '9px 8px', color: '#fff' }}>TOTAL PARCELAS PAGAS A MAIS (ATÉ {auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || '06/12/2026'})</td>
+                  <td colSpan={3} style={{ padding: '9px 8px', color: '#fff' }}>TOTAL PARCELAS PAGAS A MAIS (ATÉ {auditResult?.negotiatedVsBilledAudit?.summary?.dataReferenciaBr || new Date().toLocaleDateString('pt-BR')})</td>
                   <td style={{ padding: '9px 8px', textAlign: 'center', color: '#FDA4AF' }}>+{m.parcelasEsticadasQtd}x</td>
                   <td style={{ padding: '9px 8px', textAlign: 'center', color: '#7DD3FC' }}>5% a.m. Comp.</td>
                   <td style={{ padding: '9px 8px', textAlign: 'right', color: '#FB7185' }}>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</td>
