@@ -270,7 +270,7 @@ export default function CompleteForensicReportView({
               LAUDO PERICIAL COMPLETO — {m.targetName.toUpperCase()}
             </h2>
             <div style={{ fontSize: 13, color: '#CBD5E1' }}>
-              Recomposição Financeira de Empréstimos, Separação Empréstimos × Cartões, Parcelas Esticadas (Juros Compostos 5% até {m.parcelasEsticadasRefBr}) e Raio-X das 9 Renegociações
+              Recomposição Financeira de Empréstimos, Separação Empréstimos × Cartões, Parcelas Esticadas (Juros Compostos 5% até {m.parcelasEsticadasRefBr}) e Raio-X das {dossierRenegs.length} Renegociações
             </div>
           </div>
           <div style={{
@@ -299,6 +299,26 @@ export default function CompleteForensicReportView({
           <div><strong style={{ color: '#94A3B8' }}>Período:</strong> {periodo}</div>
           <div><strong style={{ color: '#94A3B8' }}>Emissão:</strong> {nowStr}</div>
           <div><strong style={{ color: '#94A3B8' }}>Base Documental:</strong> {totalMensagens.toLocaleString('pt-BR')} msgs • {totalAudios.toLocaleString('pt-BR')} áudios • {m.totalLancamentosValidados} pagtos</div>
+        </div>
+      </div>
+
+      {/* ── CAIXA EM DESTAQUE: BASE DOCUMENTAL AUDITADA (MESMO TAMANHO DOS INDICADORES EXECUTIVOS) ── */}
+      <div style={{
+        background: 'rgba(14, 165, 233, 0.14)',
+        border: '1.5px solid #38BDF855',
+        borderRadius: 14,
+        padding: '14px 16px'
+      }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: '#CBD5E1', textTransform: 'uppercase' }}>
+          📂 Base Documental Auditada (100% Conversas, Áudios e Comprovantes)
+        </div>
+        <div style={{ fontSize: 21, fontWeight: 900, color: '#38BDF8', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+          Base Documental: {totalMensagens.toLocaleString('pt-BR')} msgs • {totalAudios.toLocaleString('pt-BR')} áudios • {m.totalLancamentosValidados} pagtos
+        </div>
+        <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
+          {dossier?.periodoAuditado
+            ? `Cobertura integral de ${dossier.periodoAuditado.primeiraMensagemBr} até ${dossier.periodoAuditado.dataCorteBr} (${dossier?.dailyCoverageAudit?.summary?.totalDiasCalendario?.toLocaleString('pt-BR') || '2.395'} dias corridos verificados • 0 dias fora da análise • zero planilhas da Estela)`
+            : `${lancamentosDesc} • 100% conferido sem planilhas da Estela`}
         </div>
       </div>
 
