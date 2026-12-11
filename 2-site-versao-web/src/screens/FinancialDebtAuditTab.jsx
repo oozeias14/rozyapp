@@ -304,7 +304,7 @@ async function saveLastAuditReport(payload) {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
       store.put({
-        id: 'last_audit_result_v1',
+        id: 'last_audit_result_v2_taxa_individual',
         auditResult: cleanAudit,
         selectedContact: payload.selectedContact ? sanitizeAuditResultForStorage(payload.selectedContact) : null,
         excludeFivePercentInterest: Boolean(payload.excludeFivePercentInterest),
@@ -331,7 +331,7 @@ async function getLastAuditReport() {
     return new Promise((resolve) => {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
-      const req = store.get('last_audit_result_v1');
+      const req = store.get('last_audit_result_v2_taxa_individual');
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
     });
@@ -5354,7 +5354,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         addLog(
           excludeFivePercentInterest
             ? `🎯 PARCELAS PAGAS A MAIS (SEM JUROS 0%): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal sem juros).`
-            : `🎯 PARCELAS PAGAS A MAIS (NEGOCIADO × COBRADO): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal; c/ JUROS COMPOSTOS 5% a.m. até ${ns.dataReferenciaBr || new Date().toLocaleDateString('pt-BR')} = R$ ${(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
+            : `🎯 PARCELAS PAGAS A MAIS (TAXA REAL INDIVIDUAL DA ESTELA): ${ns.totalContratosAuditados} contratos auditados — 🚨 ${ns.qtdComIrregularidade} com alteração unilateral (+${ns.totalParcelasExcedentes} parcelas a mais = R$ ${ns.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nominal; c/ TAXA REAL INDIVIDUAL DA ESTELA — média ${Number(ns.taxaMediaPonderadaEstelaPct ?? 5).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m. até ${ns.dataReferenciaBr || new Date().toLocaleDateString('pt-BR')} = R$ ${(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Ref. 5% a.m.: R$ ${Number(ns.totalCom5pctRef ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}).`,
           ns.qtdComIrregularidade > 0 ? 'warn' : 'success'
         );
       }

@@ -334,7 +334,7 @@ O DEVEDOR (${nomeDevedor || 'Rozi / Devedora'}) AFIRMA QUE A CREDORA (${nomeCred
 3. COBRANÇA DE DÍVIDAS JÁ DECLARADAS QUITADAS: Em 25/03/2025 Estela 22 declarou expressamente no WhatsApp "12998+17002=30.000 Tudo pago", mas prosseguiu cobrando juros mensais perpétuos de R$ 2.000,00 nas mensagens de 2025 e 2026.
 4. COBRANÇA EM DUPLICIDADE, ROLAGENS DE 2026 E JUROS SOBRE JUROS (ANATOCISMO DA "BOLA DE NEVE"):
 O ACORDO PACTUADO ENTRE AS PARTES ERA DE JUROS SIMPLES LINEARES DE 5% AO MÊS (pro rata die de 0,1667% ao dia sobre o saldo remanescente, sem juros sobre juros).
-PROIBIÇÃO ABSOLUTA: NUNCA utilize números de planilhas unilaterais enviadas por Estela 22 — baseie 100% da análise EXCLUSIVAMENTE em mensagens de texto do WhatsApp, áudios transcritos e comprovantes bancários validados desde a 1ª mensagem em 20/05/2020 até 09/12/2026 (incluindo todos os eventos, pagamentos e confissões de 2026).
+PROIBIÇÃO ABSOLUTA: NUNCA utilize números de planilhas unilaterais enviadas por Estela 22 — baseie 100% da análise EXCLUSIVAMENTE em mensagens de texto do WhatsApp, áudios transcritos e comprovantes bancários validados desde a 1ª mensagem em 20/05/2020 até 11/12/2026 (incluindo todos os eventos, pagamentos e confissões de 2026).
 
 DADOS HISTÓRICOS EXTRAÍDOS DO WHATSAPP (MENSAGENS, ÁUDIOS E COMPROVANTES):
 MENSAGENS E ÁUDIOS:
@@ -367,7 +367,7 @@ REGRA OBRIGATÓRIA: Apresente expressamente esta separação entre o que foi pag
 ${confrontoNegociadoVsCobrado ? `
 CONFRONTO AUDITADO DE EMPRÉSTIMOS NEGOCIADOS NA ORIGEM vs. LANÇADOS NAS TABELAS MENSAIS DE COBRANÇA:
 ${JSON.stringify(confrontoNegociadoVsCobrado, null, 2)}
-REGRA OBRIGATÓRIA: Destaque cada empréstimo em que a credora negociou X parcelas na origem (em palavras/texto/áudio) mas lançou X+1, X+2 ou X+3 parcelas nas tabelas de cobrança (ou repetiu o mesmo contador k/N em meses seguidos ou inflou o valor da parcela), quantificando o valor exato cobrado a mais em cada contrato (sempre com juros simples 5% a.m., sem anatocismo e sem restituição em dobro)!
+REGRA OBRIGATÓRIA: Destaque individualmente CADA empréstimo em que a credora negociou X parcelas na origem (em palavras/texto/áudio) mas lançou X+1, X+2 ou X+3 parcelas nas tabelas de cobrança (ou repetiu o mesmo contador k/N em meses seguidos ou inflou o valor da parcela), informando a TAXA REAL MENSAL INDIVIDUAL (TIR % a.m.) efetivamente cobrada pela Estela naquele contrato específico, os meses/anos excedentes e o valor atualizado na mesma taxa real da Estela (com referência comparativa a 5% a.m., sem restituição em dobro)!
 ` : ''}
 
 ${emprestimosDetectadosNosTextos && emprestimosDetectadosNosTextos.length > 0 ? `
@@ -401,10 +401,11 @@ INSTRUÇÕES RIGOROSAS DE CÁLCULO E AUDITORIA FORENSE:
    - QUANTIDADE DE PARCELAS ACORDADAS originalmente para cada empréstimo e valor de cada parcela.
    - QUANTIDADE DE PARCELAS REALMENTE PAGAS do mesmo empréstimo com as DATAS ESPECÍFICAS de cada lançamento.
    - Casos onde a credora forçou rolagens unilaterais somando atrasados e juros ao capital (bola de neve).
-5. Veredito final e Explicação da Taxa Acordada de 5% ao Mês:
-   - A taxa acordada de 5% ao mês (5% a.m. linear simples) foi integralmente implementada em todo o sistema de cálculos e veredito pericial (Taxa Diária Pro Rata Die = 5% / 30 dias = 0,1667% ao dia, sem juros sobre juros).
+5. Veredito final, Taxa Real Individual Cobrada por Estela e Comparativo 5% ao Mês:
+   - Na amortização progressiva geral usa-se a taxa linear simples de 5% a.m. (0,1667%/dia, sem juros sobre juros).
+   - Nas parcelas cobradas a mais / esticadas / infladas, o sistema aplica INDIVIDUALMENTE a taxa real mensal (TIR % a.m.) cobrada pela própria Estela em cada contrato específico (ex.: 9,92% a.m., 11,03% a.m., 12,41% a.m., 9,44% a.m., 9,61% a.m., 9,96% a.m.), com referência comparativa a 5% a.m.
    - ATENÇÃO: NÃO calcular e NÃO incluir restituição em dobro nos cálculos nem no veredito pericial.
-   - Total real emprestado vs. Total comprovadamente pago (2020 até 09/12/2026).
+   - Total real emprestado vs. Total comprovadamente pago (2020 até 11/12/2026).
    - Saldo final recalculado sem os gatos financeiros.
    - Demonstração se a devedora já quitou e tem direito à restituição de valores pagos a mais.
 6. Avaliação Exaustiva dos Contratos e Mútuos Extraídos dos Textos e Áudios (2020 até 09/12/2026):
