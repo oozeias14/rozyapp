@@ -21,6 +21,7 @@ import {
   downloadForensicReportWord,
   openAnnualDossierPdf,
   downloadAnnualDossierWord,
+  openIndividualLoansAuditPdf,
   buildForensicTerminalReportLines
 } from '../utils/forensicReportGenerator';
 import {
@@ -6874,6 +6875,11 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     if (ok) addLog('📑 PDF do Dossiê Anual Detalhado (2021–2026 — Sem Juros Extras) aberto para salvar!', 'success');
   }
 
+  function exportIndividualLoansAuditToPdf() {
+    const ok = openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone });
+    if (ok) addLog('📑 PDF Auditoria Individual (25 Empréstimos & Taxa Real da Estela) aberto para salvar!', 'success');
+  }
+
   function exportAnnualDossierToWord() {
     const fn = downloadAnnualDossierWord({ auditResult, selectedContact, manualPhone });
     if (fn) addLog(`📄 Word do Dossiê Anual Detalhado "${fn}" baixado com sucesso!`, 'success');
@@ -10879,6 +10885,28 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
                     <button
                       type="button"
+                      onClick={exportIndividualLoansAuditToPdf}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '10px 14px',
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #D97706, #B45309)',
+                        color: '#ffffff',
+                        fontSize: 12,
+                        fontWeight: 900,
+                        border: 'none',
+                        cursor: 'pointer',
+                        boxShadow: '0 4px 12px rgba(217, 119, 6, 0.35)'
+                      }}
+                      title="Abrir e baixar PDF editorial dedicado: Auditoria Individual dos 25 Empréstimos & Taxa Real da Estela"
+                    >
+                      <span>📑</span> PDF 25 Empréstimos (Taxa Estela)
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={exportAnnualDossierToPdf}
                       style={{
                         display: 'inline-flex',
@@ -10951,6 +10979,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                   selectedContact={selectedContact}
                   manualPhone={manualPhone}
                   onDownloadPdfComplete={() => exportAuditToPdf('completo')}
+                  onDownloadIndividualLoansPdf={exportIndividualLoansAuditToPdf}
                   onDownloadWordComplete={() => exportAuditToWord('completo')}
                   onDownloadExcelComplete={exportAuditToExcel}
                   onOpenTerminalMode={() => setResultViewMode('terminal')}

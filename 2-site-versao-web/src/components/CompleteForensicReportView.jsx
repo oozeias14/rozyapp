@@ -96,6 +96,7 @@ export default function CompleteForensicReportView({
   selectedContact,
   manualPhone,
   onDownloadPdfComplete,
+  onDownloadIndividualLoansPdf,
   onDownloadWordComplete,
   onDownloadExcelComplete,
   onOpenTerminalMode,
@@ -219,6 +220,16 @@ export default function CompleteForensicReportView({
               style={{ padding: '6px 11px', borderRadius: 8, border: 'none', background: '#E11D48', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}
             >
               📄 PDF Completo
+            </button>
+          )}
+          {onDownloadIndividualLoansPdf && (
+            <button
+              type="button"
+              onClick={onDownloadIndividualLoansPdf}
+              style={{ padding: '6px 11px', borderRadius: 8, border: 'none', background: 'linear-gradient(135deg, #D97706, #B45309)', color: '#fff', fontSize: 11.5, fontWeight: 900, cursor: 'pointer' }}
+              title="Abrir e baixar PDF editorial dedicado: Auditoria Individual dos 25 Empréstimos & Taxa Real da Estela"
+            >
+              📑 PDF 25 Empréstimos (Taxa Estela)
             </button>
           )}
           {onDownloadExcelComplete && (

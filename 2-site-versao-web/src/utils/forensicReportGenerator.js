@@ -2451,3 +2451,643 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
 
   return lines;
 }
+
+/**
+ * Gera o documento editorial em PDF dedicado:
+ * "Auditoria Individual — 25 Empréstimos & Taxa Real da Estela"
+ * Com design executivo A4, os 25 empréstimos únicos auditados com TIR real individual,
+ * provas literais (WhatsApp/áudios) e memória parcela a parcela dos contratos irregulares.
+ */
+export function buildIndividualLoansAuditReportHtml({
+  auditResult,
+  selectedContact,
+  manualPhone,
+  forWord = false
+}) {
+  const m = extractExecutiveMetrics(auditResult, selectedContact, manualPhone);
+  const nowStr = new Date().toLocaleString('pt-BR');
+  const totalMensagens = m.metrics?.totalMensagens || auditResult?.fullDialog?.length || 0;
+  const totalAudios = m.metrics?.totalAudiosSucesso || auditResult?.audioTranscripts?.length || 0;
+  const periodo = `${m.metrics?.periodoInicio || '20/05/2020'} a ${m.parcelasEsticadasRefBr || m.metrics?.periodoFim || '-'}`;
+  const avgTaxaStr = Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const loans = m.contractsList || [];
+  const irregulars = m.irregularContracts || [];
+
+  const totalJurosContratos25 = loans.reduce((s, c) => s + Number(c.jurosTotaisEstelaContrato || 0), 0);
+  const totalCobrado25 = loans.reduce((s, c) => s + Number(c.totalCobradoCredora || c.totalNegociado || 0), 0);
+  const maxTaxa25 = loans.reduce((mx, c) => Math.max(mx, Number(c.taxaRealMensalEstelaPct || 0)), 0);
+  const qtdAcima10 = loans.filter(c => Number(c.taxaRealMensalEstelaPct || 0) >= 10).length;
+
+  const statusLabelLoan = (tipo) => {
+    if (tipo === 'ESTICAMENTO_PARCELAS') return { txt: 'Esticado', cls: 'pill-red' };
+    if (tipo === 'VALOR_PARCELA_INFLADO') return { txt: 'Inflado', cls: 'pill-purple' };
+    if (tipo === 'CONTADOR_REPETIDO') return { txt: 'Repetida', cls: 'pill-amber' };
+    return { txt: 'Conforme', cls: 'pill-green' };
+  };
+
+  const loansRowsHtml = loans.map((c, idx) => {
+    const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
+    const baseTir = Number(c.principalBaseTaxa || c.principalEstimadoOriginal || val);
+    const qParc = c.parcelasNegociadas || c.installments || c.qtdParcelasAcordadas || '';
+    const vParc = Number(c.valorParcela || c.installmentValue || c.valorParcelaAcordada || 0);
+    const cond = qParc && vParc > 0 ? `${qParc}x R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Acordo');
+    const totCob = Number(c.totalCobradoCredora || c.totalNegociado || 0);
+    const jurosContr = Number(c.jurosTotaisEstelaContrato || 0);
+    const taxaEstela = Number(c.taxaRealMensalEstelaPct || 0);
+    const taxaStr = taxaEstela > 0 ? `${taxaEstela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : '—';
+    const taxaCls = taxaEstela >= 10 ? 'pill-red' : taxaEstela >= 6 ? 'pill-amber' : 'pill-green';
+    const st = statusLabelLoan(c.tipoIrregularidade);
+    const evTxt = String(c.evidence || c.tituloIrregularidade || '').trim();
+    const baseNote = Math.abs(baseTir - val) > 1 ? ` • Base TIR: R$ ${fmtMoney(baseTir)}` : '';
+    return `
+      <tr class="no-break-row">
+        <td class="ctr" style="font-weight:800;color:#475569;">${idx + 1}</td>
+        <td class="ctr" style="white-space:nowrap;font-weight:700;color:#0f172a;">${escHtml(fmtDateSafe(c.date || c.dataContrato))}</td>
+        <td>
+          <div style="font-weight:800;color:#0f172a;font-size:7.8pt;line-height:1.25;">${escHtml(c.description || c.title || c.nome || 'Empréstimo')}</div>
+          ${evTxt ? `<div style="font-size:6.4pt;color:#475569;margin-top:2px;line-height:1.3;">${escHtml(evTxt.length > 175 ? evTxt.slice(0, 172) + '...' : evTxt)}${escHtml(baseNote)}</div>` : ''}
+        </td>
+        <td class="num" style="font-weight:800;color:#0369a1;white-space:nowrap;">R$ ${fmtMoney(val)}</td>
+        <td class="ctr" style="white-space:nowrap;font-size:7.2pt;">${escHtml(cond)}</td>
+        <td class="num" style="white-space:nowrap;">R$ ${fmtMoney(totCob)}</td>
+        <td class="num" style="color:#b45309;font-weight:700;white-space:nowrap;">R$ ${fmtMoney(jurosContr)}</td>
+        <td class="ctr" style="white-space:nowrap;"><span class="pill ${taxaCls}">${taxaStr} a.m.</span></td>
+        <td class="ctr" style="white-space:nowrap;"><span class="pill ${st.cls}">${st.txt}</span></td>
+      </tr>
+    `;
+  }).join('');
+
+  const irregularOverviewRows = irregulars.map((c, idx) => {
+    const nNeg = c.parcelasNegociadas ?? '-';
+    const vNeg = Number(c.valorParcelaNegociado || 0);
+    const nCob = c.parcelasCobradas ?? '-';
+    const vCob = Number(c.valorParcelaCobrado || vNeg);
+    const diffVal = Number(c.diferencaIndevida || 0);
+    const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
+    const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+    const totalRef5 = Number(c.totalComJuros5pctRef || 0);
+    const taxaPct = Number(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct ?? 5);
+    const taxaStr = taxaPct.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const mesesExtra = Array.isArray(c.parcelasExtrasDetalhadas)
+      ? c.parcelasExtrasDetalhadas.map(p => p.mesAnoBr || p.dataVencimentoBr).join(', ')
+      : '-';
+    return `
+      <tr class="no-break-row">
+        <td class="ctr" style="font-weight:800;">${idx + 1}</td>
+        <td class="ctr" style="white-space:nowrap;font-weight:700;">${escHtml(c.mesAnoContratacao || c.dataNegociacaoBr)}</td>
+        <td>
+          <div style="font-weight:800;color:#0f172a;font-size:7.6pt;">${escHtml(c.contratoNome)}</div>
+          <div style="font-size:6.3pt;color:#64748b;margin-top:1px;">${nNeg}x R$ ${fmtMoney(vNeg)} → ${nCob}x R$ ${fmtMoney(vCob)} • Meses: ${escHtml(mesesExtra)}</div>
+        </td>
+        <td class="ctr" style="white-space:nowrap;"><span class="pill pill-red">${taxaStr}% a.m.</span></td>
+        <td class="num" style="color:#be123c;font-weight:700;white-space:nowrap;">R$ ${fmtMoney(diffVal)}</td>
+        <td class="num" style="color:#b45309;font-weight:700;white-space:nowrap;">+R$ ${fmtMoney(jurosComp)}</td>
+        <td class="num" style="color:#047857;font-weight:900;white-space:nowrap;">R$ ${fmtMoney(totalComp)}</td>
+        <td class="num" style="color:#64748b;white-space:nowrap;">R$ ${fmtMoney(totalRef5)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const irregularDetailCardsHtml = irregulars.map((c, idx) => {
+    const nNeg = c.parcelasNegociadas ?? '-';
+    const vNeg = Number(c.valorParcelaNegociado || 0);
+    const nCob = c.parcelasCobradas ?? '-';
+    const vCob = Number(c.valorParcelaCobrado || vNeg);
+    const diffVal = Number(c.diferencaIndevida || 0);
+    const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
+    const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+    const totalRef5 = Number(c.totalComJuros5pctRef || 0);
+    const taxaPct = Number(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct ?? 5);
+    const taxaStr = taxaPct.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const basePrincipal = Number(c.principalBaseTaxa || c.principalEstimado || 0);
+    const extraList = Array.isArray(c.parcelasExtrasDetalhadas) ? c.parcelasExtrasDetalhadas : [];
+
+    return `
+      <div class="contract-card">
+        <div class="contract-card-head">
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="pill pill-dark">#${idx + 1}</span>
+              <span style="font-size:8.8pt;font-weight:900;color:#0f172a;">${escHtml(c.contratoNome)}</span>
+              <span class="pill pill-red">Taxa Real Estela: ${taxaStr}% a.m.</span>
+              <span class="pill pill-sky">${escHtml(c.mesAnoContratacao || c.dataNegociacaoBr)}</span>
+            </div>
+            <div style="font-size:7.1pt;color:#334155;margin-top:4px;">
+              ${basePrincipal > 0 ? `<strong>Base Principal:</strong> R$ ${fmtMoney(basePrincipal)} • ` : ''}
+              <strong>Pactuado:</strong> ${nNeg}x R$ ${fmtMoney(vNeg)} → <strong style="color:#be123c;">Cobrado:</strong> ${nCob}x R$ ${fmtMoney(vCob)}
+              (${c.parcelasExcedentes > 0 ? `+${c.parcelasExcedentes}x extras` : 'Valor inflado'}) •
+              <strong>Últ. Justa:</strong> ${escHtml(c.dataUltimaParcelaJustaBr || '-')} → <strong>1ª Extra:</strong> ${escHtml(c.dataPrimeiraParcelaIndevidaBr || '-')}
+            </div>
+          </div>
+          <div style="text-align:right;white-space:nowrap;">
+            <div style="font-size:6.6pt;color:#64748b;">Nominal R$ ${fmtMoney(diffVal)} + Comp. (${taxaStr}%) R$ ${fmtMoney(jurosComp)}</div>
+            <div style="font-size:10.5pt;font-weight:900;color:#be123c;">R$ ${fmtMoney(totalComp)}</div>
+            <div style="font-size:6.5pt;color:#475569;">Ref. 5% a.m.: R$ ${fmtMoney(totalRef5)}</div>
+          </div>
+        </div>
+        <div class="proof-grid">
+          <div class="proof-box ok">
+            <div class="proof-title">✓ PROVA LITERAL DO ACORDO (ORIGEM)</div>
+            <div>${escHtml(c.evidenciaNegociacao || '-')}</div>
+          </div>
+          <div class="proof-box err">
+            <div class="proof-title">✗ PROVA LITERAL DA COBRANÇA ESTELA</div>
+            <div>${escHtml(c.evidenciaCobranca || '-')}</div>
+          </div>
+        </div>
+        ${extraList.length > 0 ? `
+          <table class="mini-table">
+            <thead>
+              <tr>
+                <th>Parcela Extra</th>
+                <th class="ctr">Mês/Ano</th>
+                <th class="ctr">Vencimento</th>
+                <th class="num">Valor Parcela</th>
+                <th class="num">Saldo Mês</th>
+                <th class="ctr">Prazo até ${escHtml(m.parcelasEsticadasRefBr)}</th>
+                <th class="num">Juros (${taxaStr}% a.m.)</th>
+                <th class="num">Total Taxa Estela</th>
+                <th class="num">Ref. 5% a.m.</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${extraList.map(p => `
+                <tr>
+                  <td style="font-weight:700;color:#9f1239;">${escHtml(p.labelParcela)}</td>
+                  <td class="ctr">${escHtml(p.mesAnoBr || '-')}</td>
+                  <td class="ctr">${escHtml(p.dataVencimentoBr || '-')}</td>
+                  <td class="num">R$ ${fmtMoney(p.valorNominal)}</td>
+                  <td class="num" style="color:#0369a1;">R$ ${fmtMoney(p.saldoAcumuladoNoMes)}</td>
+                  <td class="ctr">${p.diasAteHoje}d (${Number(p.mesesAteHoje || 0).toFixed(2)}m)</td>
+                  <td class="num" style="color:#b45309;font-weight:700;">+R$ ${fmtMoney(p.jurosCompostos)}</td>
+                  <td class="num" style="color:#047857;font-weight:900;">R$ ${fmtMoney(p.valorAtualizadoHoje)}</td>
+                  <td class="num" style="color:#64748b;">R$ ${fmtMoney(p.valorAtualizado5pctRef || 0)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Auditoria Individual — 25 Empréstimos & Taxa Real da Estela (${escHtml(m.targetName)})</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 10mm 10mm 13mm 10mm;
+      @bottom-left {
+        content: "Órbita Forense • Auditoria Individual: 25 Empréstimos & Taxa Real da Estela";
+        font-family: 'Segoe UI', Inter, Arial, sans-serif;
+        font-size: 7.2pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: 'Segoe UI', Inter, Arial, sans-serif;
+        font-size: 7.2pt;
+        font-weight: 700;
+        color: #334155;
+      }
+    }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      font-size: 8pt;
+      color: #0f172a;
+      background: #e2e8f0;
+      margin: 0;
+      padding: ${forWord ? '0' : '16px 0 32px 0'};
+      line-height: 1.38;
+    }
+    .no-print-bar {
+      width: 210mm;
+      max-width: 100%;
+      margin: 0 auto 12px auto;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      padding: 11px 16px;
+      border-radius: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+    }
+    .no-print-bar button {
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-weight: 800;
+      font-size: 9pt;
+      cursor: pointer;
+    }
+    .sheet {
+      width: 210mm;
+      max-width: 100%;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 10mm 10mm;
+      box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16);
+      border-radius: 6px;
+    }
+    .cover {
+      background: linear-gradient(135deg, #0b1224 0%, #172554 55%, #0c4a6e 100%);
+      color: #ffffff;
+      padding: 16px 20px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      border-bottom: 4px solid #38bdf8;
+    }
+    .cover-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .eyebrow { font-size: 7pt; font-weight: 900; letter-spacing: 1.3px; color: #7dd3fc; text-transform: uppercase; }
+    .cover h1 { margin: 4px 0 4px 0; font-size: 16pt; font-weight: 900; letter-spacing: -0.3px; color: #ffffff; }
+    .cover-sub { font-size: 8.2pt; color: #cbd5e1; }
+    .cover-badge {
+      background: rgba(56, 189, 248, 0.16);
+      border: 1.5px solid #38bdf8;
+      color: #e0f2fe;
+      padding: 6px 10px;
+      border-radius: 8px;
+      text-align: right;
+      font-size: 7pt;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+    .cover-meta {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 11px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(148, 163, 184, 0.28);
+      font-size: 7.2pt;
+      color: #e2e8f0;
+    }
+    .cover-meta strong { color: #93c5fd; display: block; font-size: 6.4pt; text-transform: uppercase; letter-spacing: 0.4px; }
+    .verdict {
+      background: ${m.credoraDeveDevolver ? 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)' : 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)'};
+      border: 2px solid ${m.credoraDeveDevolver ? '#059669' : '#d97706'};
+      border-radius: 10px;
+      padding: 12px 15px;
+      margin-bottom: 12px;
+    }
+    .verdict-eyebrow { font-size: 7pt; font-weight: 900; text-transform: uppercase; letter-spacing: 0.8px; color: ${m.credoraDeveDevolver ? '#047857' : '#b45309'}; }
+    .verdict-main { font-size: 13.5pt; font-weight: 900; color: #0f172a; margin: 3px 0; }
+    .verdict-sub { font-size: 7.7pt; color: #334155; line-height: 1.45; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi {
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #0284c7;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #f8fafc;
+    }
+    .kpi.emerald { border-left-color: #059669; background: #f0fdf4; }
+    .kpi.rose { border-left-color: #e11d48; background: #fff1f2; }
+    .kpi.amber { border-left-color: #d97706; background: #fffbeb; }
+    .kpi.purple { border-left-color: #7c3aed; background: #faf5ff; }
+    .kpi-label { font-size: 6.6pt; font-weight: 800; text-transform: uppercase; color: #475569; letter-spacing: 0.3px; }
+    .kpi-val { font-size: 11.5pt; font-weight: 900; color: #0f172a; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 6.5pt; color: #64748b; margin-top: 2px; }
+    .sec-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10pt;
+      font-weight: 900;
+      color: #0f172a;
+      margin: 14px 0 7px 0;
+      padding-bottom: 5px;
+      border-bottom: 2px solid #0f172a;
+      page-break-after: avoid;
+    }
+    .sec-num {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 7.4pt;
+      font-weight: 900;
+    }
+    .sec-num.rose { background: #be123c; }
+    .sec-num.sky { background: #0369a1; }
+    .callout {
+      background: #f1f5f9;
+      border-left: 4px solid #0284c7;
+      padding: 8px 11px;
+      border-radius: 6px;
+      font-size: 7.4pt;
+      color: #1e293b;
+      margin-bottom: 8px;
+    }
+    .callout.warn { background: #fff1f2; border-left-color: #be123c; }
+    table { width: 100%; border-collapse: collapse; font-size: 7.3pt; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+    th {
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 6.6pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      padding: 6px 5px;
+      text-align: left;
+      border: 1px solid #1e293b;
+    }
+    td { padding: 5px 5px; border: 1px solid #e2e8f0; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    tfoot { display: table-row-group; }
+    tfoot td { background: #e2e8f0; font-weight: 900; color: #0f172a; border-top: 2px solid #0f172a; white-space: nowrap; }
+    tfoot td:first-child { white-space: normal; }
+    .num { text-align: right; }
+    .ctr { text-align: center; }
+    .pill {
+      display: inline-block;
+      padding: 1.5px 6px;
+      border-radius: 99px;
+      font-size: 6.4pt;
+      font-weight: 900;
+      letter-spacing: 0.2px;
+    }
+    .pill-red { background: #ffe4e6; color: #be123c; border: 1px solid #fda4af; }
+    .pill-amber { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+    .pill-green { background: #d1fae5; color: #047857; border: 1px solid #6ee7b7; }
+    .pill-purple { background: #f3e8ff; color: #6d28d9; border: 1px solid #d8b4fe; }
+    .pill-sky { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+    .pill-dark { background: #0f172a; color: #ffffff; }
+    .page-break { page-break-before: always; break-before: page; }
+    .no-break-row { page-break-inside: avoid; break-inside: avoid; }
+    .contract-card {
+      border: 1.2px solid #cbd5e1;
+      border-left: 4px solid #be123c;
+      border-radius: 8px;
+      padding: 9px 11px;
+      margin-bottom: 9px;
+      background: #ffffff;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .contract-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #e2e8f0;
+      margin-bottom: 6px;
+    }
+    .proof-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 7px; }
+    .proof-box { padding: 5px 8px; border-radius: 5px; font-size: 6.6pt; line-height: 1.35; color: #1e293b; }
+    .proof-box.ok { background: #f0fdf4; border: 1px solid #bbf7d0; }
+    .proof-box.err { background: #fff1f2; border: 1px solid #fecdd3; }
+    .proof-title { font-size: 6pt; font-weight: 900; letter-spacing: 0.3px; margin-bottom: 2px; }
+    .proof-box.ok .proof-title { color: #047857; }
+    .proof-box.err .proof-title { color: #be123c; }
+    .mini-table { margin-bottom: 0; font-size: 6.8pt; }
+    .mini-table th { background: #334155; font-size: 6.1pt; padding: 4px 5px; }
+    .mini-table td { padding: 4px 5px; }
+    .grand-total-bar {
+      background: linear-gradient(135deg, #881337 0%, #be123c 100%);
+      color: #ffffff;
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-weight: 900;
+      font-size: 8.5pt;
+      margin-top: 8px;
+      page-break-inside: avoid;
+    }
+    .footer-sign {
+      margin-top: 14px;
+      padding-top: 8px;
+      border-top: 1.5px solid #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      font-size: 7pt;
+      color: #475569;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .no-print-bar { display: none !important; }
+      .sheet { width: 100%; box-shadow: none; border-radius: 0; padding: 0; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  ${!forWord ? `
+  <div class="no-print-bar">
+    <div>
+      <strong style="font-size:10pt;">📑 Auditoria Individual — ${loans.length} Empréstimos &amp; Taxa Real da Estela</strong><br>
+      <span style="font-size:8pt;color:#94a3b8;">Pronto para salvar em PDF A4 (escolha "Salvar como PDF" e ative "Gráficos em segundo plano")</span>
+    </div>
+    <button onclick="window.print()">🖨️ Salvar / Imprimir PDF</button>
+  </div>` : ''}
+
+  <div class="sheet">
+    <div class="cover">
+      <div class="cover-top">
+        <div>
+          <div class="eyebrow">ÓRBITA FORENSE • PERÍCIA FINANCEIRA INDIVIDUAL POR EMPRÉSTIMO</div>
+          <h1>AUDITORIA INDIVIDUAL — ${loans.length} EMPRÉSTIMOS &amp; TAXA REAL DA ESTELA</h1>
+          <div class="cover-sub">Apuração da Taxa Real Mensal (TIR) Cobrada em Cada Contrato e Recálculo Composto das Parcelas Extras até ${escHtml(m.parcelasEsticadasRefBr)}</div>
+        </div>
+        <div class="cover-badge">TAXA REAL INDIVIDUAL<br>MÉDIA ${avgTaxaStr}% A.M.</div>
+      </div>
+      <div class="cover-meta">
+        <div><strong>Credor Auditado</strong>${escHtml(m.targetName)} (${escHtml(m.targetDisplay)})</div>
+        <div><strong>Período Verificado</strong>${escHtml(periodo)}</div>
+        <div><strong>Base Documental (Zero Planilha Estela)</strong>${totalMensagens.toLocaleString('pt-BR')} msgs • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagamentos</div>
+        <div><strong>Data de Emissão</strong>${escHtml(nowStr)}</div>
+      </div>
+    </div>
+
+    <div class="verdict">
+      <div class="verdict-eyebrow">${m.credoraDeveDevolver ? '✓ VEREDITO LÍQUIDO CONSOLIDADO — ESTELA DEVE DEVOLVER À ROZY' : '⚖ VEREDITO LÍQUIDO CONSOLIDADO'}</div>
+      <div class="verdict-main">${m.credoraDeveDevolver
+        ? `ESTELA (${escHtml(m.targetName.toUpperCase())}) DEVE DEVOLVER R$ ${fmtMoney(m.valorLiquidoFinal)} À ROZY`
+        : `SALDO LÍQUIDO FINAL APURADO: R$ ${fmtMoney(m.valorLiquidoFinal)}`}</div>
+      <div class="verdict-sub">
+        <strong>Equação de Fechamento:</strong> Saldo dos ${loans.length} empréstimos na amortização progressiva (${escHtml(m.rateLabelShort)}: <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong>)
+        <strong>−</strong> Parcelas cobradas a mais recalculadas na <strong>Taxa Real Individual da Estela</strong> (${irregulars.length} contratos, +${m.parcelasEsticadasQtd}x extras, média <strong>${avgTaxaStr}% a.m.</strong> até ${escHtml(m.parcelasEsticadasRefBr)}: <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong> | Ref. 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})
+        <strong>= ${m.credoraDeveDevolver ? `Crédito a devolver à Rozy de R$ ${fmtMoney(m.valorLiquidoFinal)}` : `R$ ${fmtMoney(m.valorLiquidoFinal)}`}</strong>.
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">1. Capital Principal (${loans.length} Empréstimos)</div>
+        <div class="kpi-val" style="color:#0369a1;">R$ ${fmtMoney(m.totalEmprestado)}</div>
+        <div class="kpi-sub">Operações únicas deduplicadas (2021–2026)</div>
+      </div>
+      <div class="kpi emerald">
+        <div class="kpi-label">2. Total Pago Validado (${m.totalLancamentosValidados} Pagamentos)</div>
+        <div class="kpi-val" style="color:#047857;">R$ ${fmtMoney(m.totalPagoGeral)}</div>
+        <div class="kpi-sub">Empr.: R$ ${fmtMoney(m.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(m.totalPagoCartoes)}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">3. Deveria Pagar (${escHtml(m.rateLabelShort)})</div>
+        <div class="kpi-val">R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</div>
+        <div class="kpi-sub">Principal + R$ ${fmtMoney(m.totalJurosDevidos)} juros simples</div>
+      </div>
+      <div class="kpi rose">
+        <div class="kpi-label">4. Parcelas Extras (Taxa Real Estela)</div>
+        <div class="kpi-val" style="color:#be123c;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</div>
+        <div class="kpi-sub">Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Comp. R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</div>
+      </div>
+      <div class="kpi amber">
+        <div class="kpi-label">5. Taxas Reais Cobradas pela Estela</div>
+        <div class="kpi-val" style="color:#b45309;">até ${maxTaxa25.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.</div>
+        <div class="kpi-sub">${qtdAcima10} contratos acima de 10% a.m. • Média irreg.: ${avgTaxaStr}% a.m.</div>
+      </div>
+      <div class="kpi ${m.credoraDeveDevolver ? 'emerald' : 'amber'}">
+        <div class="kpi-label">6. Veredito Líquido (${m.credoraDeveDevolver ? 'Estela Devolve' : 'Saldo Final'})</div>
+        <div class="kpi-val" style="color:${m.credoraDeveDevolver ? '#047857' : '#b45309'};">R$ ${fmtMoney(m.valorLiquidoFinal)}</div>
+        <div class="kpi-sub">Ref. 5% nas extras: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}</div>
+      </div>
+    </div>
+
+    <div class="sec-title"><span class="sec-num sky">01</span> Resumo Executivo Consolidado (100% Conversas, Áudios e Comprovantes)</div>
+    <table>
+      <thead>
+        <tr>
+          <th width="42%">Rubrica Auditada</th>
+          <th class="num" width="17%">Valor (R$)</th>
+          <th width="41%">Critério Contábil / Comprovação Documental</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>1. Capital Principal Contratado</strong></td><td class="num" style="color:#0369a1;font-weight:800;">R$ ${fmtMoney(m.totalEmprestado)}</td><td>${loans.length} empréstimos reais únicos deduplicados (sem rolagens)</td></tr>
+        <tr><td><strong>2. Juros Simples Lineares (${escHtml(m.rateLabelShort)})</strong></td><td class="num">R$ ${fmtMoney(m.totalJurosDevidos)}</td><td>Pro rata die (0,1667%/dia), sem juros sobre juros</td></tr>
+        <tr style="background:#f0f9ff;"><td><strong>3. Total que Deveria Pagar em Empréstimos (1 + 2)</strong></td><td class="num" style="color:#0369a1;font-weight:900;">R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</td><td>Base de amortização progressiva de empréstimos</td></tr>
+        <tr style="background:#ecfdf5;"><td><strong>4. Total Pago em Empréstimos (Validado)</strong></td><td class="num" style="color:#047857;font-weight:900;">R$ ${fmtMoney(m.totalPagoEmprestimos)}</td><td>${fmtPct(m.pctEmp)}% dos ${m.totalLancamentosValidados} pagamentos validados (somente Stellamar)</td></tr>
+        <tr><td><strong>5. Total Pago em Cartões de Crédito Dela</strong></td><td class="num" style="color:#6d28d9;font-weight:700;">R$ ${fmtMoney(m.totalPagoCartoes)}</td><td>${fmtPct(m.pctCard)}% — faturas de cartões separadas do saldo de empréstimos</td></tr>
+        ${m.totalPagoOutros > 0 ? `<tr><td><strong>6. Outros Pagamentos Validados</strong></td><td class="num">R$ ${fmtMoney(m.totalPagoOutros)}</td><td>${fmtPct(m.pctOutros)}% — discriminado literalmente nos comprovantes PIX</td></tr>` : ''}
+        <tr style="background:#f1f5f9;"><td><strong>TOTAL GERAL TRANSFERIDO À CREDORA</strong></td><td class="num" style="font-weight:900;">R$ ${fmtMoney(m.totalPagoGeral)}</td><td>${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta</td></tr>
+        <tr><td><strong>Saldo Remanescente nos Empréstimos (5% Linear)</strong></td><td class="num" style="font-weight:800;">R$ ${fmtMoney(m.saldoFinalReal)}</td><td>Antes da compensação das parcelas cobradas a mais</td></tr>
+        <tr style="background:#fff1f2;"><td><strong>COBRADO A MAIS — Parcelas Extras (Taxa Real Estela)</strong></td><td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td><td>${irregulars.length} contratos (+${m.parcelasEsticadasQtd}x + 3 inflações): R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos (média ${avgTaxaStr}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)} | Ref. 5%: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})</td></tr>
+      </tbody>
+      <tfoot>
+        <tr style="background:${m.credoraDeveDevolver ? '#d1fae5' : '#fef3c7'};">
+          <td>VEREDITO FINAL LÍQUIDO (APÓS COMPENSAÇÃO)</td>
+          <td class="num" style="color:${m.credoraDeveDevolver ? '#047857' : '#b45309'};font-size:9pt;">R$ ${fmtMoney(m.valorLiquidoFinal)}</td>
+          <td>${m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY (Restituição Simples)' : 'SALDO REMANESCENTE APÓS COMPENSAÇÃO'}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="sec-title page-break"><span class="sec-num sky">02</span> Auditoria Individual dos ${loans.length} Empréstimos Reais (2021–2026) — Taxa Real Cobrada pela Estela</div>
+    <div class="callout">
+      Cada empréstimo único abaixo foi auditado individualmente a partir da <strong>conversa real do WhatsApp e dos áudios transcritos</strong> (zero planilhas da Estela), calculando-se a <strong>Taxa Real Mensal (TIR Price % a.m.)</strong> efetivamente embutida nas parcelas cobradas pela credora. Em contratos com acréscimo líquido sobre dívida anterior (Nubank Jul/2023 e Jhony 100k Set/2025), o principal mostra o dinheiro novo líquido deduplicado e a TIR usa a base integral do contrato para evitar qualquer distorção.
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th class="ctr" width="3%">#</th>
+          <th class="ctr" width="9%">Data</th>
+          <th width="34%">Empréstimo &amp; Prova Literal (WhatsApp / Áudio)</th>
+          <th class="num" width="11%">Principal</th>
+          <th class="ctr" width="11%">Condição</th>
+          <th class="num" width="10%">Cobrado</th>
+          <th class="num" width="9%">Juros</th>
+          <th class="ctr" width="7%">Taxa Estela</th>
+          <th class="ctr" width="6%">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${loansRowsHtml}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">TOTAL GERAL DOS ${loans.length} EMPRÉSTIMOS REAIS DEDUPLICADOS (2021–2026)</td>
+          <td class="num" style="color:#0369a1;">R$ ${fmtMoney(m.totalEmprestado)}</td>
+          <td class="ctr">—</td>
+          <td class="num">R$ ${fmtMoney(totalCobrado25)}</td>
+          <td class="num" style="color:#b45309;">R$ ${fmtMoney(totalJurosContratos25)}</td>
+          <td colspan="2" class="ctr">${qtdAcima10} acima de 10% a.m.</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="sec-title page-break"><span class="sec-num rose">03</span> Quadro Resumo dos ${irregulars.length} Contratos com Cobrança a Mais (Taxa Real Estela até ${escHtml(m.parcelasEsticadasRefBr)})</div>
+    <div class="callout warn">
+      Em cada um dos <strong>${irregulars.length} contratos irregulares</strong> abaixo, aplicou-se em juros compostos mês a mês — a partir de cada parcela excedente/inflada após a quitação justa até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong> — a <strong>mesma Taxa Real Mensal (TIR) cobrada pela própria Estela naquele contrato</strong> (média ponderada de <strong>${avgTaxaStr}% a.m.</strong>), exibindo lado a lado o valor de referência em <strong>5% a.m.</strong>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th class="ctr" width="4%">#</th>
+          <th class="ctr" width="10%">Mês/Ano</th>
+          <th width="34%">Contrato, Alteração &amp; Meses Excedentes</th>
+          <th class="ctr" width="10%">Taxa Estela</th>
+          <th class="num" width="10%">Nominal</th>
+          <th class="num" width="11%">Juros Estela</th>
+          <th class="num" width="11%">Total Estela</th>
+          <th class="num" width="10%">Ref. 5% a.m.</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${irregularOverviewRows}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">TOTAL DOS ${irregulars.length} CONTRATOS IRREGULARES (+${m.parcelasEsticadasQtd}x EXTRAS + 3 INFLAÇÕES)</td>
+          <td class="ctr">Média ${avgTaxaStr}%</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</td>
+          <td class="num" style="color:#b45309;">+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td>
+          <td class="num">R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="sec-title page-break"><span class="sec-num rose">04</span> Memória Detalhada Parcela a Parcela &amp; Provas Literais dos ${irregulars.length} Contratos</div>
+    ${irregularDetailCardsHtml}
+
+    <div class="grand-total-bar">
+      <span>FECHAMENTO GERAL DAS PARCELAS EXTRAS (${irregulars.length} CONTRATOS • MÉDIA ${avgTaxaStr}% A.M. ATÉ ${escHtml(m.parcelasEsticadasRefBr)})</span>
+      <span>Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Comp.: R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)} (Ref. 5%: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})</span>
+    </div>
+
+    <div class="footer-sign">
+      <div>
+        <strong>ÓRBITA FORENSE • AUDITORIA INDIVIDUAL DOS ${loans.length} EMPRÉSTIMOS &amp; TAXA REAL DA ESTELA</strong><br>
+        Base 100% documental: ${totalMensagens.toLocaleString('pt-BR')} mensagens • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagamentos • Zero planilhas da credora.
+      </div>
+      <div style="text-align:right;">
+        <strong>Emitido em:</strong> ${escHtml(nowStr)}<br>
+        <strong>Veredito:</strong> ${m.credoraDeveDevolver ? `Estela deve devolver R$ ${fmtMoney(m.valorLiquidoFinal)}` : `Saldo R$ ${fmtMoney(m.valorLiquidoFinal)}`}
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+export function openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone }) {
+  if (!auditResult) {
+    alert('Execute a perícia primeiro para gerar o PDF de Auditoria Individual dos 25 Empréstimos.');
+    return false;
+  }
+  const win = window.open('', '_blank');
+  if (!win) {
+    alert('Permita popups no navegador para abrir o PDF de Auditoria Individual.');
+    return false;
+  }
+  const html = buildIndividualLoansAuditReportHtml({ auditResult, selectedContact, manualPhone, forWord: false });
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { try { win.print(); } catch { } }, 450);
+  return true;
+}
