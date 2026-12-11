@@ -59,27 +59,29 @@ export default function VerifiedPaymentsCumulativeTable({
 
   return (
     <div style={{
-      background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(8, 15, 28, 0.99))',
-      border: '1.5px solid rgba(16, 185, 129, 0.45)',
+      background: '#FFFFFF',
+      border: '1px solid #CBD5E1',
+      borderLeft: '4px solid #059669',
       borderRadius: 14,
       padding: '18px 20px',
       display: 'flex',
       flexDirection: 'column',
       gap: 12,
-      boxShadow: '0 8px 26px rgba(0, 0, 0, 0.3)'
+      color: '#0F172A',
+      boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)'
     }}>
       {/* CABEÇALHO + PROVA REAL */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, borderBottom: '2px solid #0F172A', paddingBottom: 8 }}>
         <div>
-          <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#34D399' }}>
+          <div style={{ fontSize: 10.5, fontWeight: 900, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#047857' }}>
             🧾 PAGAMENTOS VERIFICADOS • EXTRATO LINHA POR LINHA COM SOMA ACUMULADA
           </div>
-          <div style={{ fontSize: 15.5, fontWeight: 900, color: '#fff', marginTop: 2 }}>
+          <div style={{ fontSize: 15.5, fontWeight: 900, color: '#0F172A', marginTop: 2 }}>
             Conferência Cronológica ({ledger[0]?.year}–{ledger[ledger.length - 1]?.year}): Todos os {ledger.length} Pagamentos Somados na Lateral
           </div>
-          <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 3 }}>
+          <div style={{ fontSize: 11.5, color: '#475569', marginTop: 3 }}>
             Inclui PIX, TED (venda do lote R$ 25.000 em 16/06/26), Depósito Caixa, Dinheiro em Mãos, Cheque e Confirmados pela Estela.{' '}
-            <strong style={{ color: '#CBD5E1' }}>Carro: R$ 0,00 • Lote direto: R$ 0,00 extra.</strong>
+            <strong style={{ color: '#0F172A' }}>Carro: R$ 0,00 • Lote direto: R$ 0,00 extra.</strong>
           </div>
         </div>
 
@@ -89,9 +91,9 @@ export default function VerifiedPaymentsCumulativeTable({
             borderRadius: 99,
             fontSize: 11.5,
             fontWeight: 900,
-            background: isCentExact ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-            color: isCentExact ? '#34D399' : '#FCD34D',
-            border: `1px solid ${isCentExact ? '#10B981' : '#F59E0B'}`
+            background: isCentExact ? '#D1FAE5' : '#FEF3C7',
+            color: isCentExact ? '#047857' : '#B45309',
+            border: `1px solid ${isCentExact ? '#6EE7B7' : '#FCD34D'}`
           }}>
             {isCentExact ? '✓' : '⚠️'} Última linha: R$ {fmtMoney(finalRunningTotal)}
           </span>
@@ -101,9 +103,9 @@ export default function VerifiedPaymentsCumulativeTable({
             style={{
               padding: '6px 12px',
               borderRadius: 8,
-              border: '1px solid rgba(255,255,255,0.18)',
-              background: 'rgba(255,255,255,0.06)',
-              color: '#E2E8F0',
+              border: '1px solid #CBD5E1',
+              background: '#F8FAFC',
+              color: '#0F172A',
               fontSize: 11.5,
               fontWeight: 800,
               cursor: 'pointer'
@@ -124,10 +126,10 @@ export default function VerifiedPaymentsCumulativeTable({
                 onClick={() => setYearFilter('ALL')}
                 style={{
                   padding: '5px 10px',
-                  borderRadius: 7,
-                  border: `1px solid ${yearFilter === 'ALL' ? '#10B981' : 'rgba(255,255,255,0.14)'}`,
-                  background: yearFilter === 'ALL' ? 'rgba(16, 185, 129, 0.22)' : 'rgba(255,255,255,0.04)',
-                  color: yearFilter === 'ALL' ? '#34D399' : '#94A3B8',
+                  borderRadius: 99,
+                  border: `1px solid ${yearFilter === 'ALL' ? '#047857' : '#CBD5E1'}`,
+                  background: yearFilter === 'ALL' ? '#047857' : '#F8FAFC',
+                  color: yearFilter === 'ALL' ? '#FFFFFF' : '#334155',
                   fontSize: 11.5,
                   fontWeight: 800,
                   cursor: 'pointer'
@@ -142,10 +144,10 @@ export default function VerifiedPaymentsCumulativeTable({
                   onClick={() => setYearFilter(yr)}
                   style={{
                     padding: '5px 10px',
-                    borderRadius: 7,
-                    border: `1px solid ${yearFilter === yr ? '#38BDF8' : 'rgba(255,255,255,0.14)'}`,
-                    background: yearFilter === yr ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255,255,255,0.04)',
-                    color: yearFilter === yr ? '#7DD3FC' : '#CBD5E1',
+                    borderRadius: 99,
+                    border: `1px solid ${yearFilter === yr ? '#0369A1' : '#CBD5E1'}`,
+                    background: yearFilter === yr ? '#0369A1' : '#F8FAFC',
+                    color: yearFilter === yr ? '#FFFFFF' : '#334155',
                     fontSize: 11.5,
                     fontWeight: 800,
                     cursor: 'pointer'
@@ -161,11 +163,11 @@ export default function VerifiedPaymentsCumulativeTable({
                 value={groupFilter}
                 onChange={e => setGroupFilter(e.target.value)}
                 style={{
-                  padding: '5px 9px',
-                  borderRadius: 7,
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  background: 'rgba(15, 23, 42, 0.95)',
-                  color: '#E2E8F0',
+                  padding: '6px 9px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
                   fontSize: 11.5,
                   fontWeight: 700
                 }}
@@ -182,13 +184,13 @@ export default function VerifiedPaymentsCumulativeTable({
                 onChange={e => setSearchTerm(e.target.value)}
                 placeholder="Buscar data, valor ou detalhe..."
                 style={{
-                  padding: '5px 10px',
-                  borderRadius: 7,
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  background: 'rgba(0,0,0,0.35)',
-                  color: '#fff',
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
                   fontSize: 11.5,
-                  width: 185
+                  width: 190
                 }}
               />
 
@@ -196,11 +198,11 @@ export default function VerifiedPaymentsCumulativeTable({
                 type="button"
                 onClick={() => setFullHeight(prev => !prev)}
                 style={{
-                  padding: '5px 10px',
-                  borderRadius: 7,
-                  border: '1px solid rgba(56,189,248,0.35)',
-                  background: 'rgba(56,189,248,0.12)',
-                  color: '#7DD3FC',
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  border: '1px solid #7DD3FC',
+                  background: '#F0F9FF',
+                  color: '#0369A1',
                   fontSize: 11,
                   fontWeight: 800,
                   cursor: 'pointer'
@@ -217,25 +219,26 @@ export default function VerifiedPaymentsCumulativeTable({
             maxHeight: fullHeight ? 'none' : 480,
             overflowY: fullHeight ? 'visible' : 'auto',
             borderRadius: 10,
-            border: '1px solid rgba(255,255,255,0.1)'
+            border: '1px solid #CBD5E1'
           }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.8 }}>
-              <thead style={{ position: 'sticky', top: 0, zIndex: 2, background: '#0f172a' }}>
-                <tr style={{ color: '#94A3B8', borderBottom: '1.5px solid rgba(255,255,255,0.16)' }}>
-                  <th style={{ padding: '8px 7px', textAlign: 'center', width: 38 }}>#</th>
-                  <th style={{ padding: '8px 7px', textAlign: 'center', whiteSpace: 'nowrap' }}>Data / Hora</th>
-                  <th style={{ padding: '8px 7px', textAlign: 'left' }}>Modalidade / Forma</th>
-                  <th style={{ padding: '8px 7px', textAlign: 'left' }}>Destinação &amp; Origem</th>
-                  <th style={{ padding: '8px 7px', textAlign: 'right', whiteSpace: 'nowrap' }}>Valor Pago (R$)</th>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.8, fontVariantNumeric: 'tabular-nums' }}>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
+                <tr style={{ background: '#0F172A', color: '#F8FAFC', borderBottom: '2px solid #38BDF8' }}>
+                  <th style={{ padding: '8px 7px', textAlign: 'center', width: 38, fontSize: 10.5 }}>#</th>
+                  <th style={{ padding: '8px 7px', textAlign: 'center', whiteSpace: 'nowrap', fontSize: 10.5 }}>DATA / HORA</th>
+                  <th style={{ padding: '8px 7px', textAlign: 'left', fontSize: 10.5 }}>MODALIDADE / FORMA</th>
+                  <th style={{ padding: '8px 7px', textAlign: 'left', fontSize: 10.5 }}>DESTINAÇÃO &amp; ORIGEM</th>
+                  <th style={{ padding: '8px 7px', textAlign: 'right', whiteSpace: 'nowrap', fontSize: 10.5 }}>VALOR PAGO (R$)</th>
                   <th style={{
                     padding: '8px 10px',
                     textAlign: 'right',
                     whiteSpace: 'nowrap',
-                    color: '#34D399',
-                    background: 'rgba(16, 185, 129, 0.14)',
-                    borderLeft: '1.5px solid rgba(16, 185, 129, 0.35)'
+                    fontSize: 10.5,
+                    color: '#A7F3D0',
+                    background: '#064E3B',
+                    borderLeft: '2px solid #10B981'
                   }}>
-                    ➕ Soma Acumulada (R$)
+                    ➕ SOMA ACUMULADA (R$)
                   </th>
                 </tr>
               </thead>
@@ -243,61 +246,56 @@ export default function VerifiedPaymentsCumulativeTable({
                 {filteredRows.map((row, idx) => {
                   const isExtra = row.fonte === 'CONFIRMADO_ESTELA';
                   const isLotTed = row.modalidade.includes('Venda de Lote');
+                  const isCard = row.destinacao.includes('Cartão') && !row.destinacao.includes('Misto');
+                  const isMix = row.destinacao.includes('Misto');
                   return (
                     <tr
                       key={row.id || idx}
                       style={{
-                        borderBottom: '1px solid rgba(255,255,255,0.05)',
+                        borderBottom: '1px solid #E2E8F0',
                         background: isExtra
-                          ? 'rgba(245, 158, 11, 0.08)'
+                          ? '#FFFBEB'
                           : isLotTed
-                            ? 'rgba(56, 189, 248, 0.09)'
-                            : (idx % 2 === 0 ? 'rgba(255,255,255,0.015)' : 'transparent')
+                            ? '#F0F9FF'
+                            : (idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF')
                       }}
                     >
                       <td style={{ padding: '6px 7px', textAlign: 'center', color: '#64748B', fontWeight: 700 }}>{row.seq}</td>
-                      <td style={{ padding: '6px 7px', textAlign: 'center', color: '#E2E8F0', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '6px 7px', textAlign: 'center', color: '#0F172A', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         {row.dateBr} <span style={{ color: '#64748B', fontWeight: 500 }}>{row.time}</span>
                       </td>
-                      <td style={{ padding: '6px 7px', color: isExtra ? '#FCD34D' : isLotTed ? '#7DD3FC' : '#CBD5E1', fontWeight: isExtra || isLotTed ? 800 : 600, whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '6px 7px', color: isExtra ? '#B45309' : isLotTed ? '#0369A1' : '#1E293B', fontWeight: isExtra || isLotTed ? 800 : 600, whiteSpace: 'nowrap' }}>
                         {row.modalidade}
                       </td>
-                      <td style={{ padding: '6px 7px', color: '#CBD5E1', maxWidth: 340 }}>
+                      <td style={{ padding: '6px 7px', color: '#334155', maxWidth: 340 }}>
                         <span style={{
                           display: 'inline-block',
-                          padding: '1px 6px',
-                          borderRadius: 4,
-                          fontSize: 10.2,
+                          padding: '1px 7px',
+                          borderRadius: 99,
+                          fontSize: 10,
                           fontWeight: 800,
                           marginRight: 6,
-                          background: row.destinacao.includes('Cartão') && !row.destinacao.includes('Misto')
-                            ? 'rgba(139, 92, 246, 0.25)'
-                            : row.destinacao.includes('Misto')
-                              ? 'rgba(245, 158, 11, 0.22)'
-                              : 'rgba(16, 185, 129, 0.2)',
-                          color: row.destinacao.includes('Cartão') && !row.destinacao.includes('Misto')
-                            ? '#D8B4FE'
-                            : row.destinacao.includes('Misto')
-                              ? '#FCD34D'
-                              : '#6EE7B7'
+                          background: isCard ? '#F3E8FF' : isMix ? '#FEF3C7' : '#D1FAE5',
+                          border: `1px solid ${isCard ? '#D8B4FE' : isMix ? '#FCD34D' : '#6EE7B7'}`,
+                          color: isCard ? '#6D28D9' : isMix ? '#B45309' : '#047857'
                         }}>
                           {row.destinacao}
                         </span>
-                        <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                        <span style={{ fontSize: 11, color: '#64748B' }}>
                           {row.origemDetalhe.length > 95 ? `${row.origemDetalhe.slice(0, 95)}…` : row.origemDetalhe}
                         </span>
                       </td>
-                      <td style={{ padding: '6px 7px', textAlign: 'right', color: '#fff', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '6px 7px', textAlign: 'right', color: '#0F172A', fontWeight: 800, whiteSpace: 'nowrap' }}>
                         R$ {fmtMoney(row.valorTotal)}
                       </td>
                       <td style={{
                         padding: '6px 10px',
                         textAlign: 'right',
-                        color: '#34D399',
+                        color: '#047857',
                         fontWeight: 900,
                         whiteSpace: 'nowrap',
-                        background: 'rgba(16, 185, 129, 0.08)',
-                        borderLeft: '1.5px solid rgba(16, 185, 129, 0.28)'
+                        background: '#F0FDF4',
+                        borderLeft: '1.5px solid #BBF7D0'
                       }}>
                         R$ {fmtMoney(row.somaAcumulada)}
                       </td>
@@ -307,32 +305,33 @@ export default function VerifiedPaymentsCumulativeTable({
               </tbody>
               <tfoot style={{ position: 'sticky', bottom: 0, zIndex: 2 }}>
                 {isFiltered && (
-                  <tr style={{ background: '#1e293b', borderTop: '1.5px solid rgba(56,189,248,0.45)', fontWeight: 800 }}>
-                    <td colSpan={4} style={{ padding: '8px 10px', color: '#7DD3FC' }}>
+                  <tr style={{ background: '#F0F9FF', borderTop: '1.5px solid #0284C7', fontWeight: 800 }}>
+                    <td colSpan={4} style={{ padding: '8px 10px', color: '#0369A1' }}>
                       SUBTOTAL DO FILTRO ({filteredRows.length} pagamentos • Empr.: R$ {fmtMoney(filteredEmpSum)} | Cartões: R$ {fmtMoney(filteredCardSum)})
                     </td>
-                    <td style={{ padding: '8px 7px', textAlign: 'right', color: '#7DD3FC', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '8px 7px', textAlign: 'right', color: '#0369A1', whiteSpace: 'nowrap' }}>
                       R$ {fmtMoney(filteredSum)}
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right', color: '#94A3B8', borderLeft: '1.5px solid rgba(16, 185, 129, 0.35)' }}>
+                    <td style={{ padding: '8px 10px', textAlign: 'right', color: '#64748B', borderLeft: '1.5px solid #BBF7D0' }}>
                       —
                     </td>
                   </tr>
                 )}
-                <tr style={{ background: '#064e3b', borderTop: '2px solid #10B981', fontWeight: 900 }}>
-                  <td colSpan={4} style={{ padding: '10px 10px', color: '#fff', fontSize: 12.5 }}>
+                <tr style={{ background: '#0F172A', borderTop: '2px solid #059669', fontWeight: 900, color: '#FFFFFF' }}>
+                  <td colSpan={4} style={{ padding: '10px 10px', color: '#FFFFFF', fontSize: 12 }}>
                     TOTAL GERAL VERIFICADO ({ledger.length} PAGAMENTOS: {summary.totalComprovantesBancarios || 0} Comprovantes + {summary.qtdTotalExtrasForaPasta || 0} Confirmados por Estela) — CONFERIDO NO CENTAVO
                   </td>
-                  <td style={{ padding: '10px 7px', textAlign: 'right', color: '#A7F3D0', fontSize: 13, whiteSpace: 'nowrap' }}>
+                  <td style={{ padding: '10px 7px', textAlign: 'right', color: '#E2E8F0', fontSize: 12.5, whiteSpace: 'nowrap' }}>
                     R$ {fmtMoney(finalRunningTotal)}
                   </td>
                   <td style={{
                     padding: '10px 10px',
                     textAlign: 'right',
-                    color: '#00E59B',
-                    fontSize: 14,
+                    color: '#34D399',
+                    fontSize: 13.5,
                     whiteSpace: 'nowrap',
-                    borderLeft: '1.5px solid #10B981'
+                    background: '#064E3B',
+                    borderLeft: '2px solid #10B981'
                   }}>
                     R$ {fmtMoney(finalRunningTotal)}
                   </td>
