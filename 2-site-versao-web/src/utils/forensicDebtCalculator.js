@@ -167,8 +167,9 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
     });
   }
 
-  // 5. Empréstimo Direto Estela — APENAS dinheiro efetivamente emprestado (10k + 3k + 6k + 4k + 1k + 2k = R$ 26.000,00),
-  // EXPURGANDO a fatura de cartão Itaú (R$ 2.842,00 de 21/09/2024) e os juros capitalizados fictícios (+R$ 5.000,00 em mar/2025)!
+  // 5. Empréstimo Direto Estela (2024–Jan/2025) — 6 aportes em dinheiro efetivamente emprestado (10k + 3k + 6k + 4k + 1k + 2k = R$ 26.000,00),
+  // EXPURGANDO exclusivamente a fatura de cartão Itaú embutida indevidamente em 10/09/2024 (R$ 2.842,00)!
+  // (O 7º aporte de R$ 5.000,00 de 05/03/2025 tem PIX real comprovado IMG-20250305-WA0038.jpg e entra na sua data exata logo abaixo!)
   const hitDireto = normalized.find(m => /empr[eé]stimo\s+direto\s+stella/i.test(m.text));
   if (hitDireto) {
     const has2kAporte = normalized.some(m => /empr[eé]stimo\s+direto\s+stella[\s\S]{0,120}2\.?000/i.test(m.text));
@@ -180,20 +181,48 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
       dateBr: hitDireto.dateBr,
       time: hitDireto.time,
       instituicao: 'Direto Estela',
-      description: `Empréstimo Direto Estela (Dinheiro Real R$ ${principalDireto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`,
+      description: `Empréstimo Direto Estela — 6 Aportes 2024–Jan/25 (Dinheiro Real R$ ${principalDireto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`,
       amount: principalDireto,
       principalEstimadoOriginal: principalDireto,
       parcelasNegociadas: 12,
-      parcelasCobradas: 12,
-      valorParcela: 2000.00,
-      totalNegociado: round2(principalDireto * 1.6),
-      totalCobradoCredora: round2(principalDireto * 1.6),
+      parcelasCobradas: 19,
+      valorParcela: 1700.00,
+      totalNegociado: round2(principalDireto + 29450.00),
+      totalCobradoCredora: round2(principalDireto + 29450.00),
       diferencaIndevidaParcelas: 0,
       parcelasExcedentes: 0,
       tipoIrregularidade: 'CONFORME_NEGOCIADO',
-      tituloIrregularidade: 'Aportes em dinheiro (10k+3k+6k+4k+1k+2k = R$ 26.000) — expurgada fatura Itaú (R$ 2.842) e juros capitalizados (+R$ 5.000)',
+      tituloIrregularidade: '6 aportes em dinheiro (10k+3k+6k+4k+1k+2k = R$ 26.000) — expurgada fatura cartão Itaú (R$ 2.842 de 10/09/2024); 19 meses pagos sem amortizar',
       monthlyRate: 5.0,
-      evidence: `[${hitDireto.dateBr} ${hitDireto.time}] ${hitDireto.sender}: "Empréstimo direto Stella: 10.000 + 3.000 + 6.000 + 4.000 + 1.000 + 2.000 (expurgados R$ 2.842 cartão Itaú e R$ 5.000 juros)"`
+      evidence: `[${hitDireto.dateBr} ${hitDireto.time}] ${hitDireto.sender}: "Empréstimo direto Stella: 10.000 + 3.000 + 6.000 + 4.000 + 1.000 + 2.000 = R$ 26.000,00 (expurgada apenas a fatura cartão Itaú R$ 2.842,00)"`
+    });
+  }
+
+  // 5b. 7º Aporte Direto Estela (05/03/2025): PIX Nubank REAL comprovado de R$ 5.000,00 (IMG-20250305-WA0038.jpg • ID E18236120202503051008s06f399d7bb)
+  // Registrado na sua DATA EXATA (05/03/2025) para que os juros lineares 5% a.m. só incidam a partir de 05/03/2025 (sem retroagir para set/2024!).
+  const hitDireto5k = normalized.find(m => m.iso === '2025-03-05' && /empr[eé]stimo\s+5\.?000\s+a\s+6%|IMG-20250305-WA0038/i.test(m.text));
+  if (hitDireto5k) {
+    extra.push({
+      id: 'hist-2025-03-direto-estela-5k',
+      type: 'loan',
+      date: '2025-03-05',
+      dateBr: '05/03/2025',
+      time: hitDireto5k.time || '07:08',
+      instituicao: 'Direto Estela',
+      description: 'Empréstimo Direto Estela — 7º Aporte PIX R$ 5.000,00 (6% a.m. Dia 25)',
+      amount: 5000.00,
+      principalEstimadoOriginal: 5000.00,
+      parcelasNegociadas: 10,
+      parcelasCobradas: 10,
+      valorParcela: 300.00,
+      totalNegociado: 8000.00,
+      totalCobradoCredora: 8000.00,
+      diferencaIndevidaParcelas: 0,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'CONFORME_NEGOCIADO',
+      tituloIrregularidade: '7º aporte Direto Estela comprovado por PIX Nubank (05/03/2025 07:08:54 • ID E18236120202503051008s06f399d7bb): R$ 5.000,00 a 6% a.m. (+R$ 300/mês sem amortizar)',
+      monthlyRate: 5.0,
+      evidence: `[05/03/2025 07:10] Estela 22: "Bom dia. Empréstimo 5000 a 6% todo dia 25" + PIX IMG-20250305-WA0038.jpg (E18236120202503051008s06f399d7bb) | [05/03/2025 07:22] ROZY COSTA: "Ok. Obg"`
     });
   }
 
@@ -573,11 +602,18 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
     const baseTaxa = round2(u.principalEstimadoOriginal || u.amount || 0);
     u.principalBaseTaxa = baseTaxa;
     if (u.id === 'hist-2024-direto-estela') {
-      // Empréstimo Direto Estela: juros mensais perpétuos sem amortização (R$ 2.000/mês sobre R$ 26.000 = 7,69% a.m.)
-      u.taxaRealMensalEstelaPct = baseTaxa > 0 ? round2((2000 / baseTaxa) * 100) : 7.69;
+      // Empréstimo Direto Estela (6 aportes 2024–Jan/25 = R$ 26.000): juros mensais perpétuos sem amortização (R$ 1.700/mês sobre R$ 26.000 = 6,54% a.m.)
+      // Dos R$ 32.450,00 pagos em 19 meses (Jul/24–Jan/26), R$ 29.450,00 correspondem aos 6 aportes (e R$ 3.000,00 = 10x R$ 300 ao 7º aporte PIX de 05/03/2025).
+      u.taxaRealMensalEstelaPct = baseTaxa > 0 ? round2((1700 / baseTaxa) * 100) : 6.54;
       u.taxaRealCobradaEstelaPct = u.taxaRealMensalEstelaPct;
-      u.jurosTotaisEstelaContrato = 28292.00;
+      u.jurosTotaisEstelaContrato = 29450.00;
       u.regimeTaxaEstelaLabel = `${u.taxaRealMensalEstelaPct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m. (juros perpétuos s/ amortizar)`;
+    } else if (u.id === 'hist-2025-03-direto-estela-5k') {
+      // 7º Aporte Direto Estela (05/03/2025 — PIX Nubank R$ 5.000,00 a 6% a.m. todo dia 25 = +R$ 300/mês sem amortizar × 10 meses = R$ 3.000,00)
+      u.taxaRealMensalEstelaPct = 6.00;
+      u.taxaRealCobradaEstelaPct = 6.00;
+      u.jurosTotaisEstelaContrato = 3000.00;
+      u.regimeTaxaEstelaLabel = '6,00% a.m. (juros perpétuos s/ amortizar)';
     } else {
       const nNeg = Number(u.parcelasNegociadas || 0);
       const nCob = Number(u.parcelasCobradas || nNeg);
@@ -862,6 +898,42 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
   const saldoFinalReal = round2(Math.max(0, saldoDevedorBruto - creditoExcedente));
   const totalPagoAMais = round2(Math.max(0, creditoExcedente - saldoDevedorBruto));
 
+  // Verificação contábil automática das 3 identidades matemáticas da amortização progressiva (deve fechar com diferença R$ 0,00!)
+  const saldoPelaEquacaoGlobal = round2(totalEmprestado + totalJurosSimplesDevidos - totalPagoEmprestimos);
+  const saldoPelaSomaComponentes = round2(saldoPrincipal + jurosSimplesPendentes - creditoExcedente);
+  const diffEquacaoGlobal = round2(Math.abs(saldoPelaEquacaoGlobal - saldoPelaSomaComponentes));
+  const diffEquacaoPrincipal = round2(Math.abs(round2(totalEmprestado - totalPrincipalAmortizado) - saldoPrincipal));
+  const diffEquacaoPagamentos = round2(Math.abs(round2(totalJurosQuitados + totalPrincipalAmortizado + creditoExcedente) - totalPagoEmprestimos));
+  const eventosComAnatocismo = timeline.filter(t => Number(t.anatocismoExpurgado || 0) > 0).length;
+  const eventosComCreditoAbsorvido = timeline.filter(t => t.origem === 'EMPRÉSTIMO' && Number(t.amortizacaoCapital || 0) > 0).length;
+  const verificacaoIdentidadesContabeis = {
+    todasFechamComZeroDiferenca: diffEquacaoGlobal <= 0.01 && diffEquacaoPrincipal <= 0.01 && diffEquacaoPagamentos <= 0.01,
+    qtdEventosCronologicos: timeline.length,
+    qtdEventosComAnatocismoExpurgado: eventosComAnatocismo,
+    qtdAbsorcoesCreditoExcedente: eventosComCreditoAbsorvido,
+    identidade1Global: {
+      formula: 'Empréstimos + Juros Simples − Pagamentos Empréstimos = Saldo Principal + Juros Pendentes − Crédito',
+      ladoEsquerdo: saldoPelaEquacaoGlobal,
+      ladoDireito: saldoPelaSomaComponentes,
+      diferenca: diffEquacaoGlobal,
+      ok: diffEquacaoGlobal <= 0.01
+    },
+    identidade2Principal: {
+      formula: 'Total Emprestado − Principal Amortizado = Saldo Principal Remanescente',
+      ladoEsquerdo: round2(totalEmprestado - totalPrincipalAmortizado),
+      ladoDireito: saldoPrincipal,
+      diferenca: diffEquacaoPrincipal,
+      ok: diffEquacaoPrincipal <= 0.01
+    },
+    identidade3Pagamentos: {
+      formula: 'Juros Quitados + Principal Amortizado + Crédito Excedente = Total Pago em Empréstimos',
+      ladoEsquerdo: round2(totalJurosQuitados + totalPrincipalAmortizado + creditoExcedente),
+      ladoDireito: totalPagoEmprestimos,
+      diferenca: diffEquacaoPagamentos,
+      ok: diffEquacaoPagamentos <= 0.01
+    }
+  };
+
   return {
     appliedMonthlyRatePct: resolvedBaseRate,
     excludeFivePercentInterest: isZeroInterestMode,
@@ -876,6 +948,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
     saldoFinalReal,
     totalPagoAMais,
     totalAnatocismoEvitado,
+    verificacaoIdentidadesContabeis,
     status: saldoFinalReal <= 0.01 ? 'QUITADO_PAGO_A_MAIS' : 'SALDO_REMANESCENTE',
     timeline
   };

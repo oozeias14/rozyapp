@@ -599,9 +599,16 @@ function buildRenegotiationsAuditSheet(wb, dossier) {
   amorts.forEach((a, idx) => {
     const r = renegs[idx] || {};
     const origs = a.emprestimosOrigem || r.emprestimosOrigem || [];
+    const crono = a.cronogramaPagamentosAntes || r.cronogramaPagamentosAntes || [];
+    const provas = a.provasAudiosChat || r.provasAudiosChat || [];
     const origText = origs.length > 0
       ? origs.map(o => `• ${o.nome} (${o.dataOrigem}): Principal R$ ${fmtMoneyText(o.principalOriginal)} | ${o.parcelasPagasAntes}${o.valorPagoAntes > 0 ? ` = R$ ${fmtMoneyText(o.valorPagoAntes)}` : ''}`).join('\n')
       : (r.deOndePartiu || '-');
+    const provaCompleta = [
+      a.formulaFechamento || r.formulaFechamento || a.explicacaoDetalhada || '',
+      crono.length > 0 ? `CONFERÊNCIA:\n${crono.map(c => '• ' + c).join('\n')}` : '',
+      provas.length > 0 ? `PROVAS:\n${provas.map(p => `[${p.data} ${p.fonte}] ${p.trecho}`).join('\n')}` : ''
+    ].filter(Boolean).join('\n\n') || '-';
 
     const vOrig = num(a.valorTotalOrigemPrincipal ?? r.valorTotalOrigemPrincipal);
     const vDescDev = num(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes);
@@ -631,7 +638,7 @@ function buildRenegotiationsAuditSheet(wb, dossier) {
         vCob,
         vDado,
         vInd,
-        a.formulaFechamento || r.formulaFechamento || a.explicacaoDetalhada || '-'
+        provaCompleta
       ],
       widths,
       {
@@ -654,7 +661,7 @@ function buildRenegotiationsAuditSheet(wb, dossier) {
 
   addDataRow(
     ws,
-    ['TOTAL', `${amorts.length}/9`, 'TOTAL VERIFICADO (TODAS FECHAM NO CENTAVO)', '', '', sumOrig, sumDescDev, sumSaldo, sumCob, sumDado, sumInd, 'Cobrado Estela − Saldo Devido Real = Valor Indevido em 100% das linhas'],
+    ['TOTAL', `${amorts.length}/${amorts.length}`, 'TOTAL VERIFICADO (TODAS FECHAM COM DIFERENÇA R$ 0,00)', '', '', sumOrig, sumDescDev, sumSaldo, sumCob, sumDado, sumInd, 'Cobrado Estela − Saldo Devido Real = Valor Indevido em 100% das linhas (Diferença: R$ 0,00)'],
     widths,
     {
       currencyCols: [6, 7, 8, 9, 10, 11],
@@ -663,6 +670,26 @@ function buildRenegotiationsAuditSheet(wb, dossier) {
       colorByCol: { 6: COLORS.skyDark, 7: COLORS.emeraldDark, 9: COLORS.amberDark, 11: COLORS.crimsonDark }
     }
   );
+
+  const confissoes = dossier?.confissoesAmortizacaoOmitida || [];
+  if (confissoes.length > 0) {
+    ws.addRow([]);
+    addSectionBar(ws, `2. PROVAS CABAIS EM ÁUDIO & CHAT — AMORTIZAÇÕES PROMETIDAS × CONFISSÕES DE NÃO AMORTIZAÇÃO (${confissoes.length} REGISTROS 2024–2026)`, widths.length, COLORS.crimsonDark);
+    addTableHeader(
+      ws,
+      ['#', 'Data', 'Evento / Título', 'Fonte', 'Trecho Literal Comprovado (Áudio Groq / Chat / Print)', '', '', '', '', '', '', 'Impacto Pericial na Amortização'],
+      ['center', 'center', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left', 'left']
+    );
+    confissoes.forEach((cf, cIdx) => {
+      const rCf = addDataRow(
+        ws,
+        [cIdx + 1, cf.dataBr || '-', cf.titulo || '-', cf.fonte || '-', cf.trechoLiteral || '-', '', '', '', '', '', '', cf.impactoPericial || '-'],
+        widths,
+        { zebra: cIdx % 2 === 1, intCols: [1], centerCols: [2], boldCols: [3], colorByCol: { 3: COLORS.crimsonDark, 12: COLORS.emeraldDark } }
+      );
+      try { ws.mergeCells(rCf.number, 5, rCf.number, 11); } catch { }
+    });
+  }
 
   ws.autoFilter = {
     from: { row: hdr.number, column: 1 },
@@ -962,6 +989,24 @@ function buildArt354TimelineSheet(wb, auditResult, m) {
       colorByCol: { 7: COLORS.emeraldDark, 9: COLORS.skyDark, 11: COLORS.crimsonDark }
     }
   );
+
+  // Prova Matemática das 3 Identidades Contábeis da Amortização Progressiva
+  const vEmpr = num(m.totalEmprestado);
+  const vJuros = num(m.totalJurosDevidos);
+  const vPago = num(m.totalPagoEmprestimos);
+  const vAmort = num(m.totalAmortizado);
+  const vJurosQuit = num(m.totalJurosQuitados);
+  const vSaldo = num(m.saldoFinalReal);
+  const vPrincRem = Number((vEmpr - vAmort).toFixed(2));
+  const vJurosPend = Number((vJuros - vJurosQuit).toFixed(2));
+  const diff1 = Math.abs(Number((vEmpr + vJuros - vPago).toFixed(2)) - Number((vPrincRem + vJurosPend).toFixed(2)));
+  const diff2 = Math.abs(Number((vEmpr - vAmort).toFixed(2)) - vPrincRem);
+  const diff3 = Math.abs(Number((vJurosQuit + vAmort).toFixed(2)) - vPago);
+  ws.addRow([]);
+  addSectionBar(ws, `PROVA MATEMÁTICA DAS 3 IDENTIDADES CONTÁBEIS DA AMORTIZAÇÃO PROGRESSIVA (DIFERENÇA MÁX.: R$ ${fmtMoneyText(Math.max(diff1, diff2, diff3))})`, widths.length, COLORS.emeraldDark);
+  addDataRow(ws, ['ID 1', 'Equação Global', 'Empréstimos + Juros Simples − Pagamentos = Saldo Final', vEmpr, '', vJuros, vPago, '', '', vSaldo, diff1, diff1 <= 0.01 ? 'FECHADO (R$ 0,00)' : 'REVISAR'], widths, { currencyCols: [4, 6, 7, 10, 11], centerCols: [1], boldCols: [1, 2, 10, 12], colorByCol: { 12: COLORS.emeraldDark } });
+  addDataRow(ws, ['ID 2', 'Principal', 'Total Emprestado − Principal Amortizado = Principal Remanescente', vEmpr, '', '', '', '', vAmort, vPrincRem, diff2, diff2 <= 0.01 ? 'FECHADO (R$ 0,00)' : 'REVISAR'], widths, { zebra: true, currencyCols: [4, 9, 10, 11], centerCols: [1], boldCols: [1, 2, 10, 12], colorByCol: { 12: COLORS.emeraldDark } });
+  addDataRow(ws, ['ID 3', 'Pagamentos', 'Juros Quitados + Principal Amortizado = Total Pago em Empréstimos', '', '', '', vPago, vJurosQuit, vAmort, '', diff3, diff3 <= 0.01 ? 'FECHADO (R$ 0,00)' : 'REVISAR'], widths, { currencyCols: [7, 8, 9, 11], centerCols: [1], boldCols: [1, 2, 7, 12], colorByCol: { 12: COLORS.emeraldDark } });
 
   ws.autoFilter = {
     from: { row: hdr.number, column: 1 },

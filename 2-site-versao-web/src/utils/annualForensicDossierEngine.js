@@ -109,6 +109,17 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: 'Confirmado nas tabelas mensais da Estela de 11/23 ok (jul/24) até 18/23 pago e 19/23 (24/02/2025).',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        'Empréstimo 1 (07/05/2023 — R$ 15.000,00): pactuado 9x R$ 2.596,00 (Estela esticou para 12x) → 1/9 PAGA em 16/06/2023 = R$ 2.596,00.',
+        'Empréstimo 2 (03/07/2023 — R$ 3.500,00): 5x R$ 1.083,00 → 0 parcelas pagas antes da unificação.',
+        'Empréstimo 3 (03/07/2023 — R$ 3.500,00): 6x R$ 1.083,00 → 0 parcelas pagas antes da unificação.',
+        'Fechamento real da base em 13/07/2023: R$ 22.000,00 principal − R$ 2.596,00 (1/9 paga) = R$ 19.404,00 devido vs R$ 29.320,00 lançados por Estela (+R$ 9.916,00 indevidos na origem).'
+      ],
+      provasAudiosChat: [
+        { data: '06/07/2023 23:02', fonte: 'Chat Estela', trecho: '"Empréstimo 1: 15.000 x 12 de 2.596 paga 1/12 | Empréstimo 2: 3.500 x 5 de 1.083 | Empréstimo 3: 3.500 x 6 de 1.083"' },
+        { data: '07/07/2023 07:22', fonte: 'Chat Rozy', trecho: '"No calculo de 9 e nao de 12 x" (reclamação expressa contra o esticamento de 9x para 12x).' },
+        { data: '13/07/2023 22:11–22:21', fonte: 'Chat Estela', trecho: '"Os 3 empréstimos 29.320,00" | "23x 2575,00" (soma R$ 59.225,00 sobre R$ 22.000,00 originais).' }
+      ],
       evidenciaLiteral: '[06/07/2023 23:02] Estela: "Empréstimo 1: 15.000 x 12 de 2.596 paga 1/12 | Empréstimo 2: 3.500 x 5 de 1.083 | Empréstimo 3: 3.500 x 6 de 1.083" | [13/07/2023 22:21] Estela: "Os 3 empréstimos 29.320,00" | [13/07 22:11] "23x 2575,00"'
     });
 
@@ -133,6 +144,14 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'R$ 22.000,00 (3 empréstimos) − R$ 2.596,00 (1/9 já paga) = R$ 19.404,00 devido | Estela lançou R$ 29.320,00 (desconto dado: R$ 0,00) → Indevido: R$ 9.916,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '16/06/2023: 1/9 paga no Empréstimo R$ 15.000 = R$ 2.596,00 (não descontada na unificação de 13/07/2023).',
+        'R$ 7.320,00 de juros futuros e esticamento (9x → 12x) foram embutidos dentro do novo principal de R$ 29.320,00.'
+      ],
+      provasAudiosChat: [
+        { data: '07/07/2023 07:22', fonte: 'Chat Rozy', trecho: '"No calculo de 9 e nao de 12 x"' },
+        { data: '13/07/2023 22:21', fonte: 'Chat Estela', trecho: '"Os 3 empréstimos 29.320,00" → parcelados em "23x 2575,00" (= R$ 59.225,00).' }
+      ],
       explicacaoDetalhada: 'Na unificação de 13/07/2023, os 3 empréstimos somavam R$ 22.000,00 (15.000 + 3.500 + 3.500) e Rozy já havia pago 1/9 (R$ 2.596,00), deixando saldo devido de R$ 19.404,00. Estela ignorou a reclamação de 9x vs 12x, não descontou os R$ 2.596,00 e capitalizou os juros futuros somando R$ 29.320,00 como nova base (+R$ 9.916,00 indevidos na origem da unificação).',
       evidenciaLiteral: '[07/07/2023 07:22] Rozy: "No calculo de 9 e nao de 12 x" | [13/07/2023 22:21] Estela: "Os 3 empréstimos 29.320,00"'
     });
@@ -173,6 +192,15 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: 'Confirmado nas cobranças mensais de 1/10 (10/09/2024) até 10/10 (23/06/2025).',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        'Jun/2024 (1/6): R$ 1.900,00 PAGO | Jul/2024 (2/6): R$ 1.900,00 PAGO | Ago/2024 (3/6): R$ 1.900,00 PAGO.',
+        'Total já pago antes da renovação = R$ 5.700,00 sobre R$ 11.200,00 principal → saldo real = R$ 5.500,00.',
+        'Estela cobrou 10x R$ 630,00 = R$ 6.300,00 (de 1/10 em 10/09/2024 até 10/10 em 23/06/2025) → +R$ 800,00 indevidos.'
+      ],
+      provasAudiosChat: [
+        { data: '10/09/2024 11:19', fonte: 'Chat Estela', trecho: '"Proposta renegociar empréstimo 7200+4000: 11.200,00 | Pago 3 parcelas total 5.700,00 | Faltam 3 parcelas de 1900,00: 5700,00 | 10x 630,00"' },
+        { data: '10/09/2024 12:42', fonte: 'Chat Estela', trecho: '"renovação 5700,00 em 10x 630,00 | 1/10"' }
+      ],
       evidenciaLiteral: '[10/09/2024 11:19] Estela: "Proposta renegociar empréstimo 7200+4000: 11.200,00 | Pago 3 parcelas total 5.700,00 | Faltam 3 parcelas de 1900,00: 5700,00 | 10x 630,00" | [10/09/2024 12:42] "renovação 5700,00 em 10x 630,00 | 1/10"'
     });
 
@@ -197,21 +225,49 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'R$ 11.200,00 − R$ 5.700,00 (3/6 ok) = R$ 5.500,00 devido | Estela cobrou R$ 6.300,00 (desconto dado: R$ 0,00) → Indevido: R$ 800,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '3/6 parcelas de R$ 1.900,00 pagas (Jun–Ago/2024) = R$ 5.700,00 sobre R$ 11.200,00 → faltavam R$ 5.500,00.',
+        'Cobrado 10x R$ 630,00 = R$ 6.300,00 (R$ 5.700 + R$ 600 novos juros) = +R$ 800,00 acima do capital remanescente.'
+      ],
+      provasAudiosChat: [
+        { data: '10/09/2024 11:19', fonte: 'Chat Estela', trecho: '"Pago 3 parcelas total 5.700,00 | Faltam 3 parcelas de 1900,00: 5700,00 | 10x 630,00"' }
+      ],
       explicacaoDetalhada: 'Dos R$ 11.200,00 emprestados (7.200 + 4.000), Rozy já tinha pago R$ 5.700,00 (3x R$ 1.900), faltando R$ 5.500,00 do capital principal. Estela tomou R$ 5.700,00 cheios e ainda somou +R$ 600,00 na renovação (total R$ 6.300,00 em 10x R$ 630), cobrando R$ 800,00 acima do saldo real.',
       evidenciaLiteral: '[10/09/2024 11:19] Estela: "Pago 3 parcelas total 5.700,00 | Faltam 3 parcelas de 1900,00: 5700,00 | 10x 630,00"'
     });
   }
 
-  // ── 3. SETEMBRO/2024 – NOV/2025: Bola de Neve "Empréstimo Direto Stella" (6 aportes reais R$ 26.000 + R$ 7.842 indevidos = R$ 33.842, R$ 28.292 pagos sem amortizar!) ──
+  // ── 3. SETEMBRO/2024 – JAN/2026: Bola de Neve "Empréstimo Direto Stella" (7 aportes reais R$ 31.000 + R$ 2.842 cartão Itaú = R$ 33.842; 19 meses pagos = R$ 32.450 sem amortizar!) ──
   const hit2024Direto = hasMsg('2024-09', /25\.?842|10\.?000,00\s*\+\s*3\.?000/i) || hasMsg('2024-12', /26\.?842/i);
   if (hit2024Direto) {
     const origemDireto = [
-      { nome: 'Aporte 1 — Direto Stella (Jul/2024)', dataOrigem: '08/07/2024', principalOriginal: 10000.00, condicaoPactuada: 'Juros R$ 500/mês até quitação', parcelasPagasAntes: '17 meses pagos (Jul/24–Nov/25)', valorPagoAntes: 28292.00 },
-      { nome: 'Aporte 2 — Direto Stella (Ago/2024)', dataOrigem: '09/08/2024', principalOriginal: 3000.00, condicaoPactuada: 'Somado ao saldo direto', parcelasPagasAntes: 'Incluso nos 17 meses', valorPagoAntes: 0.00 },
-      { nome: 'Aporte 3 — Direto Stella (Ago/2024)', dataOrigem: '25/08/2024', principalOriginal: 6000.00, condicaoPactuada: 'Somado ao saldo direto', parcelasPagasAntes: 'Incluso nos 17 meses', valorPagoAntes: 0.00 },
-      { nome: 'Aporte 4 — Direto Stella (Set/2024)', dataOrigem: '10/09/2024', principalOriginal: 4000.00, condicaoPactuada: 'Somado ao saldo direto', parcelasPagasAntes: 'Incluso nos 17 meses', valorPagoAntes: 0.00 },
-      { nome: 'Aporte 5 — Direto Stella (Dez/2024)', dataOrigem: '20/12/2024', principalOriginal: 1000.00, condicaoPactuada: 'Somado ao saldo direto', parcelasPagasAntes: 'Incluso nos 17 meses', valorPagoAntes: 0.00 },
-      { nome: 'Aporte 6 — Direto Stella (Jan/2025)', dataOrigem: '21/01/2025', principalOriginal: 2000.00, condicaoPactuada: 'Somado ao saldo direto', parcelasPagasAntes: 'Incluso nos 17 meses', valorPagoAntes: 0.00 }
+      { nome: 'Aporte 1 — Direto Stella (Jul/2024)', dataOrigem: '08/07/2024', principalOriginal: 10000.00, condicaoPactuada: 'Juros 5% = R$ 500/mês até quitação', parcelasPagasAntes: '19 meses pagos (Jul/24–Jan/26)', valorPagoAntes: 32450.00 },
+      { nome: 'Aporte 2 — Direto Stella (Ago/2024)', dataOrigem: '09/08/2024', principalOriginal: 3000.00, condicaoPactuada: 'Somado ao saldo direto (5% = +R$ 150)', parcelasPagasAntes: 'Incluso nos 19 meses', valorPagoAntes: 0.00 },
+      { nome: 'Aporte 3 — Direto Stella (Ago/2024)', dataOrigem: '12/08/2024', principalOriginal: 6000.00, condicaoPactuada: 'Somado ao saldo direto (5% = +R$ 300)', parcelasPagasAntes: 'Incluso nos 19 meses', valorPagoAntes: 0.00 },
+      { nome: 'Aporte 4 — Direto Stella (Ago/2024)', dataOrigem: '28/08/2024', principalOriginal: 4000.00, condicaoPactuada: 'Somado ao saldo direto (5% = +R$ 200)', parcelasPagasAntes: 'Incluso nos 19 meses', valorPagoAntes: 0.00 },
+      { nome: 'Aporte 5 — Direto Stella (Out/2024)', dataOrigem: '17/10/2024', principalOriginal: 1000.00, condicaoPactuada: 'Somado ao saldo direto (juro foi p/ R$ 1.400 → R$ 1.600)', parcelasPagasAntes: 'Incluso nos 19 meses', valorPagoAntes: 0.00 },
+      { nome: 'Aporte 6 — Direto Stella (Jan/2025)', dataOrigem: '21/01/2025', principalOriginal: 2000.00, condicaoPactuada: 'Somado ao saldo direto (juro foi p/ R$ 1.700)', parcelasPagasAntes: 'Incluso nos 19 meses', valorPagoAntes: 0.00 },
+      { nome: 'Aporte 7 — Direto Stella (PIX Real 05/03/2025)', dataOrigem: '05/03/2025', principalOriginal: 5000.00, condicaoPactuada: 'PIX IMG-20250305-WA0038 (E18236120202503051008s06f399d7bb) — 6% = +R$ 300/mês', parcelasPagasAntes: 'Incluso nos 19 meses (Mar/25–Jan/26)', valorPagoAntes: 0.00 }
+    ];
+    const cronoDireto19Meses = [
+      'Jul/2024 (Mês 7): R$ 500,00 PAGO (chat 25/08/2024: "Mes 7-500,00 PAGO")',
+      'Ago/2024 (Mês 8): R$ 900,00 PAGO (chat 25/08/2024: "Mes 8- 900,00 PAGO")',
+      'Set/2024 (Mês 9): R$ 1.350,00 PAGO (chat 12/09/2024 + 17/10/2024: "25.842 juros 1350,00 | 25/09 ok" — já embutindo fatura Itaú R$ 2.842,00!)',
+      'Out/2024 (Mês 10): R$ 1.400,00 PAGO (chat 17/10/2024: "26.842 juros 1400,00")',
+      'Nov/2024 (Mês 11): R$ 1.600,00 PAGO (chat 20/11/2024: Estela subiu +R$ 200/mês sem nenhum aporte novo!)',
+      'Dez/2024 (Mês 12): R$ 1.600,00 PAGO (chat 20/12/2024: "26.842 juros 1600,00")',
+      'Jan/2025 (Mês 1): R$ 1.700,00 PAGO (chat 21/01/2025: "28.842 juros 1700,00")',
+      'Fev/2025 (Mês 2): R$ 1.700,00 PAGO (chat 24/02/2025: "28.842 juros 1700,00")',
+      'Mar/2025 a Dez/2025 (Meses 3 a 12 — 10 meses inteiros): 10 × R$ 2.000,00 = R$ 20.000,00 PAGOS (chat 21/03, 10/04, 15/11 Mês 11 e 16/12/2025 18:33 Mês 12)',
+      'Jan/2026 (Mês 1/2026): R$ 1.700,00 PAGO (chat 18/01/2026 16:20: "25/1– Direto: Juros mês R$ 2.000,00 | Mês 1 | Pago 1700,00")',
+      'SOMA LITERAL CONFERIDA (19 MESES): 500 + 900 + 1.350 + 1.400 + 1.600 + 1.600 + 1.700 + 1.700 + 20.000 + 1.700 = R$ 32.450,00 PAGOS vs R$ 31.000,00 EMPRESTADOS (+R$ 1.450,00 acima de 100% do capital!), com R$ 0,00 amortizado!'
+    ];
+    const provasDireto = [
+      { data: '10/09/2024 12:42', fonte: 'Chat Estela', trecho: 'Mistura indevida de R$ 2.842,00 da fatura do cartão Itaú dentro do principal: "10.000 + 3.000 + 6.000 + 4.000 + 2842,00 = 25.842,00 juros 1.350,00".' },
+      { data: '20/11/2024 10:42', fonte: 'Chat Estela', trecho: 'Aumento unilateral sem aporte novo: "26.842,00 juros até a quitacao 1600,00" (subiu de R$ 1.400 para R$ 1.600 sobre o mesmo saldo).' },
+      { data: '05/03/2025 07:08–07:22', fonte: 'PIX Nubank + Chat', trecho: 'Comprovante real IMG-20250305-WA0038.jpg (ID E18236120202503051008s06f399d7bb) de R$ 5.000,00: Estela "Bom dia. Empréstimo 5000 a 6% todo dia 25" | Rozy "Ok. Obg".' },
+      { data: '16/12/2025 18:33 & 18/01/2026 16:20', fonte: 'Chat Estela', trecho: '"25/12– Direto: Juros mês R$ 2.000,00 | Mês 12" e "25/1– Direto: Juros mês R$ 2.000,00 | Mês 1 | Pago 1700,00".' },
+      { data: '03/04/2026 12:18 & 05/04/2026', fonte: 'Chat + IMG-20260405-WA0263', trecho: 'Mesmo após R$ 32.450,00 pagos, Estela ainda elevou a cobrança de R$ 33.842 para "35.000,00" (03/04) / "34.000,00" (05/04) sem amortizar R$ 1 sequer!' }
     ];
     renegotiations.push({
       id: 'reneg-2024-09-direto-stella',
@@ -219,29 +275,31 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       date: '2024-09-10',
       dateBr: '10/09/2024',
       time: hit2024Direto.time || '12:42',
-      titulo: 'Acúmulo Contínuo "Empréstimo Direto Stella Dia 25" (6 Aportes = R$ 26.000 reais → Cobrado R$ 33.842 sem amortizar)',
-      qtdEmprestimosJuntados: 6,
+      titulo: 'Acúmulo Contínuo "Empréstimo Direto Stella Dia 25" (7 Aportes Reais = R$ 31.000 → 19 Meses Pagos R$ 32.450 sem amortizar!)',
+      qtdEmprestimosJuntados: 7,
       emprestimosOrigem: origemDireto,
-      valorTotalOrigemPrincipal: 26000.00,
-      descontoDevidoAmortizacao: 28292.00,
+      valorTotalOrigemPrincipal: 31000.00,
+      descontoDevidoAmortizacao: 32450.00,
       saldoDevidoReal: 0.00,
       valorRenegociadoCobradoEstela: 33842.00,
       descontoEfetivamenteDadoEstela: 0.00,
       valorCobradoIndevido: 33842.00,
-      formulaFechamento: '6 aportes reais (10k+3k+6k+4k+1k+2k = R$ 26.000,00) − Já Pago em 17 meses (R$ 28.292,00) = Saldo Principal Devido R$ 0,00 (já superou o capital em +R$ 2.292) | Estela manteve dívida em R$ 33.842,00 (embutindo R$ 2.842 cartão Itaú + R$ 5.000 juros capitalizados, desconto dado: R$ 0,00) → Indevido: R$ 33.842,00.',
-      deOndePartiu: 'Juntou 6 aportes em dinheiro real (R$ 10.000 + R$ 3.000 + R$ 6.000 + R$ 4.000 + R$ 1.000 + R$ 2.000 = R$ 26.000,00) E Estela ainda misturou indevidamente R$ 2.842,00 de fatura do cartão Itaú (10/09/24) + R$ 5.000,00 de juros capitalizados (mar/25), elevando a cobrança para R$ 33.842,00.',
-      comoOcorreu: 'De jul/2024 a nov/2025 (17 meses literais conferidos: 500 + 900 + 1.292 + 1.300 + 1.300 + 1.600 + 1.700 + 1.700 + 9×2.000), Rozy pagou R$ 28.292,00 — mais que todo o capital real de R$ 26.000,00 — mas Estela amortizou R$ 0,00 e manteve a cobrança integral de R$ 33.842,00!',
+      formulaFechamento: '7 aportes em dinheiro real (10k+3k+6k+4k+1k+2k + 5k PIX 05/03/25 = R$ 31.000,00) − Já Pago em 19 meses literais Jul/24–Jan/26 (R$ 32.450,00) = Saldo Principal Devido R$ 0,00 (já superou o capital em +R$ 1.450,00!) | Estela manteve dívida em R$ 33.842,00 (embutindo R$ 2.842 cartão Itaú, amortizado: R$ 0,00) → Indevido: R$ 33.842,00.',
+      deOndePartiu: 'Juntou 7 aportes em dinheiro real comprovados no chat e PIX (R$ 10.000 + R$ 3.000 + R$ 6.000 + R$ 4.000 + R$ 1.000 + R$ 2.000 + R$ 5.000 PIX Nubank 05/03/2025 ID E18236120202503051008s06f399d7bb = R$ 31.000,00) E Estela misturou indevidamente R$ 2.842,00 de fatura do cartão Itaú (10/09/2024 12:42), elevando o saldo para R$ 33.842,00 (e em abr/2026 ainda arredondou para R$ 34.000 / R$ 35.000).',
+      comoOcorreu: 'Em 19 meses literais conferidos na conversa (Jul/2024 a Jan/2026: 500 + 900 + 1.350 + 1.400 + 1.600 + 1.600 + 1.700 + 1.700 + 10×2.000 + 1.700), Rozy pagou EXATAMENTE R$ 32.450,00 — mais que os R$ 31.000,00 inteiros de capital real! Mesmo assim, Estela amortizou R$ 0,00 e continuou cobrando a dívida integral de R$ 33.842,00 (além de subir o juro de R$ 1.400 para R$ 1.600 em nov/2024 sem aporte novo).',
       valorMensalAntes: 500.00,
-      parcelasAntes: '6 aportes em dinheiro real = R$ 26.000,00 (17 meses pagos = R$ 28.292,00)',
+      parcelasAntes: '7 aportes em dinheiro real = R$ 31.000,00 (19 meses pagos = R$ 32.450,00)',
       valorMensalDepois: 2000.00,
-      parcelasDepois: 'R$ 500 → R$ 1.600 → R$ 1.700 → R$ 2.000/mês perpétuo sem amortizar (dívida mantida em R$ 33.842)',
-      totalAntesNominal: 26000.00,
+      parcelasDepois: 'R$ 500 → R$ 1.350 → R$ 1.400 → R$ 1.600 → R$ 1.700 → R$ 2.000/mês perpétuo sem amortizar (saldo mantido em R$ 33.842 / R$ 34.000)',
+      totalAntesNominal: 31000.00,
       totalDepoisNominal: 33842.00,
       diferencaNominal: 33842.00,
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
-      provaExecucao: 'Confirmado mensalmente nas cobranças da Estela de Mês 7/2024 (R$ 500 PAGO) até Mês 11/2025 (25/11 – Direto: Juros mês R$ 2.000,00).',
+      provaExecucao: 'Confirmado mês a mês nas cobranças literais da Estela de Mês 7/2024 (R$ 500 PAGO) até Mês 12/2025 (16/12/2025 R$ 2.000) e Mês 1/2026 (18/01/2026 Pago R$ 1.700), totalizando 19 meses = R$ 32.450,00.',
       calculoVerificado: true,
-      evidenciaLiteral: '[25/08/2024] "Mes 7-500 PAGO | Mes 8-900 PAGO" | [20/12/2024] "26.842 juros 1600" | [10/04/2025 a 15/11/2025] "33.842 | juros até a quitacao 2.000,00 (Mês 3 ao Mês 11)"'
+      cronogramaPagamentosAntes: cronoDireto19Meses,
+      provasAudiosChat: provasDireto,
+      evidenciaLiteral: '[25/08/2024] "Mes 7-500 PAGO | Mes 8-900 PAGO" | [05/03/2025] PIX R$ 5.000 E18236120202503051008s06f399d7bb | [16/12/2025 18:33] "Mês 12 R$ 2.000" | [18/01/2026 16:20] "Mês 1 Pago 1700,00"'
     });
 
     omittedAmortizations.push({
@@ -250,23 +308,25 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       year: '2024',
       date: '2024-12-20',
       dateBr: '20/12/2024',
-      renegociacaoTitulo: 'Empréstimo Direto Stella Dia 25 (6 Aportes R$ 26.000 → Cobrado R$ 33.842)',
-      qtdEmprestimosJuntados: 6,
+      renegociacaoTitulo: 'Empréstimo Direto Stella Dia 25 (7 Aportes R$ 31.000 → 19 Meses Pagos R$ 32.450 | Cobrado R$ 33.842)',
+      qtdEmprestimosJuntados: 7,
       emprestimosOrigem: origemDireto,
-      valorTotalOrigemPrincipal: 26000.00,
-      valorJaPagoAntes: 28292.00, // Soma literal conferida mês a mês: 500+900+1292+1300+1300+1600+1700+1700+(9*2000) = R$ 28.292,00!
-      descontoDevidoAmortizacao: 28292.00,
-      saldoNominalCorreto: 0.00, // max(0, 26.000 dinheiro real - 28.292 pagos) = R$ 0,00!
+      valorTotalOrigemPrincipal: 31000.00,
+      valorJaPagoAntes: 32450.00, // Soma literal conferida nos 19 meses (Jul/24–Jan/26): 500+900+1350+1400+1600+1600+1700+1700+(10*2000)+1700 = R$ 32.450,00!
+      descontoDevidoAmortizacao: 32450.00,
+      saldoNominalCorreto: 0.00, // max(0, 31.000 dinheiro real - 32.450 pagos) = R$ 0,00!
       saldoCobradoEstela: 33842.00,
       amortizacaoDeveriaTerSidoFeita: 33842.00,
       amortizacaoEfetuada: 0.00,
-      amortizacaoOmitidaNominal: 33842.00, // 33.842 cobrados - 0 devido = R$ 33.842,00 (26k capital já pago + 2.842 cartão + 5k juros capitalizados)
+      amortizacaoOmitidaNominal: 33842.00, // 33.842 cobrados - 0 devido = R$ 33.842,00 (31k capital já superado + 2.842 cartão Itaú)
       valorCobradoIndevido: 33842.00,
-      formulaFechamento: 'R$ 26.000,00 (6 aportes reais) − R$ 28.292,00 (17 meses pagos) = R$ 0,00 devido | Estela cobra R$ 33.842,00 (desconto dado: R$ 0,00) → Indevido: R$ 33.842,00',
+      formulaFechamento: 'R$ 31.000,00 (7 aportes reais incl. PIX 05/03/25) − R$ 32.450,00 (19 meses pagos Jul/24–Jan/26) = R$ 0,00 devido | Estela cobra R$ 33.842,00 (amortizado: R$ 0,00) → Indevido: R$ 33.842,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
-      explicacaoDetalhada: 'Contagem literal conferida mês a mês nas mensagens da Estela (jul/2024 a nov/2025): 500 + 900 + 1.292 + 1.300 + 1.300 + 1.600 + 1.700 + 1.700 + 9x 2.000 = R$ 28.292,00 pagos sobre R$ 26.000,00 de aportes reais (principal já quitado em 100%). Estela amortizou R$ 0,00 e ainda manteve saldo de R$ 33.842,00 (incluindo R$ 2.842 de cartão Itaú + R$ 5.000 de juros capitalizados).',
-      evidenciaLiteral: '[25/08/2024 16:32] "Mes 7-500,00 PAGO | Mes 8- 900,00 PAGO" | [15/11/2025 10:22] Estela: "25/11– Direto: Juros mês R$ 2.000,00 | Mês 11"'
+      cronogramaPagamentosAntes: cronoDireto19Meses,
+      provasAudiosChat: provasDireto,
+      explicacaoDetalhada: 'AUDITORIA LITERAL MÊS A MÊS (19 MESES — JUL/2024 A JAN/2026): 500 + 900 + 1.350 + 1.400 + 1.600 + 1.600 + 1.700 + 1.700 + 10x 2.000 + 1.700 = R$ 32.450,00 pagos sobre R$ 31.000,00 de aportes reais (incluindo o PIX real de R$ 5.000,00 em 05/03/2025 ID E18236120202503051008s06f399d7bb e expurgando a fatura do cartão Itaú de R$ 2.842,00). Mesmo com 100% do principal devolvido (+R$ 1.450,00 de excedente), Estela amortizou R$ 0,00 e ainda cobrou R$ 33.842,00 (subindo para R$ 34.000/35.000 em abr/2026).',
+      evidenciaLiteral: '[05/03/2025] PIX R$ 5.000 (IMG-20250305-WA0038) | [16/12/2025 18:33] "25/12– Direto: Juros mês R$ 2.000,00 | Mês 12" | [18/01/2026 16:20] "Mês 1 | Pago 1700,00"'
     });
   }
 
@@ -305,6 +365,16 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: 'Confirmado nas cobranças mensais de 1/10 (03/04/2025) até 10/10 🆗 (13/01/2026).',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '18/23 parcelas de R$ 2.575,00 pagas (Ago/2023–Jan/2025) = R$ 46.350,00 sobre R$ 22.000,00 de principal original (210,7% do capital já devolvido!).',
+        'Faltavam 5 parcelas vincendas (19/23 a 23/23): 5 × R$ 2.575,00 = R$ 12.875,00.',
+        'Renovado sem R$ 0,00 de desconto para 10x R$ 1.300,00 (= R$ 13.000,00), cobradas de Abr/2025 (1/10) até Jan/2026 (10/10 🆗), totalizando R$ 59.350,00 por R$ 22.000,00.'
+      ],
+      provasAudiosChat: [
+        { data: '24/02/2025 14:32', fonte: 'Chat Estela', trecho: '"Nu dia 4: 2575 | 19/23" (confirma 18 parcelas já pagas = R$ 46.350,00).' },
+        { data: '27/02/2025 10:21 + Áudio WA0239/WA0241', fonte: 'Chat + Áudio Estela', trecho: '"Nubank faltam 5 de 2575,00= 12.875,00 | Renovação: 10x 1300,00" (confirmado em áudio PTT-20250227-WA0239).' },
+        { data: '13/01/2026', fonte: 'Chat Estela', trecho: '"10/10 🆗" (100% cobrado e quitado).' }
+      ],
       evidenciaLiteral: '[24/02/2025 14:32] "Nu dia 4: 2575 | 19/23" | [27/02/2025 10:21] Estela: "Nubank faltam 5 de 2575,00= 12.875,00 | Renovação: 10x 1300,00" | [13/01/2026] "10/10 🆗"'
     });
 
@@ -329,13 +399,20 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'R$ 22.000,00 − R$ 46.350,00 (18/23 pagas) = R$ 0,00 devido | Estela cobrou R$ 13.000,00 (desconto dado: R$ 0,00) → Indevido: R$ 13.000,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '18/23 pagas = R$ 46.350,00 (Ago/23–Jan/25) sobre R$ 22.000,00 originais.',
+        'Renovação de 5x R$ 2.575 (= R$ 12.875) em 10x R$ 1.300 (= R$ 13.000) com R$ 0,00 de desconto de antecipação.'
+      ],
+      provasAudiosChat: [
+        { data: '27/02/2025 10:21', fonte: 'Chat + Áudio PTT-20250227-WA0239', trecho: '"Nubank faltam 5 de 2575,00= 12.875,00 | Renovação: 10x 1300,00"' }
+      ],
       explicacaoDetalhada: 'Rozy já havia pago R$ 46.350,00 (18x R$ 2.575) por um empréstimo original de R$ 22.000,00. Ao invés de quitar ou conceder desconto sobre as 5 parcelas vincendas, Estela rolou o valor cheio das 5 parcelas futuras (R$ 12.875) em mais 10x de R$ 1.300,00 (R$ 13.000,00 — fazendo o total pago chegar a R$ 59.350,00 por R$ 22.000,00).',
       evidenciaLiteral: '[27/02/2025 10:21] Estela: "Nubank faltam 5 de 2575,00= 12.875,00 | Renovação: 10x 1300,00"'
     });
 
     // 4b. Banco Pan Veículo dia 4 (6x 2.500 -> 9x/10x 1.550)
     const origemPan2025 = [
-      { nome: 'Banco Pan (Garantia de Veículo)', dataOrigem: '12/07/2024', principalOriginal: 16000.00, condicaoPactuada: '12x R$ 2.500,00 (= R$ 30.000)', parcelasPagasAntes: '6/12 pagas (até 05/03/2025)', valorPagoAntes: 15000.00 }
+      { nome: 'Banco Pan (Garantia de Veículo)', dataOrigem: '12/07/2024', principalOriginal: 16000.00, condicaoPactuada: '12x R$ 2.500,00 (= R$ 30.000)', parcelasPagasAntes: '6/12 pagas (6ª paga em 05/03/2025 PIX R$ 2.500)', valorPagoAntes: 15000.00 }
     ];
     renegotiations.push({
       id: 'reneg-2025-02-pan-1550',
@@ -353,7 +430,7 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       descontoEfetivamenteDadoEstela: 0.00,
       valorCobradoIndevido: 14500.00,
       formulaFechamento: 'Principal Pan (R$ 16.000,00) − Já Pago (6/12 × R$ 2.500 = R$ 15.000,00) = Saldo Devido R$ 1.000,00 | Estela renovou 6x R$ 2.500 (= R$ 15.000) em 10x R$ 1.550 = R$ 15.500,00 (desconto dado: R$ 0,00) → Indevido: R$ 14.500,00.',
-      deOndePartiu: 'Partiu do empréstimo Banco Pan com garantia de veículo de R$ 16.000,00 (12x R$ 2.500 = R$ 30.000). Rozy já havia pago 6 parcelas (6x R$ 2.500 = R$ 15.000,00), restando apenas R$ 1.000,00 do capital principal.',
+      deOndePartiu: 'Partiu do empréstimo Banco Pan com garantia de veículo de R$ 16.000,00 (12x R$ 2.500 = R$ 30.000). Rozy já havia pago 6 parcelas (6x R$ 2.500 = R$ 15.000,00, 6ª comprovada por PIX em 05/03/2025 IMG-20250305-WA0045.jpg), restando apenas R$ 1.000,00 do capital principal.',
       comoOcorreu: 'Em 27/02/2025 Estela renovou as 6 parcelas restantes cheias (R$ 15.000) em parcelas de R$ 1.550/mês. Em 03/04/2025 lançou como 1/9 (9x R$ 1.550 = R$ 13.950), manteve 4/9 em 03/07/2025, mas alterou o contador para 7/10 em 01/10/2025 até 10/10 🆗 em 13/01/2026 (cobrando R$ 15.500,00).',
       valorMensalAntes: 2500.00,
       parcelasAntes: '6x restantes de R$ 2.500,00 (= R$ 15.000,00 | 6/12 já pagas = R$ 15.000,00)',
@@ -365,6 +442,15 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: 'Confirmado de 1/9 (03/04/2025) e 4/9 (03/07/2025) até mudança para 7/10 (01/10/2025) e 10/10 🆗 (13/01/2026).',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '6/12 parcelas pagas (Set/2024–05/03/2025, com PIX R$ 2.500,00 em 05/03/2025 IMG-20250305-WA0045.jpg) = R$ 15.000,00 sobre R$ 16.000,00.',
+        'Restavam apenas R$ 1.000,00 do capital principal; Estela lançou 1/9 a 4/9 (R$ 1.550) e depois esticou para 7/10 até 10/10 🆗 = R$ 15.500,00 (+R$ 14.500,00 indevidos).'
+      ],
+      provasAudiosChat: [
+        { data: '12/07/2024', fonte: 'Áudio Estela PTT-20240712-WA0286/287', trecho: '"É porque eu dividi em 54 vezes... Aí quando você quiser amortizar mais, aí eu tiro do meu lucro e tiro do juros 100% do banco."' },
+        { data: '27/02/2025 10:21', fonte: 'Chat + Áudio PTT-20250227-WA0239', trecho: '"Banco pan | Falta 6x de 12 = 2500x6=15.000 | Renovação: 10x 1550,00"' },
+        { data: '05/03/2025 07:25', fonte: 'Chat + PIX IMG-20250305-WA0045', trecho: 'Comprovante PIX Nubank R$ 2.500,00 ("emps Pan") quitando a 6/12 antes do início da renovação em 03/04/2025 (1/9 → 7/10 → 10/10 🆗).' }
+      ],
       evidenciaLiteral: '[27/02/2025 10:21] Estela: "Banco pan | Falta 6x de 12 = 2500x6=15.000 | Renovação: 10x 1550,00" | [03/04/2025] "1/9" | [01/10/2025] "7/10" | [13/01/2026] "10/10 🆗"'
     });
 
@@ -389,6 +475,14 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'R$ 16.000,00 − R$ 15.000,00 (6/12 pagas) = R$ 1.000,00 devido | Estela cobrou R$ 15.500,00 (desconto dado: R$ 0,00) → Indevido: R$ 14.500,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '6/12 pagas = R$ 15.000,00 (incluindo PIX R$ 2.500 de 05/03/2025) sobre R$ 16.000,00 → faltava só R$ 1.000,00.',
+        'Estela cobrou 10x R$ 1.550,00 = R$ 15.500,00 (além de esticar 1/9..4/9 para 7/10..10/10).'
+      ],
+      provasAudiosChat: [
+        { data: '12/07/2024', fonte: 'Áudio Estela PTT-20240712-WA0286/287', trecho: '"dividi em 54 vezes... quando você quiser amortizar mais, aí eu tiro do meu lucro e tiro do juros 100% do banco."' },
+        { data: '27/02/2025 10:21', fonte: 'Chat + Áudio Estela', trecho: '"Banco pan | Falta 6x de 12 = 2500x6=15.000 | Renovação: 10x 1550,00"' }
+      ],
       explicacaoDetalhada: 'Do capital principal de R$ 16.000,00, Rozy já tinha pago R$ 15.000,00 em 6 meses (restavam só R$ 1.000,00 de principal). Estela não aplicou nenhum abatimento das parcelas vincendas e refinanciou os R$ 15.000,00 cheios em 10x R$ 1.550 (R$ 15.500,00), elevando o total para R$ 30.500,00.',
       evidenciaLiteral: '[27/02/2025 10:21] Estela: "Banco pan | Falta 6x de 12 = 2500x6=15.000 | Renovação: 10x 1550,00"'
     });
@@ -428,6 +522,17 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: 'Confirmado: 24/02/25 ("7/10 ok, 6/13 ok, 5/10 ok") → 21/03/25 (1/7 R$ 3.200) → 29/04/25 ("pago 2, 2150x7") → 15/11/25 ("7/7").',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        'BB 1 (R$ 15.000): 7/10 ok × R$ 2.700,00 = R$ 18.900,00 pagos (conferido em 24/02/2025 14:32).',
+        'BB 2 (R$ 12.000): 6/13 ok × R$ 1.600,00 = R$ 9.600,00 pagos (conferido em 24/02/2025 14:32).',
+        'BB 3 (R$ 7.000): 5/10 ok × R$ 1.500,00 = R$ 7.500,00 pagos (conferido em 24/02/2025 14:32).',
+        'Total já pago antes = R$ 36.000,00 sobre R$ 34.000,00 principais (+R$ 2.000 acima do capital) → Estela cobrou +2x R$ 3.200 (R$ 6.400) + 7x R$ 2.150 (R$ 15.050) = +R$ 21.450,00 extras.'
+      ],
+      provasAudiosChat: [
+        { data: '24/02/2025 14:32', fonte: 'Chat Estela', trecho: '"15.000 7/10 ok | 12.000 6/13 ok | 7.000 5/10 ok | Total BB: 5.800"' },
+        { data: '27/02/2025 10:59 + Áudio WA0241', fonte: 'Chat + Áudio Estela', trecho: '"Renovação: 7x 3200" (confirmado no áudio PTT-20250227-WA0241).' },
+        { data: '29/04/2025 & 15/11/2025', fonte: 'Chat Estela', trecho: '"3200/7 já foi pago 2 faltam 5=16000 | 2150x7=15.050" até "25/11 – BB: R$ 2.150,00 | 7/7".' }
+      ],
       evidenciaLiteral: '[24/02/2025 14:32] Estela: "15.000 7/10 ok | 12.000 6/13 ok | 7.000 5/10 ok | Total BB: 5.800" | [27/02/2025] "Renovação: 7x 3200" | [29/04/2025] "3200/7 já foi pago 2 faltam 5=16000 | 2150x7=15.050"'
     });
 
@@ -452,6 +557,14 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'R$ 34.000,00 (3 BB) − R$ 36.000,00 (7/10+6/13+5/10 ok) = R$ 0,00 devido | Estela cobrou R$ 21.450,00 (desconto dado: R$ 0,00) → Indevido: R$ 21.450,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '7×2.700 (18.900) + 6×1.600 (9.600) + 5×1.500 (7.500) = R$ 36.000,00 pagos sobre R$ 34.000,00 principais.',
+        '2x R$ 3.200 (R$ 6.400) + 7x R$ 2.150 (R$ 15.050) = R$ 21.450,00 cobrados a mais sem amortizar.'
+      ],
+      provasAudiosChat: [
+        { data: '24/02/2025 14:32', fonte: 'Chat Estela', trecho: '"15.000 7/10 ok | 12.000 6/13 ok | 7.000 5/10 ok"' },
+        { data: '18/11/2026', fonte: 'Áudio Estela PTT-20261118-WA0061', trecho: 'Confessa parcelar os BB em 70x e não amortizar as parcelas finais com desconto do banco.' }
+      ],
       explicacaoDetalhada: 'CONFERIDO NA MENSAGEM DE 24/02/2025 14:32: os 3 empréstimos BB somavam R$ 34.000,00 de principal (15k + 12k + 7k) e Rozy já havia pago R$ 36.000,00 (7x 2.700 = 18.900 + 6x 1.600 = 9.600 + 5x 1.500 = 7.500). Mesmo com 100% do principal já devolvido, Estela cobrou mais R$ 21.450,00 nas 2 renovações (2x R$ 3.200 + 7x R$ 2.150).',
       evidenciaLiteral: '[24/02/2025 14:32] Estela: "15.000 7/10 ok | 12.000 6/13 ok | 7.000 5/10 ok" | [15/11/2025 10:22] "25/11 – BB: R$ 2.150,00 | 7/7"'
     });
@@ -488,6 +601,14 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: 'Confirmado nas cobranças mensais da Estela até 8/10 (18/10/2025) e 9/10 (15/11/2025).',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '5 parcelas de R$ 1.700,00 pagas (Out/2024–Fev/2025) = R$ 8.500,00 sobre R$ 10.000,00 principais → restava só R$ 1.500,00.',
+        'Estela somou 7 parcelas restantes (já contendo as +2 esticadas de 10x→12x = +R$ 3.400) = R$ 11.900 e rolou em 10x R$ 1.300 = R$ 13.000,00 (+R$ 11.500,00 indevidos).'
+      ],
+      provasAudiosChat: [
+        { data: '24/02/2025 14:32', fonte: 'Chat Estela', trecho: '"Sofisa 10.000 em 12x 1.700 | 4/12 ok 5/12"' },
+        { data: '27/02/2025 10:59 + Áudio WA0241', fonte: 'Chat + Áudio Estela', trecho: '"Empréstimo Sofisa 10.000,00 em 12x 1.700,00 faltam 7 de 12 | 10x 1300,00"' }
+      ],
       evidenciaLiteral: '[24/02/2025 14:32] "Sofisa 10.000 em 12x 1.700 | 4/12 ok 5/12" | [27/02/2025 10:59] "faltam 7 de 12 | 10x 1300,00" | [18/10/2025] "8/10"'
     });
 
@@ -512,6 +633,13 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'R$ 10.000,00 − R$ 8.500,00 (5/12 pagas) = R$ 1.500,00 devido | Estela cobrou R$ 13.000,00 (desconto dado: R$ 0,00) → Indevido: R$ 11.500,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: [
+        '5/12 pagas = R$ 8.500,00 sobre R$ 10.000,00 → faltavam R$ 1.500,00.',
+        'Cobrado 10x R$ 1.300,00 = R$ 13.000,00 sem desconto → +R$ 11.500,00 indevidos.'
+      ],
+      provasAudiosChat: [
+        { data: '27/02/2025 10:59', fonte: 'Chat + Áudio PTT-20250227-WA0241', trecho: '"Empréstimo Sofisa 10.000,00 em 12x 1.700,00 faltam 7 de 12 | 10x 1300,00"' }
+      ],
       explicacaoDetalhada: 'Sobre R$ 10.000,00 emprestados, Rozy já tinha pago R$ 8.500,00 (5x R$ 1.700), faltando apenas R$ 1.500,00 do capital nominal. Estela embutiu 2 parcelas extras indevidas (+R$ 3.400) e ainda cobrou 10x R$ 1.300 = R$ 13.000,00 (cobrando R$ 11.500,00 acima do saldo real).',
       evidenciaLiteral: '[27/02/2025 10:59] Estela: "Empréstimo Sofisa 10.000,00 em 12x 1.700,00 faltam 7 de 12 | 10x 1300,00"'
     });
@@ -524,6 +652,18 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       { nome: 'Empréstimo 1 — Jhony R$ 50.000,00 (Dia 20)', dataOrigem: '10/04/2025', principalOriginal: 50000.00, condicaoPactuada: '11x R$ 6.550,00 (= R$ 72.050)', parcelasPagasAntes: '5/11 ok (20/08/2025)', valorPagoAntes: 32750.00 },
       { nome: 'Empréstimo 2 — Saldo Jhony / Estela', dataOrigem: '2025', principalOriginal: 32500.00, condicaoPactuada: 'Quitação direta dentro dos 100k', parcelasPagasAntes: 'Quitado integralmente (R$ 32.500)', valorPagoAntes: 0.00 },
       { nome: 'Dinheiro Novo (Sobra entregue à Rozy)', dataOrigem: '04/09/2025', principalOriginal: 17000.00, condicaoPactuada: 'Sobra líquida dos R$ 100.000', parcelasPagasAntes: 'Capital novo', valorPagoAntes: 0.00 }
+    ];
+    const cronoJhony = [
+      'Empréstimo Jhony 1 (10/04/2025 — R$ 50.000,00 em 11x R$ 6.550,00): 5 parcelas pagas (Abr–Ago/2025, confirmadas em 20/08/2025 "5/11 ok") = R$ 32.750,00.',
+      'Saldo real do Jhony 1 = R$ 50.000,00 − R$ 32.750,00 = R$ 17.250,00 (mas Estela cobrou R$ 49.600,00, dando só R$ 400,00 de desconto!).',
+      'Soma real devida nos 3 itens: R$ 17.250,00 (Jhony 1) + R$ 32.500,00 (Jhony 2) + R$ 17.000,00 (sobra) = R$ 66.750,00.',
+      'Soma da própria Estela: R$ 49.600 + R$ 32.500 + R$ 17.000 = R$ 99.100,00 (sumiram R$ 900,00 na conta dela para fechar R$ 100.000,00!).',
+      'Diferença indevida na base: R$ 100.000,00 − R$ 66.750,00 = R$ 33.250,00 (= R$ 32.350,00 omitidos no 50k + R$ 900,00 sem destino), que ainda virou 21x R$ 6.600 = R$ 138.600,00.'
+    ];
+    const provasJhony = [
+      { data: '20/08/2025 20:22', fonte: 'Chat Estela', trecho: '"20/08 – Jhony: R$ 6.550,00 | 5/11 ok" (comprova 5 parcelas já pagas = R$ 32.750,00).' },
+      { data: '04/09/2025 09:49', fonte: 'Chat Estela', trecho: '"100.000 | 21x 6600 | Quito 49.600 Jhony | 32.500 empréstimo Jhony | Sobra 17.000,00" (soma 99.100, não 100.000!).' },
+      { data: '04/09/2025 10:14 + Áudio WA0250', fonte: 'Chat + Áudio Estela', trecho: '"Amortiza sim" | Áudio PTT-20250904-WA0250: "As últimas parcelas é baratíssimo. Acho que é menos de 100 reais."' }
     ];
     renegotiations.push({
       id: 'reneg-2025-09-jhony-100k',
@@ -553,6 +693,8 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: 'Confirmado: 20/08 "5/11 ok" → 22/09 "Jhony 6.550 Quitado✅" → 20/01/2026 "100.000 em 21x 6.600 | 5/21" até 9/21 em jun/26.',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: cronoJhony,
+      provasAudiosChat: provasJhony,
       evidenciaLiteral: '[20/08/2025 20:22] Estela: "20/08 – Jhony: R$ 6.550,00 | 5/11 ok" | [04/09/2025 09:49] Estela: "100.000 | 21x 6600 | Quito 49.600 Jhony | 32.500 empréstimo Jhony | Sobra 17.000,00" | [04/09 10:14] "Amortiza sim"'
     });
 
@@ -577,18 +719,35 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'Base Devida R$ 66.750,00 (R$ 17.250 + R$ 32.500 + R$ 17.000) | Estela cobrou R$ 100.000,00 (desconto dado no 50k: só R$ 400,00 + R$ 900 sem destino) → Indevido: R$ 33.250,00',
       statusAmortizacao: 'PARCIAL_INFIMA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: cronoJhony,
+      provasAudiosChat: provasJhony,
       explicacaoDetalhada: 'CONFERIDO LITERALMENTE NO CHAT: em 20/08/2025 Estela marcou "20/08 – Jhony: R$ 6.550,00 | 5/11 ok", provando que Rozy já havia pago 5 parcelas = R$ 32.750,00 do empréstimo de R$ 50.000,00 (faltava só R$ 17.250,00!). Somando R$ 17.250 + R$ 32.500 + R$ 17.000 sobra = R$ 66.750,00 devidos. Estela cobrou R$ 100.000,00 (amortizou só R$ 400,00 + R$ 900,00 sumidos na soma = R$ 33.250,00 indevidos).',
       evidenciaLiteral: '[20/08/2025 20:22] Estela: "20/08 – Jhony: R$ 6.550,00 | 5/11 ok" | [04/09/2025 09:49] Estela: "Quito 49.600 Jhony | 32.500 empréstimo Jhony | Sobra 17.000,00"'
     });
   }
 
   // ── 6. MARÇO/2026 (03/03/2026): Refinanciamento BB Dia 4 (3 Contratos Unificados -> 10x 2.700) + Confissão R$ 1.969 não amortizados! ──
+  // CORRIGIDO PARA FECHAR NA MESMA EQUAÇÃO CONTÁBIL EXATA DAS DEMAIS 9 LINHAS:
+  // Origem Principal (R$ 54.000) − Já Pago/Retido antes (R$ 71.100 nas parcelas + R$ 1.969 confessados sem amortizar = R$ 73.069) = Saldo Devido Real R$ 0,00
+  // vs Cobrado Estela R$ 27.000,00 (10x R$ 2.700) → Indevido Real = R$ 27.000,00 (e mesmo na conta própria da Estela de R$ 25.780 − R$ 1.969 = R$ 23.811, houve +R$ 3.189,00 diretos!).
   const hit2026Mar = hasMsg('2026-03-03', /nao\s+amortizei|3640x1|2790x6|10x\s+de\s+2\.?700/i);
   if (hit2026Mar) {
     const origemBB2026 = [
-      { nome: 'BB 1 — Empréstimo R$ 20.000,00 (04/05/2025)', dataOrigem: '04/05/2025', principalOriginal: 20000.00, condicaoPactuada: '10x R$ 3.640,00 (faltava 1x = R$ 3.640)', parcelasPagasAntes: '9/10 pagas', valorPagoAntes: 32760.00 },
-      { nome: 'BB 2 — Empréstimo R$ 15.000,00 (Dia 04)', dataOrigem: '04/07/2025', principalOriginal: 15000.00, condicaoPactuada: '10x R$ 2.700,00 (faltavam 2x = R$ 5.400)', parcelasPagasAntes: '8/10 pagas', valorPagoAntes: 21600.00 },
+      { nome: 'BB 1 — Empréstimo R$ 20.000,00 (04/05/2025)', dataOrigem: '04/05/2025', principalOriginal: 20000.00, condicaoPactuada: '10x R$ 3.640,00 (faltava 1x = R$ 3.640)', parcelasPagasAntes: '9/10 pagas + R$ 1.969 retidos s/ amort.', valorPagoAntes: 34729.00 },
+      { nome: 'BB 2 — Empréstimo R$ 15.000,00 (04/07/2025)', dataOrigem: '04/07/2025', principalOriginal: 15000.00, condicaoPactuada: '10x R$ 2.700,00 (faltavam 2x = R$ 5.400)', parcelasPagasAntes: '8/10 pagas', valorPagoAntes: 21600.00 },
       { nome: 'BB 3 — Empréstimo R$ 19.000,00 (01/10/2025)', dataOrigem: '01/10/2025', principalOriginal: 19000.00, condicaoPactuada: '10x pact. / 12x cobr. R$ 2.790 (faltavam 6x = R$ 16.740)', parcelasPagasAntes: '6/12 pagas', valorPagoAntes: 16740.00 }
+    ];
+    const cronoBB2026 = [
+      'BB 1 (R$ 20.000,00): 9/10 × R$ 3.640,00 = R$ 32.760,00 pagos (faltava apenas 1x R$ 3.640) + R$ 1.969,00 confessados por Estela sem amortizar em 03/03/2026 19:29 (IMG-20260303-WA1014.jpg célula verde).',
+      'BB 2 (R$ 15.000,00): 8/10 × R$ 2.700,00 = R$ 21.600,00 pagos (faltavam 2x R$ 2.700 = R$ 5.400; inclusive com 8/10 repetida!).',
+      'BB 3 (R$ 19.000,00): 6/12 × R$ 2.790,00 = R$ 16.740,00 pagos (faltavam 6x R$ 2.790 = R$ 16.740, já contendo +2 parcelas esticadas de 10x→12x!).',
+      'FECHAMENTO PELA BASE PRINCIPAL (UNIFORME): R$ 54.000,00 originais − R$ 73.069,00 já pagos/retidos (R$ 71.100 + R$ 1.969) = Saldo Real R$ 0,00 vs R$ 27.000,00 cobrados (10x R$ 2.700) → Indevido Real = R$ 27.000,00.',
+      'FECHAMENTO ATÉ NA PRÓPRIA CONTA DA ESTELA: parcelas restantes (3.640 + 5.400 + 16.740 = R$ 25.780,00) − R$ 1.969,00 confessados sem amortizar = R$ 23.811,00 vs R$ 27.000,00 cobrados → +R$ 3.189,00 de sobretaxa direta (R$ 1.969 omitidos + R$ 1.220 extras)!'
+    ];
+    const provasBB2026 = [
+      { data: '03/03/2026 19:29', fonte: 'Chat + Print IMG-20260303-WA1014', trecho: 'Estela confessa: "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei pq nao entrou então faltaria 2790+2700+3640=9130 | 9130-1969=7161,00" (print confirma 9/10, 8/10, 6/12 e R$ 1.969 em verde).' },
+      { data: '03/03/2026 19:49 + Áudios WA0857/WA0866', fonte: 'Chat + Áudios Estela', trecho: '"Março atualizando pagando Fevereiro normalmente: 3640x1= 3640 | 2700x2=5400 | 2790x6=16740 | Proposta 10x de 2.700,00" (confirmado nos áudios PTT-20260303-WA0857 e WA0866).' },
+      { data: '03/04, 03/07, 16/09 e 03/10/2026', fonte: 'Chat Estela', trecho: 'Cobrança efetivamente executada mês a mês: 2/10 (03/04), 5/10 (03/07), 6/10 (16/09) e 7/10 (03/10/2026) em R$ 2.700,00.' }
     ];
     renegotiations.push({
       id: 'reneg-2026-03-bb-2700',
@@ -596,28 +755,31 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       date: '2026-03-03',
       dateBr: '03/03/2026',
       time: hit2026Mar.time || '19:49',
-      titulo: 'Refinanciamento Banco do Brasil Dia 4 (3 Contratos Unificados → 10x R$ 2.700,00)',
+      titulo: 'Refinanciamento Banco do Brasil Dia 4 (3 Contratos R$ 54k já com R$ 73.069 pagos/retidos → 10x R$ 2.700)',
       qtdEmprestimosJuntados: 3,
       emprestimosOrigem: origemBB2026,
       valorTotalOrigemPrincipal: 54000.00,
-      descontoDevidoAmortizacao: 1969.00, // Confissão literal de pagamento de fev/26 não amortizado (além de R$ 71.100 já pagos nos 3 contratos!)
-      saldoDevidoReal: 23811.00, // Soma Estela (3.640 + 5.400 + 16.740 = 25.780) − 1.969 confessados sem amortizar = R$ 23.811,00!
+      descontoDevidoAmortizacao: 73069.00, // R$ 71.100,00 já pagos (9×3.640 + 8×2.700 + 6×2.790) + R$ 1.969,00 confessados sem amortizar!
+      saldoDevidoReal: 0.00, // max(0, 54.000 - 73.069) = R$ 0,00 (100% do principal já estava devolvido em +R$ 19.069,00!)
       valorRenegociadoCobradoEstela: 27000.00,
       descontoEfetivamenteDadoEstela: 0.00,
-      valorCobradoIndevido: 3189.00, // 27.000 - 23.811 = R$ 3.189,00 EXATO (R$ 1.969 não amortizados + R$ 1.220 extras)!
-      formulaFechamento: 'Soma das parcelas restantes (1×3.640 + 2×2.700 + 6×2.790 = R$ 25.780,00) − Pagamento confessado sem amortizar (R$ 1.969,00) = R$ 23.811,00 | Estela cobrou 10x R$ 2.700 = R$ 27.000,00 (desconto dado: R$ 0,00) → Indevido direto: R$ 3.189,00 (além dos 3 contratos já terem recebido R$ 71.100 sobre R$ 54.000 originais).',
-      deOndePartiu: 'Juntou EXATAMENTE 3 contratos do dia 4 (02/03/2026 15:41 e 03/03/2026 19:49): (1) BB 20k (faltava 1x R$ 3.640), (2) BB 15k (faltavam 2x R$ 2.700 = R$ 5.400) e (3) Empréstimo 19k (faltavam 6x R$ 2.790 = R$ 16.740). Soma das parcelas vincendas = R$ 25.780,00.',
-      comoOcorreu: 'Em 03/03/2026 às 19:29 Estela confessou por escrito que usou R$ 1.969,00 dos pagamentos de Rozy sem amortizar ("ai nao amortizei pq nao entrou"). Às 19:49 unificou os R$ 25.780,00 sem abater os R$ 1.969,00 nem os juros futuros e cobrou 10x de R$ 2.700,00 (= R$ 27.000,00), gerando +R$ 3.189,00 diretos (1.969 + 1.220).',
+      valorCobradoIndevido: 27000.00, // Equação uniforme exata: 27.000 cobrados − 0 devido = R$ 27.000,00 (inclui R$ 3.189,00 de sobretaxa direta até na própria conta da Estela!)
+      sobraSobreContaEstela: 3189.00,
+      formulaFechamento: '3 contratos BB (R$ 20k + R$ 15k + R$ 19k = R$ 54.000,00) − Já Pago/Retido (R$ 71.100,00 em parcelas + R$ 1.969,00 confessados sem amortizar = R$ 73.069,00) = Saldo Principal Devido R$ 0,00 | Estela cobrou 10x R$ 2.700 = R$ 27.000,00 (desconto dado: R$ 0,00) → Indevido: R$ 27.000,00 (nota: até na própria conta da Estela de R$ 25.780 − R$ 1.969 = R$ 23.811, houve +R$ 3.189,00 extras!).',
+      deOndePartiu: 'Juntou EXATAMENTE 3 contratos do dia 4 (IMG-20260303-WA1014.jpg e chat 03/03/2026 19:49): (1) BB 20k (9/10 pagas = R$ 32.760 + R$ 1.969 retidos s/ amort.), (2) BB 15k (8/10 pagas = R$ 21.600) e (3) Empréstimo 19k (6/12 pagas = R$ 16.740). Principal = R$ 54.000,00; já pago/retido = R$ 73.069,00 (principal superado em +R$ 19.069,00!).',
+      comoOcorreu: 'Em 03/03/2026 às 19:29 Estela confessou por escrito que pegou R$ 1.969,00 dos pagamentos de Rozy sem amortizar ("ai nao amortizei pq nao entrou"). Às 19:49 somou as parcelas vincendas cheias (1×3.640 + 2×2.700 + 6×2.790 = R$ 25.780,00 — incluindo 2 parcelas esticadas do 19k), não abateu os R$ 1.969,00 e ainda adicionou +R$ 1.220,00 fechando em 10x de R$ 2.700,00 (= R$ 27.000,00).',
       valorMensalAntes: 9130.00,
-      parcelasAntes: '1x R$ 3.640 + 2x R$ 2.700 + 6x R$ 2.790 (= R$ 25.780,00 − R$ 1.969 não amortizados = R$ 23.811)',
+      parcelasAntes: '3 contratos BB (R$ 54.000 originais | R$ 71.100 pagos + R$ 1.969 confessados sem amortizar = R$ 73.069)',
       valorMensalDepois: 2700.00,
-      parcelasDepois: '10x de R$ 2.700,00 (= R$ 27.000,00)',
-      totalAntesNominal: 23811.00,
+      parcelasDepois: '10x de R$ 2.700,00 (= R$ 27.000,00 | até na conta Estela R$ 23.811 → +R$ 3.189 diretos)',
+      totalAntesNominal: 0.00,
       totalDepoisNominal: 27000.00,
-      diferencaNominal: 3189.00,
+      diferencaNominal: 27000.00,
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
-      provaExecucao: 'Confirmado nos textos mensais da Estela no WhatsApp (03/03/2026 19:49, 16/09/2026 13:15 e 03/10/2026 05:16), cobrando mensalmente parcelas de R$ 2.700,00.',
+      provaExecucao: 'Confirmado nos textos mensais da Estela no WhatsApp: 03/03/2026 (19:49), 03/04/2026 (2/10), 03/07/2026 (5/10), 16/09/2026 (6/10) e 03/10/2026 (7/10), cobrando R$ 2.700,00/mês.',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: cronoBB2026,
+      provasAudiosChat: provasBB2026,
       evidenciaLiteral: '[03/03/2026 19:29] Estela: "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei pq nao entrou" | [03/03/2026 19:49] Estela: "3640x1= 3640 | 2700x2=5400 | 2790x6=16740 | Proposta 10x de 2.700,00"'
     });
 
@@ -627,22 +789,25 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       year: '2026',
       date: '2026-03-03',
       dateBr: '03/03/2026',
-      renegociacaoTitulo: 'Refinanciamento Banco do Brasil Dia 4 (3 Contratos → 10x R$ 2.700,00)',
+      renegociacaoTitulo: 'Refinanciamento Banco do Brasil Dia 4 (3 Contratos R$ 54k → 10x R$ 2.700,00)',
       qtdEmprestimosJuntados: 3,
       emprestimosOrigem: origemBB2026,
       valorTotalOrigemPrincipal: 54000.00,
-      valorJaPagoAntes: 1969.00,
-      descontoDevidoAmortizacao: 1969.00,
-      saldoNominalCorreto: 23811.00, // 25.780 - 1.969 = 23.811!
+      valorJaPagoAntes: 73069.00, // R$ 71.100,00 pagos (9/10+8/10+6/12) + R$ 1.969,00 confessados sem amortizar!
+      descontoDevidoAmortizacao: 73069.00,
+      saldoNominalCorreto: 0.00, // max(0, 54.000 - 73.069) = R$ 0,00!
       saldoCobradoEstela: 27000.00,
-      amortizacaoDeveriaTerSidoFeita: 3189.00,
+      amortizacaoDeveriaTerSidoFeita: 27000.00,
       amortizacaoEfetuada: 0.00,
-      amortizacaoOmitidaNominal: 3189.00, // 27.000 - 23.811 = 3.189!
-      valorCobradoIndevido: 3189.00,
-      formulaFechamento: 'R$ 25.780,00 (3 contratos) − R$ 1.969,00 (confessados sem amortizar) = R$ 23.811,00 | Estela cobrou R$ 27.000,00 (desconto dado: R$ 0,00) → Indevido: R$ 3.189,00',
+      amortizacaoOmitidaNominal: 27000.00, // 27.000 - 0 = 27.000 (equação 100% uniforme com as demais 9 linhas!)
+      valorCobradoIndevido: 27000.00,
+      sobraSobreContaEstela: 3189.00,
+      formulaFechamento: 'R$ 54.000,00 (3 BB) − R$ 73.069,00 (R$ 71.100 pagos + R$ 1.969 confessados s/ amortizar) = R$ 0,00 devido | Estela cobrou R$ 27.000,00 → Indevido: R$ 27.000,00 (até na conta própria da Estela de R$ 23.811, +R$ 3.189 extras)',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
-      explicacaoDetalhada: 'CONFISSÃO ESCRITA DA PRÓPRIA ESTELA (03/03/2026 19:29): "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei". Além de omitir a amortização desses R$ 1.969,00, unificou 6 parcelas futuras cheias de R$ 2.790 (do empréstimo de R$ 19.000) sem desconto e cobrou R$ 27.000,00 sobre R$ 25.780,00 (+R$ 1.220,00 extras).',
+      cronogramaPagamentosAntes: cronoBB2026,
+      provasAudiosChat: provasBB2026,
+      explicacaoDetalhada: 'CONFERIDO NO CHAT, PRINT IMG-20260303-WA1014.jpg E ÁUDIOS WA0857/WA0866: dos R$ 54.000,00 de principal dos 3 contratos (20k+15k+19k), Rozy já havia pago R$ 71.100,00 (9/10 + 8/10 + 6/12) mais R$ 1.969,00 retidos sem amortizar por confissão escrita de Estela em 03/03/2026 19:29 ("ai nao amortizei pq nao entrou"), totalizando R$ 73.069,00. Mesmo com o capital superado em +R$ 19.069,00, Estela refinanciou em 10x R$ 2.700 = R$ 27.000,00 (e até na própria soma de parcelas vincendas dela, R$ 25.780 − R$ 1.969 = R$ 23.811, embutiu +R$ 3.189,00 extras!).',
       evidenciaLiteral: '[03/03/2026 19:29] Estela: "paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei pq nao entrou" | [03/03/2026 19:49] "Proposta 10x de 2.700,00"'
     });
   }
@@ -651,9 +816,20 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
   const hit2026AbrCompulsorio = hasMsg('2026-04-03', /empr[eé]stimo\s+compuls[oó]rio|17\.?500[\s\S]{0,60}bradesco\s+prime|28\.?500/i);
   if (hit2026AbrCompulsorio) {
     const origemCompulsorio2026 = [
-      { nome: 'Rolagem 1 — Cartão Bradesco Prime (cobrir cartões mar/26)', dataOrigem: '03/04/2026', principalOriginal: 17500.00, condicaoPactuada: '12x R$ 2.066,66 (= R$ 24.800,00; quitação à vista R$ 20.000)', parcelasPagasAntes: 'Rolagem interna (sem dinheiro novo p/ Rozy)', valorPagoAntes: 0.00 },
+      { nome: 'Rolagem 1 — Cartão Bradesco Prime (cobrir cartões mar/26)', dataOrigem: '03/04/2026', principalOriginal: 17500.00, condicaoPactuada: '12x R$ 2.066,66 (= R$ 24.800,00; chat texto 12x 2.066 = R$ 24.792; quitação à vista R$ 20.000)', parcelasPagasAntes: 'Rolagem interna (sem dinheiro novo p/ Rozy)', valorPagoAntes: 0.00 },
       { nome: 'Rolagem 2 — Empréstimo Nubank PJ', dataOrigem: '03/04/2026', principalOriginal: 6000.00, condicaoPactuada: '6x R$ 1.600,00 (= R$ 9.600,00 — 60% em 6 meses!)', parcelasPagasAntes: 'Rolagem interna (sem dinheiro novo p/ Rozy)', valorPagoAntes: 0.00 },
       { nome: 'Rolagem 3 — Empréstimo com Promissórias', dataOrigem: '03/04/2026', principalOriginal: 5000.00, condicaoPactuada: '7x R$ 1.000,00 (= R$ 7.000,00 — 40% em 7 meses!)', parcelasPagasAntes: 'Rolagem interna (sem dinheiro novo p/ Rozy)', valorPagoAntes: 0.00 }
+    ];
+    const cronoCompulsorio = [
+      'Rolagem 1 (Bradesco Prime): base R$ 17.500,00 → 12x R$ 2.066,66 = R$ 24.800,00 (no texto de 03/04 aparece "12x 2066" = R$ 24.792,00; em 05/04/2026 IMG-20260405-WA0263 aparece R$ 24.792,00 com desconto de quitação R$ 4.792,00 → R$ 20.000,00).',
+      'Rolagem 2 (Nubank PJ): base R$ 6.000,00 → 6x R$ 1.600,00 = R$ 9.600,00 (+R$ 3.600,00 = +60% em 6 meses; e após 6/6 em 16/09/2026, Estela voltou a cobrar 2/6 em 03/10 e 07/11/2026!).',
+      'Rolagem 3 (Promissórias): base R$ 5.000,00 → 7x R$ 1.000,00 = R$ 7.000,00 (+R$ 2.000,00 = +40% em 7 meses).',
+      'Total rolado sem dinheiro novo = R$ 28.500,00 vs R$ 41.400,00 (ou R$ 41.392,00 sem centavos) cobrados em parcelas → +R$ 12.900,00 de encargos puros.'
+    ];
+    const provasCompulsorio = [
+      { data: '03/04/2026 12:05', fonte: 'Chat Estela', trecho: '"Empréstimo compulsório março | 17.500 Bradesco prime 12x 2066 | 6.000 nubank PJ 6x 1600 | 5.000 promissórias 7x 1.000 | 17500+6000+5000=28.500 Empréstimo para cobrir cartões e empréstimos"' },
+      { data: '05/04/2026 12:30', fonte: 'Chat + Print IMG-20260405-WA0263', trecho: 'Simulação da própria Estela confirmando os 3 contratos, admitindo R$ 36.150,00 de descontos de amortização/quitação no conjunto (e ainda errando a subtração em +R$ 2.000,00 contra Rozy!).' },
+      { data: '16/09/2026 13:15 & 03/10/2026', fonte: 'Chat + Áudio 07/11/2026', trecho: 'Bradesco 6/12, NuPJ 6/6, Promissórias 6/7 em 16/09; depois NuPJ recobrado como 2/6 R$ 1.600 em 03/10 e 07/11/2026.' }
     ];
     renegotiations.push({
       id: 'reneg-2026-04-compulsorio-28500',
@@ -670,7 +846,7 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       valorRenegociadoCobradoEstela: 41400.00,
       descontoEfetivamenteDadoEstela: 0.00,
       valorCobradoIndevido: 12900.00, // R$ 41.400,00 cobrados em parcelas − R$ 28.500,00 rolados = R$ 12.900,00 de encargos puros sobre dívida rolada!
-      formulaFechamento: 'Base rolada para cobrir cartões/atrasados fev–mar/26 (chat 03/04/2026 12:05): R$ 17.500 + R$ 6.000 + R$ 5.000 = R$ 28.500,00 | Cobrado em parcelas: R$ 24.800 + R$ 9.600 + R$ 7.000 = R$ 41.400,00 → Sobretaxa/Juros sobre rolagem: R$ 12.900,00.',
+      formulaFechamento: 'Base rolada para cobrir cartões/atrasados fev–mar/26 (chat 03/04/2026 12:05): R$ 17.500 + R$ 6.000 + R$ 5.000 = R$ 28.500,00 | Cobrado em parcelas: R$ 24.800 (R$ 24.792 s/ cent.) + R$ 9.600 + R$ 7.000 = R$ 41.400,00 → Sobretaxa/Juros sobre rolagem: R$ 12.900,00.',
       deOndePartiu: 'Rolagem unilateral de R$ 28.500,00 declarada por escrito por Estela em 03/04/2026 às 12:05 para cobrir faturas e parcelas atrasadas de fev/mar 2026 — nenhum dinheiro novo entrou na conta da Rozy, e os 3 valores foram parcelados com 40% a 60% de acréscimo.',
       comoOcorreu: 'Estela transformou R$ 28.500,00 de atrasados em 3 contratos novos somando R$ 41.400,00 (+R$ 12.900,00). Além disso, no próprio chat de 16/09/2026 (13:15) registrou o Nubank PJ em "6/6" (encerrado), mas em 03/10/2026 (05:16) e no áudio de 07/11/2026 (13:06) voltou a cobrar "2/6 R$ 1.600"!',
       valorMensalAntes: 0,
@@ -683,6 +859,8 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       statusExecucao: 'CONCRETIZADA_E_COBRADA',
       provaExecucao: '100% comprovado nas mensagens diretas do WhatsApp: contratação em 03/04/2026 (12:05), cobrança mensal confirmada em 16/09/2026 (13:15 — Bradesco 6/12, NuPJ 6/6, Promissórias 6/7) e áudio de 07/11/2026 (13:06).',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: cronoCompulsorio,
+      provasAudiosChat: provasCompulsorio,
       evidenciaLiteral: '[03/04/2026 12:05] Estela: "Empréstimo compulsório março | 17.500 Bradesco prime 12x 2066 | 6.000 nubank PJ 6x 1600 | 5.000 promissórias 7x 1.000 | 17500+6000+5000=28.500 Empréstimo para cobrir cartões e empréstimos"'
     });
 
@@ -707,12 +885,126 @@ function extractVerifiedRenegotiationsAndOmittedAmortizations(msgs = []) {
       formulaFechamento: 'Base rolada R$ 28.500,00 (sem dinheiro novo — chat 03/04/2026) | Cobrado em parcelas R$ 41.400,00 → Sobretaxa de rolagem: R$ 12.900,00',
       statusAmortizacao: 'NAO_FEITA_OMITIDA',
       calculoVerificado: true,
+      cronogramaPagamentosAntes: cronoCompulsorio,
+      provasAudiosChat: provasCompulsorio,
       explicacaoDetalhada: 'Rolagem de R$ 28.500,00 de faturas/parcelas de fev–mar/2026 convertida por Estela (chat 03/04/2026 12:05) em 3 contratos novos (Bradesco Prime 12x R$ 2.066,66 + NuPJ 6x R$ 1.600 + Promissórias 7x R$ 1.000 = R$ 41.400,00), adicionando R$ 12.900,00 de encargos sobre dívida rolada sem entrega de dinheiro novo à Rozy.',
       evidenciaLiteral: '[03/04/2026 12:05] Estela: "17500+6000+5000=28.500 Empréstimo para cobrir cartões e empréstimos"'
     });
   }
 
-  return { renegotiations, omittedAmortizations };
+  // ── CONFISSÕES LITERAIS DA PRÓPRIA ESTELA SOBRE AMORTIZAÇÕES PROMETIDAS × NÃO FEITAS (ÁUDIOS GROQ & CHAT 2024–2026) ──
+  const confissoesAmortizacaoOmitida = [
+    {
+      id: 'conf-2024-07-12-54x',
+      dataBr: '12/07/2024',
+      fonte: 'Áudio Transcrito (PTT-20240712-WA0286 e WA0287)',
+      autor: 'Estela',
+      categoria: 'PROMESSA_AMORTIZACAO_100_DESCONTO',
+      titulo: 'Confessa dividir empréstimo em 54x e promete amortizar repassando 100% do desconto do banco',
+      trechoLiteral: '"É porque eu dividi em 54 vezes, que era o mínimo, né? Aí eu vou amortizando. Como você vai me dar 2 mil por mês, aí eu amortizo uma parte, pago a parcela do mês com outra parte, tiro o meu lucro da outra parte... Aí quando você quiser amortizar mais, aí eu tiro do meu lucro e tiro do juros 100% do banco."',
+      impactoPericial: 'Estabelece o pacto explícito de que o excedente mensal pago por Rozy deveria amortizar as últimas parcelas com desconto bancário integral — promessa descumprida nas 10 renegociações (R$ 400,00 de desconto em R$ 300.812,00 cobrados).'
+    },
+    {
+      id: 'conf-2025-02-27-pacote4',
+      dataBr: '27/02/2025',
+      fonte: 'Chat + Áudios Transcritos (PTT-20250227-WA0239 e WA0241)',
+      autor: 'Estela',
+      categoria: 'ROLAGEM_SEM_DESCONTO_4_CONTRATOS',
+      titulo: 'Confirma em áudio a renovação simultânea de 4 contratos (Nubank, Pan, BB, Sofisa) com R$ 0,00 de abatimento',
+      trechoLiteral: 'Nubank: 5x R$ 2.575 (= R$ 12.875) → 10x R$ 1.300 (R$ 13.000) | Pan: 6x R$ 2.500 (= R$ 15.000) → 10x R$ 1.550 (R$ 15.500) | BB 3 contratos (R$ 5.800/mês) → 7x R$ 3.200 → 7x R$ 2.150 (R$ 21.450) | Sofisa: 7x R$ 1.700 (= R$ 11.900) → 10x R$ 1.300 (R$ 13.000).',
+      impactoPericial: 'Comprova a rolagem integral das parcelas futuras cheias (com juros embutidos) sem 1 centavo de desconto nos 4 contratos simultaneamente (+R$ 60.450,00 cobrados sobre R$ 2.500,00 de saldo principal real remanescente).'
+    },
+    {
+      id: 'conf-2025-03-25-sem-juros',
+      dataBr: '25/03/2025',
+      fonte: 'Áudio Transcrito (PTT-20250325-WA0203)',
+      autor: 'Estela',
+      categoria: 'PROMESSA_AMORTIZACAO_SEM_JUROS',
+      titulo: 'Afirma cobrar parcela "certinha sem juros" e repassar todo desconto na amortização',
+      trechoLiteral: '"eu sempre jogo pra mais pra não dar erro mas eu sempre, se você for amortizar eu te cobro o valor certinho da parcela sem juros, sem nada e qualquer desconto que tem aqui eu te aviso."',
+      impactoPericial: 'Confissão direta de que inflava as estimativas ("jogo pra mais") sob o compromisso expresso de descontar 100% dos juros nas amortizações.'
+    },
+    {
+      id: 'conf-2025-09-04-jhony',
+      dataBr: '04/09/2025',
+      fonte: 'Chat (10:14) + Áudio Transcrito (PTT-20250904-WA0250)',
+      autor: 'Estela',
+      categoria: 'AMORTIZACAO_INFIMA_JHONY',
+      titulo: 'Garante "Amortiza sim" e "últimas parcelas menos de R$ 100", mas dá só R$ 400 de desconto no Jhony 50k',
+      trechoLiteral: '[Chat 10:14] "Amortiza sim" | [Áudio WA0250] "As últimas parcelas é baratíssimo. Acho que é menos de 100 reais."',
+      impactoPericial: 'No mesmo dia em que afirmou isso, sobre o Jhony R$ 50.000 (com 5/11 = R$ 32.750,00 já pagos), Estela abateu apenas R$ 400,00 (R$ 50.000 → R$ 49.600) e ainda deixou sumir R$ 900,00 na soma (49.600 + 32.500 + 17.000 = R$ 99.100 vs R$ 100.000 cobrados).'
+    },
+    {
+      id: 'conf-2026-01-22-desconto-banco',
+      dataBr: '22/01/2026',
+      fonte: 'Áudios Transcritos (PTT-20260122-WA0629 e WA0663)',
+      autor: 'Estela',
+      categoria: 'PROVA_DESCONTO_REAL_BANCO',
+      titulo: 'Comprova em áudio que os descontos bancários de amortização chegam a ~38%–45% por parcela',
+      trechoLiteral: '"duas parcelas você ganha R$ 1.200 e pouco de desconto... uma parcela de R$ 1.280 tem desconto de R$ 483."',
+      impactoPericial: 'Prova material da magnitude dos descontos que o banco concede nas amortizações antecipadas e que nunca foram creditados à Rozy.'
+    },
+    {
+      id: 'conf-2026-03-03-1969',
+      dataBr: '03/03/2026',
+      fonte: 'Chat (19:29) + Print (IMG-20260303-WA1014.jpg) + Áudios (WA0857 e WA0866)',
+      autor: 'Estela',
+      categoria: 'CONFISSAO_RETENCAO_SEM_AMORTIZAR',
+      titulo: 'Confessa por escrito, print e áudio ter retido R$ 1.969,00 pagos por Rozy sem amortizar',
+      trechoLiteral: '"paguei 1969 dos seus pagamentos pra ajudar na parcela, ai nao amortizei pq nao entrou então faltaria 2790+2700+3640=9130 | 9130-1969=7161,00"',
+      impactoPericial: 'Na mesma noite (19:49) unificou os 3 contratos BB (R$ 25.780,00 restantes) em 10x R$ 2.700 (= R$ 27.000,00) sem descontar os R$ 1.969,00 confessados (+R$ 3.189,00 extras até na conta própria dela).'
+    },
+    {
+      id: 'conf-2026-04-05-36150',
+      dataBr: '05/04/2026',
+      fonte: 'Chat (12:30–12:31) + Print (IMG-20260405-WA0263.jpg)',
+      autor: 'Estela',
+      categoria: 'CONFISSAO_DESCONTOS_E_ERRO_ARITMETICO',
+      titulo: 'Admite R$ 36.150,00 de descontos de amortização/quitação no BB e erra a própria conta em +R$ 2.000 contra Rozy',
+      trechoLiteral: 'Na simulação enviada por Estela em 05/04/2026, escreveu "Emprestimo BB amortizar emprestimo" nos 3 contratos BB e listou R$ 36.150,00 de descontos (Total R$ 263.100,00 − Descontos R$ 36.150,00 = R$ 226.950,00, mas somou R$ 228.950,00 / R$ 228.980,00!).',
+      impactoPericial: 'Além de confirmar por escrito o direito aos descontos de amortização, Estela lançou R$ 2.000,00 de desconto na linha "Direto Stella R$ 34.000" porém deixou o valor a quitar em R$ 34.000 em vez de R$ 32.000 (+R$ 2.000,00 de erro aritmético contra Rozy).'
+    },
+    {
+      id: 'conf-2026-11-18-70x-nao-amortizei',
+      dataBr: '18/11/2026',
+      fonte: 'Áudio Transcrito (PTT-20261118-WA0061 — Confissão Integral)',
+      autor: 'Estela',
+      categoria: 'CONFISSAO_DEFINITIVA_NAO_AMORTIZACAO',
+      titulo: 'Confissão definitiva em áudio: parcelava BB em 70x com terceiros e NÃO amortizou as parcelas da Rozy o ano inteiro',
+      trechoLiteral: '"eu parcelava em 70 vezes, mas cobrava o valor que dava pra pagar a parcela e o final... eu não paguei nesses meses, desses anos, ou desse ano, porque eu fui dando prioridade... Vai ficar só a sua parte lá pra pagar porque eu não amortizei as últimas... E a parcela sem desconto porque eu não tô amortizando então não tá perdendo juros."',
+      impactoPericial: 'Prova cabal e irrefutável: Rozy pagava mensalmente parcelas infladas para amortizar o fim dos contratos BB (em 70x divididos com Suna e Brenda), porém Estela desviou os recursos para outras prioridades, não amortizou as últimas parcelas e manteve a cobrança cheia sem desconto.'
+    }
+  ];
+
+  // Verificação contábil automática das 10 renegociações (cada linha e o total geral devem fechar com diferença R$ 0,00!)
+  const somaOrigem = round2(omittedAmortizations.reduce((s, o) => s + Number(o.valorTotalOrigemPrincipal || 0), 0));
+  const somaPagoAntes = round2(omittedAmortizations.reduce((s, o) => s + Number(o.valorJaPagoAntes || 0), 0));
+  const somaSaldoDevido = round2(omittedAmortizations.reduce((s, o) => s + Number(o.saldoNominalCorreto || 0), 0));
+  const somaCobrado = round2(omittedAmortizations.reduce((s, o) => s + Number(o.saldoCobradoEstela || 0), 0));
+  const somaDescontoDado = round2(omittedAmortizations.reduce((s, o) => s + Number(o.amortizacaoEfetuada || 0), 0));
+  const somaIndevido = round2(omittedAmortizations.reduce((s, o) => s + Number(o.valorCobradoIndevido || 0), 0));
+  const diffTotalReneg = round2(Math.abs(round2(somaCobrado - somaSaldoDevido) - somaIndevido));
+  const linhasInconsistentes = omittedAmortizations.filter(o => {
+    const expectedSaldo = round2(Math.max(0, Number(o.valorTotalOrigemPrincipal || 0) - Number(o.valorJaPagoAntes || 0)));
+    const expectedIndev = round2(Number(o.saldoCobradoEstela || 0) - expectedSaldo);
+    return Math.abs(expectedSaldo - Number(o.saldoNominalCorreto || 0)) > 0.01 || Math.abs(expectedIndev - Number(o.valorCobradoIndevido || 0)) > 0.01;
+  }).length;
+
+  const resumoAuditoriaAmortizacoes = {
+    qtdRenegociacoesAuditadas: renegotiations.length,
+    todasLinhasFechamZeroDiferenca: diffTotalReneg <= 0.01 && linhasInconsistentes === 0,
+    linhasInconsistentes,
+    somaOrigemPrincipal: somaOrigem,
+    somaJaPagoAntes: somaPagoAntes,
+    somaSaldoRealDevido: somaSaldoDevido,
+    somaCobradoEstela: somaCobrado,
+    somaDescontoEfetivamenteDadoEstela: somaDescontoDado,
+    somaCobradoIndevido: somaIndevido,
+    diferencaFechamentoGlobal: diffTotalReneg,
+    qtdConfissoesAudiosChat: confissoesAmortizacaoOmitida.length
+  };
+
+  return { renegotiations, omittedAmortizations, confissoesAmortizacaoOmitida, resumoAuditoriaAmortizacoes };
 }
 
 /**
@@ -728,7 +1020,12 @@ export function buildAnnualForensicDossier({
   allPaymentMethodsAudit = null
 } = {}) {
   const msgs = normalizeDialog(fullDialog);
-  const { renegotiations, omittedAmortizations } = extractVerifiedRenegotiationsAndOmittedAmortizations(msgs);
+  const {
+    renegotiations,
+    omittedAmortizations,
+    confissoesAmortizacaoOmitida,
+    resumoAuditoriaAmortizacoes
+  } = extractVerifiedRenegotiationsAndOmittedAmortizations(msgs);
 
   // 1. Mapeia TODOS os pagamentos (comprovantes bancários + confirmados por Estela em texto/áudio) com explicação centavo a centavo
   const unifiedPayments = [];
@@ -1373,6 +1670,15 @@ export function buildAnnualForensicDossier({
         valorImpacto: 0.00
       },
       {
+        dataBr: '05/04/2026',
+        fonte: 'Chat WhatsApp + Print (IMG-20260405-WA0263.jpg)',
+        contrato: 'Simulação de Quitação da Estela (Descontos R$ 36.150,00 + Erro Aritmético +R$ 2.000,00)',
+        tipo: 'CONFISSAO_DESCONTO_E_ERRO_CONTA',
+        detalhe: 'Em sua própria simulação de quitação, Estela escreveu "Emprestimo BB amortizar emprestimo" nos 3 contratos BB e admitiu R$ 36.150,00 de descontos de amortização/quitação (Total R$ 263.100 − R$ 36.150 = R$ 226.950), mas somou R$ 228.950 / R$ 228.980 deixando de subtrair os R$ 2.000 de desconto do "Direto Stella R$ 34.000".',
+        evidenciaLiteral: '[05/04/2026 12:30–12:31] IMG-20260405-WA0263.jpg: "263.100,00 − 36.150,00 = 228.950,00" (erro aritmético de +R$ 2.000,00 contra Rozy!).',
+        valorImpacto: 2000.00
+      },
+      {
         dataBr: '03/10 e 07/11/2026',
         fonte: 'Chat WhatsApp + Áudio',
         contrato: 'Recobrança Nubank PJ (2/6 R$ 1.600 após 6/6 em 16/09/2026)',
@@ -1380,6 +1686,15 @@ export function buildAnnualForensicDossier({
         detalhe: 'Em 16/09/2026 (13:15) Estela marcou o Empréstimo Nubank PJ como encerrado na última parcela ("6/6 R$ 1.600"), mas já em 03/10/2026 (05:16) e no áudio de 07/11/2026 (13:06) voltou a cobrar "2/6 R$ 1.600".',
         evidenciaLiteral: '[16/09/2026 13:15] "Nubank PJ 1.600 6/6" vs [03/10/2026 05:16] + [07/11/2026 13:06 Áudio Estela] recobrando parcela 2/6 de R$ 1.600.',
         valorImpacto: 1600.00
+      },
+      {
+        dataBr: '18/11/2026',
+        fonte: 'Áudio Transcrito (PTT-20261118-WA0061)',
+        contrato: 'Confissão Definitiva de Não Amortização dos Empréstimos BB (70x)',
+        tipo: 'CONFISSAO_DEFINITIVA_NAO_AMORTIZACAO',
+        detalhe: 'Em áudio gravado, Estela confessou integralmente que parcelava os empréstimos do Banco do Brasil em 70x divididos com terceiros (Suna, Brenda), cobrava parcelas infladas de Rozy prometendo amortizar as finais com desconto, e passou o ano inteiro SEM amortizar.',
+        evidenciaLiteral: '[18/11/2026 Áudio Estela PTT-20261118-WA0061]: "eu parcelava em 70 vezes... eu não paguei nesses meses... Vai ficar só a sua parte lá pra pagar porque eu não amortizei as últimas... E a parcela sem desconto porque eu não tô amortizando."',
+        valorImpacto: 0.00
       }
     ],
     pagamentosMensais2026: (y2026Obj?.months || []).map(m => ({
@@ -1409,6 +1724,8 @@ export function buildAnnualForensicDossier({
     dailyLedger,
     allRenegotiations: renegotiations,
     allOmittedAmortizations: omittedAmortizations,
+    confissoesAmortizacaoOmitida,
+    resumoAuditoriaAmortizacoes,
     audit2026Summary,
     totals: {
       qtdAnos: years.length,

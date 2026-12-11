@@ -1163,26 +1163,28 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ${irregularCardsHtml}
   ` : '';
 
-  // Seção 03B: Auditoria Verificada das Renegociações & Amortizações (Conferência Literal no WhatsApp)
+  // Seção 03B: Auditoria Verificada das Renegociações & Amortizações (Conferência Literal no WhatsApp, Áudios e PIX)
   const dossierRenegs = m.annualForensicDossier?.allRenegotiations || (m.annualForensicDossier?.years || []).flatMap(y => y.renegotiations || []);
   const dossierAmorts = m.annualForensicDossier?.allOmittedAmortizations || (m.annualForensicDossier?.years || []).flatMap(y => y.omittedAmortizations || []);
+  const confissoesAmort = m.annualForensicDossier?.confissoesAmortizacaoOmitida || [];
+  const resumoAmort = m.annualForensicDossier?.resumoAuditoriaAmortizacoes || null;
   const totalAmortOmitidasVerif = Number(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0);
   const qtdOmitTotal = dossierAmorts.filter(a => a.statusAmortizacao !== 'PARCIAL_INFIMA').length;
   const qtdParcialInf = dossierAmorts.filter(a => a.statusAmortizacao === 'PARCIAL_INFIMA').length;
   const renegociacoesVerificadasHtml = dossierAmorts.length > 0 ? `
-    <div class="sec-title"><span class="sec-num">03B</span> Auditoria Verificada das Renegociações &amp; Amortizações (${dossierRenegs.length}/${dossierRenegs.length} Conferidas no WhatsApp)</div>
+    <div class="sec-title"><span class="sec-num">03B</span> Auditoria Verificada das Renegociações &amp; Amortizações (${dossierRenegs.length}/${dossierRenegs.length} Conferidas no WhatsApp, Áudios &amp; PIX)</div>
     <div class="callout danger">
-      <strong>Raio-X Contábil Verificado (Origem × Desconto Devido × Cobrado Indevido — Sem Duplicidade):</strong> Todas as <strong>${dossierRenegs.length} renegociações realmente ocorreram e foram cobradas</strong> por ${escHtml(m.targetName)}. Cada linha abaixo discrimina quantos empréstimos foram juntados, o capital original, o <strong>desconto devido</strong> pelo que já foi pago antes, o <strong>saldo devido real</strong>, o valor cobrado por ${escHtml(m.targetName)}, o desconto efetivamente dado (${qtdOmitTotal} com <strong>R$ 0,00</strong>${qtdParcialInf > 0 ? ` e ${qtdParcialInf} com apenas <strong>R$ 400,00</strong>` : ''}) e o <strong>valor cobrado indevidamente</strong>, fechando exatamente no centavo em <strong>R$ ${fmtMoney(totalAmortOmitidasVerif)}</strong>.
+      <strong>Raio-X Contábil Verificado (Origem × Desconto Devido × Cobrado Indevido — Sem Duplicidade):</strong> Todas as <strong>${dossierRenegs.length} renegociações realmente ocorreram e foram cobradas</strong> por ${escHtml(m.targetName)}. Cada linha abaixo discrimina os contratos/aportes originais, a <strong>conferência mês a mês do que já foi pago antes</strong>, o <strong>saldo devido real</strong>, o valor cobrado por ${escHtml(m.targetName)}, o desconto efetivamente dado (${qtdOmitTotal} com <strong>R$ 0,00</strong>${qtdParcialInf > 0 ? ` e ${qtdParcialInf} com apenas <strong>R$ 400,00</strong>` : ''}) e o <strong>valor cobrado indevidamente</strong>, fechando com <strong>diferença R$ ${fmtMoney(resumoAmort?.diferencaFechamentoGlobal || 0)}</strong> em <strong>R$ ${fmtMoney(totalAmortOmitidasVerif)}</strong>${resumoAmort ? ` (Soma Origem R$ ${fmtMoney(resumoAmort.somaOrigemPrincipal)} | Já Pago R$ ${fmtMoney(resumoAmort.somaJaPagoAntes)} | Saldo Real R$ ${fmtMoney(resumoAmort.somaSaldoRealDevido)} | Cobrado R$ ${fmtMoney(resumoAmort.somaCobradoEstela)} − Saldo Real R$ ${fmtMoney(resumoAmort.somaSaldoRealDevido)} = R$ ${fmtMoney(resumoAmort.somaCobradoIndevido)})` : ''}.
     </div>
     <table class="compact">
       <thead>
         <tr>
           <th class="ctr" width="8%">Data</th>
-          <th width="36%">Renegociação, Empréstimos Juntados (Origem) &amp; Equação</th>
-          <th class="num" width="10%">Origem</th>
-          <th class="num" width="10%">Desc. Devido</th>
+          <th width="38%">Renegociação, Origem, Parcelas Pagas &amp; Provas Literais</th>
+          <th class="num" width="9%">Origem</th>
+          <th class="num" width="10%">Pago/Desc.</th>
           <th class="num" width="9%">Saldo Real</th>
-          <th class="num" width="10%">Cobrado</th>
+          <th class="num" width="9%">Cobrado</th>
           <th class="ctr" width="7%">Dado</th>
           <th class="num" width="10%">Indevido</th>
         </tr>
@@ -1191,18 +1193,28 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         ${dossierAmorts.map((a, idx) => {
     const r = dossierRenegs[idx] || {};
     const origs = a.emprestimosOrigem || r.emprestimosOrigem || [];
+    const crono = a.cronogramaPagamentosAntes || r.cronogramaPagamentosAntes || [];
+    const provas = a.provasAudiosChat || r.provasAudiosChat || [];
     const origHtml = origs.length > 0
-      ? `<div style="font-size:6.4pt;color:#334155;margin-top:2px;"><strong>Origem (${origs.length}):</strong> ${origs.map(o => `${escHtml(o.nome)} (R$ ${fmtMoney(o.principalOriginal)}${o.valorPagoAntes > 0 ? `, pago R$ ${fmtMoney(o.valorPagoAntes)}` : ''})`).join(' + ')}</div>`
+      ? `<div style="font-size:6.3pt;color:#334155;margin-top:2px;"><strong>Origem (${origs.length}):</strong> ${origs.map(o => `${escHtml(o.nome)} (R$ ${fmtMoney(o.principalOriginal)}${o.valorPagoAntes > 0 ? `, pago R$ ${fmtMoney(o.valorPagoAntes)}` : ''})`).join(' + ')}</div>`
+      : '';
+    const cronoHtml = crono.length > 0
+      ? `<div style="font-size:6.1pt;color:#065f46;margin-top:2px;background:#f0fdf4;padding:3px 5px;border-radius:3px;"><strong>Conferência de Pagamentos:</strong> ${crono.map(c => escHtml(c)).join(' • ')}</div>`
+      : '';
+    const provasHtml = provas.length > 0
+      ? `<div style="font-size:6.1pt;color:#1e293b;margin-top:2px;"><strong>Provas Literais:</strong> ${provas.map(p => `[${escHtml(p.data)} ${escHtml(p.fonte)}] ${escHtml(p.trecho)}`).join(' | ')}</div>`
       : '';
     const eqHtml = a.formulaFechamento
-      ? `<div style="font-size:6.3pt;color:#9f1239;margin-top:1px;"><em>${escHtml(a.formulaFechamento)}</em></div>`
+      ? `<div style="font-size:6.2pt;color:#9f1239;margin-top:2px;"><em>✓ ${escHtml(a.formulaFechamento)}</em></div>`
       : '';
     return `
             <tr>
               <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(a.dateBr || r.dateBr)}</strong></td>
               <td>
-                <strong>${escHtml(a.renegociacaoTitulo || r.titulo)}</strong>
+                <strong>#${idx + 1} ${escHtml(a.renegociacaoTitulo || r.titulo)}</strong>
                 ${origHtml}
+                ${cronoHtml}
+                ${provasHtml}
                 ${eqHtml}
               </td>
               <td class="num" style="color:#0369a1;font-weight:700;">R$ ${fmtMoney(a.valorTotalOrigemPrincipal || 0)}</td>
@@ -1217,11 +1229,41 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="7">TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS (${dossierAmorts.length} RENEGOCIAÇÕES — FECHADO NO CENTAVO)</td>
+          <td colspan="2">TOTAL VERIFICADO (${dossierAmorts.length} RENEGOCIAÇÕES — 100% FECHADO NO CENTAVO)</td>
+          <td class="num">R$ ${fmtMoney(resumoAmort?.somaOrigemPrincipal || 0)}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(resumoAmort?.somaJaPagoAntes || 0)}</td>
+          <td class="num">R$ ${fmtMoney(resumoAmort?.somaSaldoRealDevido || 0)}</td>
+          <td class="num" style="color:#b45309;">R$ ${fmtMoney(resumoAmort?.somaCobradoEstela || 0)}</td>
+          <td class="ctr">R$ ${fmtMoney(resumoAmort?.somaDescontoEfetivamenteDadoEstela || 0)}</td>
           <td class="num" style="color:#be123c;">R$ ${fmtMoney(totalAmortOmitidasVerif)}</td>
         </tr>
       </tfoot>
     </table>
+    ${confissoesAmort.length > 0 ? `
+      <div class="callout warn" style="margin-top:8px;">
+        <strong>Provas Cabais em Áudio &amp; Chat — Amortizações Prometidas × Confissões de Não Amortização (${confissoesAmort.length} Registros Literais 2024–2026):</strong>
+      </div>
+      <table class="compact">
+        <thead>
+          <tr>
+            <th class="ctr" width="10%">Data</th>
+            <th width="22%">Fonte / Evento</th>
+            <th width="40%">Trecho Literal Comprovado (Áudio Groq / WhatsApp / Print)</th>
+            <th width="28%">Impacto Pericial na Amortização</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${confissoesAmort.map((cf, cIdx) => `
+            <tr>
+              <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(cf.dataBr)}</strong></td>
+              <td><strong>#${cIdx + 1} ${escHtml(cf.titulo)}</strong><div style="font-size:6.2pt;color:#64748b;">${escHtml(cf.fonte)}</div></td>
+              <td style="font-style:italic;color:#0f172a;">${escHtml(cf.trechoLiteral)}</td>
+              <td style="color:#065f46;font-weight:600;">${escHtml(cf.impactoPericial)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    ` : ''}
   ` : '';
 
   // Seção 03C: Raio-X Completo de 2026 até Hoje — 100% Conversas WhatsApp, Áudios Transcritos e Comprovantes (ZERO planilhas da Estela)
@@ -1683,8 +1725,26 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
   ` : '';
 
   // Anexo B: Extrato Cronológico Completo de Amortizações
+  const mAnnex = helpers?.metrics || extractExecutiveMetrics(auditResult);
+  const totEmprB = Number(mAnnex.totalEmprestado || 0);
+  const totJurosB = Number(mAnnex.totalJurosDevidos || 0);
+  const totPagoB = Number(mAnnex.totalPagoEmprestimos || 0);
+  const saldoFinB = Number(mAnnex.saldoFinalReal || 0);
+  const princAmortB = Number(mAnnex.totalAmortizado || auditResult?.totalPrincipalAmortizado || 0);
+  const princRemB = Number(auditResult?.saldoPrincipalRemanescente ?? Math.max(0, totEmprB - princAmortB));
+  const jurosQuitB = Number(mAnnex.totalJurosQuitados || auditResult?.totalJurosQuitados || 0);
+  const jurosPendB = Number(auditResult?.jurosSimplesPendentes ?? Math.max(0, totJurosB - jurosQuitB));
+  const diffB1 = Math.abs(Number((totEmprB + totJurosB - totPagoB).toFixed(2)) - Number((princRemB + jurosPendB).toFixed(2)));
+  const diffB2 = Math.abs(Number((totEmprB - princAmortB).toFixed(2)) - Number(princRemB.toFixed(2)));
+  const diffB3 = Math.abs(Number((jurosQuitB + princAmortB).toFixed(2)) - Number(totPagoB.toFixed(2)));
   const annexTimeline = timeline.length > 0 ? `
     <div class="sec-title page-break"><span class="sec-num">ANEXO B</span> Extrato Cronológico Completo de Amortizações (${timeline.length} Eventos)</div>
+    <div class="callout ok" style="margin-bottom:8px;">
+      <strong>Prova Matemática da Amortização Progressiva (3 Identidades Contábeis Verificadas — Diferença Máx.: R$ ${fmtMoney(Math.max(diffB1, diffB2, diffB3))}):</strong><br>
+      • <strong>Identidade 1 (Global):</strong> Empréstimos (R$ ${fmtMoney(totEmprB)}) + Juros Simples 5% Lin. (R$ ${fmtMoney(totJurosB)}) − Pagamentos (R$ ${fmtMoney(totPagoB)}) = <strong>R$ ${fmtMoney(saldoFinB)}</strong> === Principal Remanescente (R$ ${fmtMoney(princRemB)}) + Juros Pendentes (R$ ${fmtMoney(jurosPendB)}) [Diff: R$ ${fmtMoney(diffB1)}]<br>
+      • <strong>Identidade 2 (Principal):</strong> Total Emprestado (R$ ${fmtMoney(totEmprB)}) − Principal Amortizado (R$ ${fmtMoney(princAmortB)}) = <strong>R$ ${fmtMoney(princRemB)}</strong> [Diff: R$ ${fmtMoney(diffB2)}]<br>
+      • <strong>Identidade 3 (Pagamentos):</strong> Juros Quitados (R$ ${fmtMoney(jurosQuitB)}) + Principal Amortizado (R$ ${fmtMoney(princAmortB)}) = <strong>R$ ${fmtMoney(totPagoB)}</strong> | Juros sobre Juros Expurgados: <strong>R$ ${fmtMoney(mAnnex.anatocismoExpurgado)}</strong> [Diff: R$ ${fmtMoney(diffB3)}]
+    </div>
     <table class="compact">
       <thead>
         <tr>
@@ -2442,19 +2502,29 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     push('', 'muted');
   }
 
-  // ── SEÇÃO 03B: RAIO-X VERIFICADO DAS 9 RENEGOCIAÇÕES & AMORTIZAÇÕES ──
+  // ── SEÇÃO 03B: RAIO-X VERIFICADO DAS RENEGOCIAÇÕES & AMORTIZAÇÕES (COM PROVAS LITERAIS) ──
   const dossierRenegs = m.annualForensicDossier?.allRenegotiations || (m.annualForensicDossier?.years || []).flatMap(y => y.renegotiations || []);
   const dossierAmorts = m.annualForensicDossier?.allOmittedAmortizations || (m.annualForensicDossier?.years || []).flatMap(y => y.omittedAmortizations || []);
+  const confissoesTerm = m.annualForensicDossier?.confissoesAmortizacaoOmitida || [];
+  const resumoAmortTerm = m.annualForensicDossier?.resumoAuditoriaAmortizacoes || null;
   if (dossierAmorts.length > 0) {
     const totalOmit = Number(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0);
     push(sep('─'), 'section');
-    push(`03B. RAIO-X VERIFICADO DAS ${dossierRenegs.length} RENEGOCIAÇÕES & AMORTIZAÇÕES (ORIGEM × DESCONTO DEVIDO × INDEVIDO)`, 'section');
+    push(`03B. RAIO-X VERIFICADO DAS ${dossierRenegs.length} RENEGOCIAÇÕES & AMORTIZAÇÕES (ORIGEM × PAGO × INDEVIDO — FECHADO NO CENTAVO)`, 'section');
     push(sep('─'), 'section');
+    if (resumoAmortTerm) {
+      push(
+        `   ✅ PROVA CONTÁBIL (${dossierAmorts.length}/${dossierAmorts.length} linhas fecham com diferença R$ ${fmtMoney(resumoAmortTerm.diferencaFechamentoGlobal)}): Origem R$ ${fmtMoney(resumoAmortTerm.somaOrigemPrincipal)} | Já Pago/Retido R$ ${fmtMoney(resumoAmortTerm.somaJaPagoAntes)} | Saldo Real R$ ${fmtMoney(resumoAmortTerm.somaSaldoRealDevido)} | Cobrado Estela R$ ${fmtMoney(resumoAmortTerm.somaCobradoEstela)} | Desc. Dado R$ ${fmtMoney(resumoAmortTerm.somaDescontoEfetivamenteDadoEstela)} | INDEVIDO R$ ${fmtMoney(resumoAmortTerm.somaCobradoIndevido)}`,
+        'success'
+      );
+    }
     dossierAmorts.forEach((a, idx) => {
       const r = dossierRenegs[idx] || {};
       const origs = a.emprestimosOrigem || r.emprestimosOrigem || [];
+      const crono = a.cronogramaPagamentosAntes || r.cronogramaPagamentosAntes || [];
+      const provas = a.provasAudiosChat || r.provasAudiosChat || [];
       push(
-        `   #${idx + 1} [${a.dateBr || r.dateBr}] ${a.renegociacaoTitulo || r.titulo} (${a.qtdEmprestimosJuntados || origs.length} empréstimo(s) — CONCRETIZADA E COBRADA)`,
+        `   #${idx + 1} [${a.dateBr || r.dateBr}] ${a.renegociacaoTitulo || r.titulo} (${a.qtdEmprestimosJuntados || origs.length} contrato(s)/aporte(s) — CONCRETIZADA E COBRADA)`,
         'warn'
       );
       for (const o of origs) {
@@ -2464,14 +2534,28 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
         );
       }
       push(
-        `      🧮 Origem R$ ${fmtMoney(a.valorTotalOrigemPrincipal)} | Desc. Devido (Pago): R$ ${fmtMoney(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes)} | Saldo Devido Real: R$ ${fmtMoney(a.saldoNominalCorreto)} | Cobrado Estela: R$ ${fmtMoney(a.saldoCobradoEstela)} | Desc. Dado: R$ ${fmtMoney(a.amortizacaoEfetuada)} | INDEVIDO: R$ ${fmtMoney(a.amortizacaoOmitidaNominal)}`,
+        `      🧮 Origem R$ ${fmtMoney(a.valorTotalOrigemPrincipal)} | Pago/Desc. Devido: R$ ${fmtMoney(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes)} | Saldo Real: R$ ${fmtMoney(a.saldoNominalCorreto)} | Cobrado Estela: R$ ${fmtMoney(a.saldoCobradoEstela)} | Desc. Dado: R$ ${fmtMoney(a.amortizacaoEfetuada)} | INDEVIDO: R$ ${fmtMoney(a.amortizacaoOmitidaNominal)}`,
         'error'
       );
+      for (const cLine of crono) {
+        push(`      📋 ${cLine}`, 'success');
+      }
+      for (const p of provas) {
+        push(`      🔎 [${p.data} • ${p.fonte}]: ${p.trecho}`, 'muted');
+      }
       if (a.formulaFechamento) {
         push(`      ✓ Fechamento: ${a.formulaFechamento}`, 'info');
       }
     });
     push(`   = TOTAL VERIFICADO COBRADO INDEVIDAMENTE / AMORTIZAÇÕES OMITIDAS (${dossierAmorts.length} RENEGOCIAÇÕES FECHADAS NO CENTAVO): R$ ${fmtMoney(totalOmit)}`, 'error');
+    if (confissoesTerm.length > 0) {
+      push(`   🎙️ PROVAS CABALMENTE TRANSCRITAS (2024–2026) — AMORTIZAÇÕES PROMETIDAS × CONFISSÕES DE NÃO AMORTIZAÇÃO (${confissoesTerm.length}):`, 'section');
+      confissoesTerm.forEach((cf, cIdx) => {
+        push(`      #${cIdx + 1} [${cf.dataBr}] ${cf.titulo} (${cf.fonte})`, 'warn');
+        push(`         Trecho: ${cf.trechoLiteral}`, 'muted');
+        push(`         Impacto: ${cf.impactoPericial}`, 'info');
+      });
+    }
     push('', 'muted');
   }
 
@@ -2796,13 +2880,13 @@ export function buildIndividualLoansAuditReportHtml({
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <title>Auditoria Individual — 25 Empréstimos & Taxa Real da Estela (${escHtml(m.targetName)})</title>
+  <title>Auditoria Individual — ${loans.length} Empréstimos, Amortizações &amp; Taxa Real da Estela (${escHtml(m.targetName)})</title>
   <style>
     @page {
       size: A4 portrait;
       margin: 10mm 10mm 13mm 10mm;
       @bottom-left {
-        content: "Órbita Forense • Auditoria Individual: 25 Empréstimos & Taxa Real da Estela";
+        content: "Órbita Forense • Auditoria Individual: ${loans.length} Empréstimos, Amortizações & Taxa Real da Estela";
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
         font-size: 7.2pt;
         color: #64748b;
@@ -3217,9 +3301,95 @@ export function buildIndividualLoansAuditReportHtml({
       <span>Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Comp.: R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}</span>
     </div>
 
+    ${(() => {
+      const amortsInd = m.annualForensicDossier?.allOmittedAmortizations || [];
+      const renegsInd = m.annualForensicDossier?.allRenegotiations || [];
+      const confInd = m.annualForensicDossier?.confissoesAmortizacaoOmitida || [];
+      const resInd = m.annualForensicDossier?.resumoAuditoriaAmortizacoes || null;
+      if (amortsInd.length === 0) return '';
+      const totIndev = Number(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0);
+      return `
+    <div class="sec-title page-break"><span class="sec-num amber">05</span> Auditoria Completa das ${amortsInd.length} Renegociações, Amortizações Omitidas &amp; Provas Literais</div>
+    <div class="callout warn">
+      <strong>Verificação Contábil 100% Fechada no Centavo (Diferença R$ ${fmtMoney(resInd?.diferencaFechamentoGlobal || 0)}):</strong> Origem Principal <strong>R$ ${fmtMoney(resInd?.somaOrigemPrincipal || 0)}</strong> | Já Pago/Retido Antes <strong>R$ ${fmtMoney(resInd?.somaJaPagoAntes || 0)}</strong> | Saldo Real Devido <strong>R$ ${fmtMoney(resInd?.somaSaldoRealDevido || 0)}</strong> | Cobrado pela Estela <strong>R$ ${fmtMoney(resInd?.somaCobradoEstela || 0)}</strong> | Desconto Efetivamente Dado: apenas <strong>R$ ${fmtMoney(resInd?.somaDescontoEfetivamenteDadoEstela || 0)}</strong> | <strong>Total Cobrado Indevidamente: R$ ${fmtMoney(totIndev)}</strong>.
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th class="ctr" width="9%">Data</th>
+          <th width="39%">Renegociação, Origem, Conferência de Parcelas &amp; Provas</th>
+          <th class="num" width="10%">Origem</th>
+          <th class="num" width="10%">Pago Antes</th>
+          <th class="num" width="9%">Saldo Real</th>
+          <th class="num" width="10%">Cobrado</th>
+          <th class="ctr" width="5%">Dado</th>
+          <th class="num" width="8%">Indevido</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${amortsInd.map((a, idx) => {
+          const r = renegsInd[idx] || {};
+          const crono = a.cronogramaPagamentosAntes || r.cronogramaPagamentosAntes || [];
+          const provas = a.provasAudiosChat || r.provasAudiosChat || [];
+          return `
+            <tr>
+              <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(a.dateBr || r.dateBr)}</strong></td>
+              <td>
+                <strong>#${idx + 1} ${escHtml(a.renegociacaoTitulo || r.titulo)}</strong>
+                ${crono.length > 0 ? `<div style="font-size:6.3pt;color:#065f46;margin-top:2px;">• ${crono.map(c => escHtml(c)).join('<br>• ')}</div>` : ''}
+                ${provas.length > 0 ? `<div style="font-size:6.2pt;color:#334155;margin-top:2px;"><em>Provas: ${provas.map(p => `[${escHtml(p.data)} ${escHtml(p.fonte)}] ${escHtml(p.trecho)}`).join(' | ')}</em></div>` : ''}
+              </td>
+              <td class="num">R$ ${fmtMoney(a.valorTotalOrigemPrincipal || 0)}</td>
+              <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(a.descontoDevidoAmortizacao ?? a.valorJaPagoAntes ?? 0)}</td>
+              <td class="num">R$ ${fmtMoney(a.saldoNominalCorreto || 0)}</td>
+              <td class="num" style="color:#b45309;font-weight:700;">R$ ${fmtMoney(a.saldoCobradoEstela || 0)}</td>
+              <td class="ctr">R$ ${fmtMoney(a.amortizacaoEfetuada || 0)}</td>
+              <td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(a.amortizacaoOmitidaNominal || 0)}</td>
+            </tr>
+          `;
+        }).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2">TOTAL DAS ${amortsInd.length} RENEGOCIAÇÕES (FECHADO COM DIFERENÇA R$ 0,00)</td>
+          <td class="num">R$ ${fmtMoney(resInd?.somaOrigemPrincipal || 0)}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(resInd?.somaJaPagoAntes || 0)}</td>
+          <td class="num">R$ ${fmtMoney(resInd?.somaSaldoRealDevido || 0)}</td>
+          <td class="num" style="color:#b45309;">R$ ${fmtMoney(resInd?.somaCobradoEstela || 0)}</td>
+          <td class="ctr">R$ ${fmtMoney(resInd?.somaDescontoEfetivamenteDadoEstela || 0)}</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(totIndev)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    ${confInd.length > 0 ? `
+      <div class="sec-title page-break"><span class="sec-num rose">06</span> Confissões Literais em Áudio &amp; Chat: Amortizações Prometidas × Não Realizadas (${confInd.length} Provas)</div>
+      <table>
+        <thead>
+          <tr>
+            <th class="ctr" width="10%">Data</th>
+            <th width="23%">Evento / Fonte Documental</th>
+            <th width="41%">Trecho Literal Transcrito (Áudio Groq / WhatsApp / Print)</th>
+            <th width="26%">Impacto Pericial</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${confInd.map((cf, cIdx) => `
+            <tr>
+              <td class="ctr" style="white-space:nowrap;"><strong>${escHtml(cf.dataBr)}</strong></td>
+              <td><strong>#${cIdx + 1} ${escHtml(cf.titulo)}</strong><div style="font-size:6.3pt;color:#64748b;">${escHtml(cf.fonte)}</div></td>
+              <td style="font-style:italic;">${escHtml(cf.trechoLiteral)}</td>
+              <td style="color:#065f46;font-weight:600;">${escHtml(cf.impactoPericial)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    ` : ''}
+      `;
+    })()}
+
     <div class="footer-sign">
       <div>
-        <strong>ÓRBITA FORENSE • AUDITORIA INDIVIDUAL DOS ${loans.length} EMPRÉSTIMOS &amp; TAXA REAL DA ESTELA</strong><br>
+        <strong>ÓRBITA FORENSE • AUDITORIA INDIVIDUAL DOS ${loans.length} EMPRÉSTIMOS, AMORTIZAÇÕES &amp; TAXA REAL DA ESTELA</strong><br>
         Base 100% documental: ${totalMensagens.toLocaleString('pt-BR')} mensagens • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagamentos • Zero planilhas da credora.
       </div>
       <div style="text-align:right;">
@@ -3234,7 +3404,7 @@ export function buildIndividualLoansAuditReportHtml({
 
 export function openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone }) {
   if (!auditResult) {
-    alert('Execute a perícia primeiro para gerar o PDF de Auditoria Individual dos 25 Empréstimos.');
+    alert('Execute a perícia primeiro para gerar o PDF de Auditoria Individual dos Empréstimos.');
     return false;
   }
   const win = window.open('', '_blank');

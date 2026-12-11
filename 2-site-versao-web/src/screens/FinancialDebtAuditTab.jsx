@@ -305,7 +305,7 @@ async function saveLastAuditReport(payload) {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
       store.put({
-        id: 'last_audit_result_v4_taxa_individual_composto',
+        id: 'last_audit_result_v5_amortizacoes_detalhadas',
         auditResult: cleanAudit,
         selectedContact: payload.selectedContact ? sanitizeAuditResultForStorage(payload.selectedContact) : null,
         excludeFivePercentInterest: Boolean(payload.excludeFivePercentInterest),
@@ -332,7 +332,7 @@ async function getLastAuditReport() {
     return new Promise((resolve) => {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
-      const req = store.get('last_audit_result_v4_taxa_individual_composto');
+      const req = store.get('last_audit_result_v5_amortizacoes_detalhadas');
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
     });
@@ -6877,7 +6877,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
   function exportIndividualLoansAuditToPdf() {
     const ok = openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone });
-    if (ok) addLog('📑 PDF Auditoria Individual (25 Empréstimos & Taxa Real da Estela) aberto para salvar!', 'success');
+    if (ok) addLog('📑 PDF Auditoria Individual (Empréstimos, Amortizações & Taxa Real da Estela) aberto para salvar!', 'success');
   }
 
   function exportAnnualDossierToWord() {
@@ -10900,9 +10900,9 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         cursor: 'pointer',
                         boxShadow: '0 4px 12px rgba(217, 119, 6, 0.35)'
                       }}
-                      title="Abrir e baixar PDF editorial dedicado: Auditoria Individual dos 25 Empréstimos & Taxa Real da Estela"
+                      title="Abrir e baixar PDF editorial dedicado: Auditoria Individual dos Empréstimos, Amortizações & Taxa Real da Estela"
                     >
-                      <span>📑</span> PDF 25 Empréstimos (Taxa Estela)
+                      <span>📑</span> PDF {auditResult?.realLoans?.length || 26} Empréstimos (Taxa Estela)
                     </button>
 
                     <button
