@@ -949,7 +949,7 @@ const VERIFIED_MIXED_AND_CONTEXT_DECOMPOSITIONS = {
   },
   '2025-10-27|4500.00': {
     cat: 'MISTO_DECOMPOSTO', emp: 2250.00, card: 2250.00, other: 0,
-    detail: 'Pagto dia 27 out/25 (vencimento 25 engloba empréstimos + cartões — rateado 50/50 sem lista explícita)',
+    detail: 'Pagamento dia 27 out/25 (vencimento 25 engloba empréstimos + cartões — rateado 50/50 sem lista explícita)',
     ev: '27/10 Adriel -> Stellamar R$ 4.500 (sem lista mensal explícita de out/25 dia 25 no texto)'
   },
   '2025-11-04|4000.00': {

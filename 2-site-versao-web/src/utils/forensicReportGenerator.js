@@ -91,6 +91,10 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   const parcelasEsticadasPrincipal = Number(nvbSummary.totalDiferencaIndevida || 0);
   const parcelasEsticadasJuros5 = Number(nvbSummary.totalJurosCompostos5pct ?? nvbSummary.totalJuros5pctLinear ?? 0);
   const parcelasEsticadasTotal = Number(nvbSummary.totalComJurosCompostos ?? nvbSummary.totalExpurgoComJuros5pct ?? (parcelasEsticadasPrincipal + parcelasEsticadasJuros5));
+  const parcelasEsticadasJuros5pctRef = Number(nvbSummary.totalJuros5pctRef ?? parcelasEsticadasJuros5);
+  const parcelasEsticadasTotal5pctRef = Number(nvbSummary.totalCom5pctRef ?? parcelasEsticadasTotal);
+  const taxaMediaEstelaPct = Number(nvbSummary.taxaMediaPonderadaEstelaPct ?? appliedMonthlyRatePct);
+  const useIndividualEstelaRate = Boolean(nvbSummary.useIndividualEstelaRate && !withoutFivePctInterest);
   const _todayNow = new Date();
   const _todayBrDefault = `${String(_todayNow.getDate()).padStart(2, '0')}/${String(_todayNow.getMonth() + 1).padStart(2, '0')}/${_todayNow.getFullYear()}`;
   const parcelasEsticadasRefBr = nvbSummary.dataReferenciaBr || _todayBrDefault;
@@ -261,6 +265,10 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     parcelasEsticadasPrincipal,
     parcelasEsticadasJuros5,
     parcelasEsticadasTotal,
+    parcelasEsticadasJuros5pctRef,
+    parcelasEsticadasTotal5pctRef,
+    taxaMediaEstelaPct,
+    useIndividualEstelaRate,
     parcelasEsticadasRefBr,
     annualForensicDossier,
     irregularContracts,
@@ -805,7 +813,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <tr style="background:#fff1f2;">
       <td><strong>COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais</strong></td>
       <td class="num" style="color:#be123c;"><strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong></td>
-      <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${m.withoutFivePctInterest ? ' nominal sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos 5% a.m. até ${escHtml(m.parcelasEsticadasRefBr)}`})</td>
+      <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${m.withoutFivePctInterest ? ' nominal sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos na taxa real individual da Estela — média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)} | Ref. 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}`})</td>
     </tr>
     <tr style="background:#fffbeb;">
       <td><strong>COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)</strong></td>
@@ -914,27 +922,26 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     </table>
   ` : '';
 
-  // Tabela "O Pulo do Gato" (Contratos com Parcelas Esticadas — Juros Compostos 5% a.m. parcela a parcela após última justa até hoje)
+  // Tabela de Parcelas Esticadas / Cobradas a Mais — Juros Compostos na Taxa Real Individual Cobrada pela Estela em cada Empréstimo
   const puloDoGatoHtml = m.irregularContracts.length > 0 ? `
-    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: Parcelas Esticadas / Pagas a Mais (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. Parcela a Parcela até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
+    <div class="sec-title"><span class="sec-num">03</span> Cobrança Indevida: Parcelas Esticadas / Pagas a Mais (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Taxa Real Individual da Estela — Média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)}`})</div>
     <div class="callout warn">
-      Foram auditados <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong>.${m.withoutFivePctInterest
-      ? ` No modo <strong>SEM OS 5% (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
-      : ` Aplicando <strong>JUROS COMPOSTOS (5% a.m. — juro sobre juro, parcela a parcela a partir do vencimento logo após a última parcela justa, acumulando mês a mês até ${escHtml(m.parcelasEsticadasRefBr)})</strong>, sem dobra, os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, elevando o total atualizado para <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>.`}
+      Foram auditados individualmente <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp/áudios, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong>.${m.withoutFivePctInterest
+      ? ` No modo <strong>SEM JUROS (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
+      : ` Em vez de aplicar uma taxa fixa de 5% a.m., cada contrato foi auditado individualmente para apurar a <strong>TAXA REAL MENSAL (TIR) efetivamente cobrada pela própria Estela naquele empréstimo</strong> (variando de 5,60% a 12,41% a.m.; média ponderada de <strong>${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.</strong>). Aplicando <strong>a mesma taxa real de cada contrato em juros compostos mês a mês</strong> sobre as parcelas cobradas após a quitação justa até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong>, os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, totalizando <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong> (referência comparativa a 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}).`}
     </div>
     <table class="compact">
       <thead>
         <tr>
           <th>#</th>
-          <th>Contrato / Cronograma das Parcelas Extras</th>
+          <th>Contrato, Provas Literais &amp; Cronograma das Parcelas Extras (Mês/Ano)</th>
+          <th class="ctr">Taxa Estela</th>
           <th class="ctr">Últ. Justa → 1ª Extra</th>
-          <th class="ctr">Pactuado</th>
-          <th class="ctr">Cobrado</th>
-          <th class="ctr">Extras</th>
-          ${!m.withoutFivePctInterest ? `<th class="ctr">Prazo até ${escHtml(m.parcelasEsticadasRefBr)}</th>` : ''}
+          <th class="ctr">Pactuado × Cobrado</th>
+          ${!m.withoutFivePctInterest ? `<th class="ctr">Prazo</th>` : ''}
           <th class="num">Indevido (R$)</th>
-          ${!m.withoutFivePctInterest ? `<th class="num">Juros Comp. 5%</th>` : ''}
-          <th class="num">${m.withoutFivePctInterest ? 'Total 0% (R$)' : 'Total Composto (R$)'}</th>
+          ${!m.withoutFivePctInterest ? `<th class="num">Juros Comp. Taxa Estela</th>` : ''}
+          <th class="num">${m.withoutFivePctInterest ? 'Total 0% (R$)' : 'Total Taxa Estela (R$)'}</th>
         </tr>
       </thead>
       <tbody>
@@ -949,24 +956,28 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         const diffVal = Number(c.diferencaIndevida || c.excessoValor || 0);
         const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
         const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+        const totalRef5 = Number(c.totalComJuros5pctRef || 0);
+        const taxaContratoPct = Number(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct ?? 5);
+        const taxaStr = taxaContratoPct.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const basePrincipal = Number(c.principalBaseTaxa || c.principalEstimado || 0);
         const dias = Number(c.diasCorridosAteHoje || 0);
         const meses = Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
         const ultJusta = c.dataUltimaParcelaJustaBr || c.dataNegociacaoBr || '-';
         const primExtra = c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr || '-';
         const subParcHtml = Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0
-          ? `<div style="font-size:6.5pt;color:#475569;margin-top:2px;line-height:1.35;">${c.parcelasExtrasDetalhadas.map(p =>
-            `<strong>${escHtml(p.labelParcela.replace(/ \(Extra #\d+\)/, ''))}</strong> (${escHtml(p.dataVencimentoBr)}): R$ ${fmtMoney(p.valorNominal)}${!m.withoutFivePctInterest ? ` → <strong>R$ ${fmtMoney(p.valorAtualizadoHoje)}</strong>` : ''}`
+          ? `<div style="font-size:6.4pt;color:#475569;margin-top:2px;line-height:1.35;">${c.parcelasExtrasDetalhadas.map(p =>
+            `<strong>${escHtml(p.labelParcela.replace(/ \(Extra #\d+\)/, ''))}</strong> (${escHtml(p.mesAnoBr || p.dataVencimentoBr)} • ${escHtml(p.dataVencimentoBr)}): R$ ${fmtMoney(p.valorNominal)}${!m.withoutFivePctInterest ? ` → <strong>R$ ${fmtMoney(p.valorAtualizadoHoje)}</strong> (${taxaStr}% a.m.)` : ''}`
           ).join(' • ')}</div>`
           : '';
+        const provaHtml = `<div style="font-size:6.2pt;color:#334155;margin-top:2px;line-height:1.3;"><strong>Acordo (${escHtml(c.mesAnoContratacao || c.dataNegociacaoBr)}${basePrincipal > 0 ? ` • Base R$ ${fmtMoney(basePrincipal)}` : ''}):</strong> ${escHtml(String(c.evidenciaNegociacao || '').slice(0, 145))}<br><strong>Cobrança Estela:</strong> ${escHtml(String(c.evidenciaCobranca || '').slice(0, 145))}</div>`;
         return `
             <tr>
               <td class="ctr"><strong>${i + 1}</strong></td>
-              <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong>${subParcHtml}</td>
-              <td class="ctr" style="white-space:nowrap;font-size:7pt;">${escHtml(ultJusta)}<br><span style="color:#be123c;font-weight:700;">→ ${escHtml(primExtra)}</span></td>
-              <td class="ctr">${origLabel}</td>
-              <td class="ctr" style="color:#be123c;font-weight:700;">${billLabel}</td>
-              <td class="ctr"><span class="pill pill-red">${extraQtd > 0 ? `+${extraQtd}x` : 'Infl.'}</span></td>
-              ${!m.withoutFivePctInterest ? `<td class="ctr" style="white-space:nowrap;font-size:7.3pt;">${meses}m<br><span style="color:#64748b;font-size:6.8pt;">(${dias}d)</span></td>` : ''}
+              <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong>${subParcHtml}${provaHtml}</td>
+              <td class="ctr" style="white-space:nowrap;"><span class="pill pill-red">${taxaStr}% a.m.</span>${!m.withoutFivePctInterest && totalRef5 > 0 ? `<div style="font-size:6.1pt;color:#64748b;margin-top:2px;">Ref 5%: R$ ${fmtMoney(totalRef5)}</div>` : ''}</td>
+              <td class="ctr" style="white-space:nowrap;font-size:6.8pt;">${escHtml(ultJusta)}<br><span style="color:#be123c;font-weight:700;">→ ${escHtml(primExtra)}</span></td>
+              <td class="ctr" style="font-size:6.8pt;">${origLabel}<br><span style="color:#be123c;font-weight:700;">→ ${billLabel} (${extraQtd > 0 ? `+${extraQtd}x` : 'Infl.'})</span></td>
+              ${!m.withoutFivePctInterest ? `<td class="ctr" style="white-space:nowrap;font-size:7pt;">${meses}m<br><span style="color:#64748b;font-size:6.5pt;">(${dias}d)</span></td>` : ''}
               <td class="num" style="color:#be123c;font-weight:700;">R$ ${fmtMoney(diffVal)}</td>
               ${!m.withoutFivePctInterest ? `<td class="num" style="color:#b45309;font-weight:700;">+R$ ${fmtMoney(jurosComp)}</td>` : ''}
               <td class="num" style="color:#047857;"><strong>R$ ${fmtMoney(totalComp)}</strong></td>
@@ -976,8 +987,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="5">TOTAL DE PARCELAS ESTICADAS / ALTERADAS</td>
-          <td class="ctr">+${m.parcelasEsticadasQtd}x</td>
+          <td colspan="4">TOTAL DE PARCELAS ESTICADAS / ALTERADAS (${m.parcelasEsticadasContratos} CONTRATOS • MÉDIA ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% A.M.)</td>
+          <td class="ctr">+${m.parcelasEsticadasQtd}x extras</td>
           ${!m.withoutFivePctInterest ? `<td class="ctr">até ${escHtml(m.parcelasEsticadasRefBr)}</td>` : ''}
           <td class="num" style="color:#be123c;">R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</td>
           ${!m.withoutFivePctInterest ? `<td class="num" style="color:#b45309;">+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</td>` : ''}
@@ -1179,26 +1190,30 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ` : ''}
   ` : '';
 
-  // Tabela Resumida dos Contratos Contratados Deduplicados
+  // Tabela Resumida dos Contratos Contratados Deduplicados (com Taxa Real Individual da Estela em CADA empréstimo)
   const contractsTableHtml = m.contractsList.length > 0 ? `
-    <div class="sec-title ${isSummary ? 'page-break' : ''}"><span class="sec-num">04</span> Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas)</div>
+    <div class="sec-title ${isSummary ? 'page-break' : ''}"><span class="sec-num">04</span> Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas — Taxa Real Cobrada por Estela)</div>
     <table class="compact">
       <thead>
         <tr>
-          <th class="ctr" width="5%">#</th>
-          <th class="ctr" width="13%">Data</th>
+          <th class="ctr" width="4%">#</th>
+          <th class="ctr" width="11%">Data</th>
           <th>Operação / Origem</th>
-          <th class="num" width="16%">Principal (R$)</th>
-          <th class="ctr" width="18%">Condição Pactuada</th>
-          <th class="ctr" width="10%">Taxa</th>
+          <th class="num" width="13%">Principal (R$)</th>
+          <th class="ctr" width="16%">Condição Pactuada</th>
+          <th class="num" width="13%">Juros Estela (R$)</th>
+          <th class="ctr" width="12%">Taxa Real Estela</th>
         </tr>
       </thead>
       <tbody>
         ${m.contractsList.map((c, idx) => {
     const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
-    const qParc = c.installments || c.qtdParcelasAcordadas || c.qtdParcelas || '';
-    const vParc = Number(c.installmentValue || c.valorParcelaAcordada || c.valorParcela || 0);
+    const qParc = c.parcelasNegociadas || c.installments || c.qtdParcelasAcordadas || c.qtdParcelas || '';
+    const vParc = Number(c.valorParcela || c.installmentValue || c.valorParcelaAcordada || 0);
     const cond = qParc && vParc > 0 ? `${qParc}x de R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+    const taxaEstela = Number(c.taxaRealMensalEstelaPct || 0);
+    const jurosContr = Number(c.jurosTotaisEstelaContrato || 0);
+    const pillCls = taxaEstela >= 10 ? 'pill-red' : taxaEstela >= 6 ? 'pill-amber' : 'pill-slate';
     return `
             <tr>
               <td class="ctr"><strong>${idx + 1}</strong></td>
@@ -1206,7 +1221,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
               <td>${escHtml(c.description || c.title || c.nome || 'Empréstimo')}</td>
               <td class="num" style="font-weight:700;">R$ ${fmtMoney(val)}</td>
               <td class="ctr">${cond}</td>
-              <td class="ctr"><span class="pill pill-slate">${c.monthlyRate || 5}% a.m.</span></td>
+              <td class="num" style="color:#b45309;font-weight:700;">R$ ${fmtMoney(jurosContr)}</td>
+              <td class="ctr"><span class="pill ${pillCls}">${taxaEstela > 0 ? `${taxaEstela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.` : '—'}</span></td>
             </tr>
           `;
   }).join('')}
@@ -1215,7 +1231,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <tr>
           <td colspan="3">TOTAL DO PRINCIPAL CONTRATADO (${m.contractsList.length} OPERAÇÕES ÚNICAS DEDUPLICADAS)</td>
           <td class="num">R$ ${fmtMoney(m.totalEmprestado)}</td>
-          <td colspan="2" class="ctr">Regime Linear 5% a.m.</td>
+          <td colspan="3" class="ctr">Taxas reais apuradas individualmente por contrato (TIR mensal)</td>
         </tr>
       </tfoot>
     </table>
@@ -2176,7 +2192,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     ['5. Total Efetivamente Pago em Cartões Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas separadas dos empréstimos`, 'info'],
     ['6. Outros Pagamentos Comprovados', `R$ ${fmtMoney(m.totalPagoOutros)}`, `${fmtPct(m.pctOutros)}% — discriminado nos PIX`, 'muted'],
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', `R$ ${fmtMoney(m.totalPagoGeral)}`, `${m.totalComprovantesValidos} comprovantes + ${m.qtdExtrasConfirmados} extras confirmados`, 'success'],
-    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Comp. R$ ${fmtMoney(m.parcelasEsticadasJuros5)})`, 'error'],
+    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Taxa Real Estela média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.: +R$ ${fmtMoney(m.parcelasEsticadasJuros5)} | Ref 5%: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})`, 'error'],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Juros sobre juros eliminados no recálculo linear', 'warn'],
     ['VEREDITO FINAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA', m.credoraDeveDevolver ? 'success' : 'warn']
   ];
@@ -2219,10 +2235,10 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     push('', 'muted');
   }
 
-  // ── SEÇÃO 03: "O PULO DO GATO" — PARCELAS PAGAS A MAIS (JUROS COMPOSTOS 5% PARCELA A PARCELA ATÉ HOJE) ──
+  // ── SEÇÃO 03: PARCELAS PAGAS A MAIS (TAXA REAL INDIVIDUAL DA ESTELA EM CADA EMPRÉSTIMO ATÉ HOJE) ──
   if (m.irregularContracts.length > 0) {
     push(sep('─'), 'section');
-    push(`03. COBRANÇA INDEVIDA: PARCELAS ESTICADAS / PAGAS A MAIS (${m.withoutFivePctInterest ? 'SEM JUROS 0%' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${m.parcelasEsticadasRefBr}`})`, 'section');
+    push(`03. COBRANÇA INDEVIDA: PARCELAS ESTICADAS / PAGAS A MAIS (${m.withoutFivePctInterest ? 'SEM JUROS 0%' : `TAXA REAL INDIVIDUAL DA ESTELA — MÉDIA ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% A.M. ATÉ ${m.parcelasEsticadasRefBr}`})`, 'section');
     push(sep('─'), 'section');
     m.irregularContracts.forEach((c, idx) => {
       const nNeg = c.parcelasNegociadas ?? '-';
@@ -2232,25 +2248,30 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
       const diffVal = Number(c.diferencaIndevida || 0);
       const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
       const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+      const totalRef5 = Number(c.totalComJuros5pctRef || 0);
+      const taxaContratoPct = Number(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct ?? 5);
+      const taxaStr = taxaContratoPct.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       push(
-        `   ${idx + 1}. ${c.contratoNome} | Pactuado: ${nNeg}x R$ ${fmtMoney(vNeg)} → Cobrado: ${nCob}x R$ ${fmtMoney(vCob)} (${c.parcelasExcedentes > 0 ? `+${c.parcelasExcedentes}x` : 'Inflado'})`,
+        `   ${idx + 1}. [${c.mesAnoContratacao || c.dataNegociacaoBr}] ${c.contratoNome} | Taxa Real Estela: ${taxaStr}% a.m. | Pactuado: ${nNeg}x R$ ${fmtMoney(vNeg)} → Cobrado: ${nCob}x R$ ${fmtMoney(vCob)} (${c.parcelasExcedentes > 0 ? `+${c.parcelasExcedentes}x` : 'Inflado'})`,
         'error'
       );
       push(
-        `      Última Justa: ${c.dataUltimaParcelaJustaBr || '-'} → 1ª Extra: ${c.dataPrimeiraParcelaIndevidaBr || '-'} | Nominal: R$ ${fmtMoney(diffVal)} | Juros Comp. 5%: +R$ ${fmtMoney(jurosComp)} | TOTAL HOJE: R$ ${fmtMoney(totalComp)}`,
+        `      Última Justa: ${c.dataUltimaParcelaJustaBr || '-'} → 1ª Extra: ${c.dataPrimeiraParcelaIndevidaBr || '-'} | Nominal: R$ ${fmtMoney(diffVal)} | Juros Comp. (${taxaStr}% a.m.): +R$ ${fmtMoney(jurosComp)} | TOTAL HOJE: R$ ${fmtMoney(totalComp)} (Ref 5%: R$ ${fmtMoney(totalRef5)})`,
         'warn'
       );
+      if (c.evidenciaNegociacao) push(`      ✓ Prova Negociação: ${c.evidenciaNegociacao}`, 'info');
+      if (c.evidenciaCobranca) push(`      ✗ Prova Cobrança..: ${c.evidenciaCobranca}`, 'muted');
       if (Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0) {
         for (const p of c.parcelasExtrasDetalhadas) {
           push(
-            `         ↳ ${p.labelParcela} (${p.dataVencimentoBr}): Parcela R$ ${fmtMoney(p.valorNominal)} | Saldo Mês R$ ${fmtMoney(p.saldoAcumuladoNoMes)} | ${p.diasAteHoje}d (${Number(p.mesesAteHoje || 0).toFixed(2)}m) | Juros +R$ ${fmtMoney(p.jurosCompostos)} → Atualizado R$ ${fmtMoney(p.valorAtualizadoHoje)}`,
+            `         ↳ ${p.labelParcela} (${p.mesAnoBr || p.dataVencimentoBr} • ${p.dataVencimentoBr}): Parcela R$ ${fmtMoney(p.valorNominal)} | Taxa ${taxaStr}% a.m. | Saldo Mês R$ ${fmtMoney(p.saldoAcumuladoNoMes)} | ${p.diasAteHoje}d (${Number(p.mesesAteHoje || 0).toFixed(2)}m) | Juros +R$ ${fmtMoney(p.jurosCompostos)} → Atualizado R$ ${fmtMoney(p.valorAtualizadoHoje)}`,
             'muted'
           );
         }
       }
     });
     push(
-      `   = TOTAL PARCELAS PAGAS A MAIS (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): Nominal R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`,
+      `   = TOTAL PARCELAS PAGAS A MAIS (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x | Média Taxa Estela ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.): Nominal R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)} (Ref 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})`,
       'success'
     );
     push('', 'muted');
@@ -2332,19 +2353,22 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     push('', 'muted');
   }
 
-  // ── SEÇÃO 04: RELAÇÃO DOS EMPRÉSTIMOS REAIS DEDUPLICADOS ──
+  // ── SEÇÃO 04: RELAÇÃO DOS EMPRÉSTIMOS REAIS DEDUPLICADOS (COM TAXA REAL COBRADA PELA ESTELA) ──
   if (m.contractsList.length > 0) {
     push(sep('─'), 'section');
-    push(`04. RELAÇÃO CONSOLIDADA DOS EMPRÉSTIMOS CONTRATADOS (${m.contractsList.length} OPERAÇÕES ÚNICAS — SEM ROLAGENS)`, 'section');
+    push(`04. RELAÇÃO CONSOLIDADA DOS EMPRÉSTIMOS CONTRATADOS (${m.contractsList.length} OPERAÇÕES ÚNICAS — TAXA REAL INDIVIDUAL DA ESTELA)`, 'section');
     push(sep('─'), 'section');
     m.contractsList.forEach((c, idx) => {
       const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
       const qParc = c.parcelasNegociadas || c.installments || c.qtdParcelasAcordadas || '';
       const vParc = Number(c.valorParcela || c.installmentValue || c.valorParcelaAcordada || 0);
       const cond = qParc && vParc > 0 ? `${qParc}x R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+      const taxaReal = Number(c.taxaRealMensalEstelaPct || 0);
+      const taxaTxt = taxaReal > 0 ? `${taxaReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.` : '-';
+      const jurosContr = Number(c.jurosTotaisEstelaContrato || 0);
       push(
-        `   ${padR(idx + 1, 2)}. [${fmtDateSafe(c.date || c.dataContrato)}] ${padL(c.description || c.title || c.nome || 'Empréstimo', 52)} | ${padR('R$ ' + fmtMoney(val), 14)} | ${cond}`,
-        'info'
+        `   ${padR(idx + 1, 2)}. [${fmtDateSafe(c.date || c.dataContrato)}] ${padL(c.description || c.title || c.nome || 'Empréstimo', 48)} | ${padR('R$ ' + fmtMoney(val), 13)} | ${padL(cond, 16)} | Taxa Estela: ${padR(taxaTxt, 10)} | Juros: R$ ${fmtMoney(jurosContr)}`,
+        taxaReal >= 10 ? 'warn' : 'info'
       );
     });
     push(`   = TOTAL DO PRINCIPAL CONTRATADO (${m.contractsList.length} OPERAÇÕES ÚNICAS): R$ ${fmtMoney(m.totalEmprestado)}`, 'success');

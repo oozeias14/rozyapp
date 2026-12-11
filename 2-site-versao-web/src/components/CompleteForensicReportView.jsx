@@ -270,7 +270,7 @@ export default function CompleteForensicReportView({
               LAUDO PERICIAL COMPLETO — {m.targetName.toUpperCase()}
             </h2>
             <div style={{ fontSize: 13, color: '#CBD5E1' }}>
-              Recomposição Financeira de Empréstimos, Separação Empréstimos × Cartões, Parcelas Esticadas (Juros Compostos 5% até {m.parcelasEsticadasRefBr}) e Raio-X das {dossierRenegs.length} Renegociações
+              Recomposição Financeira de Empréstimos, Separação Empréstimos × Cartões, Parcelas Esticadas (Taxa Real Individual da Estela — média {Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até {m.parcelasEsticadasRefBr}) e Raio-X das {dossierRenegs.length} Renegociações
             </div>
           </div>
           <div style={{
@@ -421,7 +421,7 @@ export default function CompleteForensicReportView({
                 ['5. Total Efetivamente Pago em Cartões de Crédito Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, '#C084FC', null],
                 ...(m.totalPagoOutros > 0 ? [['6. Outros Pagamentos Comprovados (Móveis / Comissão)', `R$ ${fmtMoney(m.totalPagoOutros)}`, `${fmtPct(m.pctOutros)}% (discriminado literalmente nos comprovantes PIX)`, '#94A3B8', null]] : []),
                 ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', `R$ ${fmtMoney(m.totalPagoGeral)}`, `${lancamentosDesc} (duplicidades e terceiros removidos)`, '#FFFFFF', 'rgba(148, 163, 184, 0.14)'],
-                ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd}x: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal${m.withoutFivePctInterest ? ' sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos 5% até ${m.parcelasEsticadasRefBr}`})`, '#FB7185', 'rgba(244, 63, 94, 0.12)'],
+                ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd}x: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal${m.withoutFivePctInterest ? ' sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos na taxa real individual da Estela — média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${m.parcelasEsticadasRefBr} | Ref. 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}`})`, '#FB7185', 'rgba(244, 63, 94, 0.12)'],
                 ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Juros sobre juros já eliminados no recálculo linear', '#FBBF24', 'rgba(245, 158, 11, 0.1)'],
                 ['VEREDITO FINAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY (Restituição Simples)' : `ROZY AINDA DEVE PAGAR À ESTELA (R$ ${fmtMoney(m.saldoFinalReal)} − R$ ${fmtMoney(m.parcelasEsticadasTotal)} parcelas esticadas)`, m.credoraDeveDevolver ? '#34D399' : '#FCD34D', m.credoraDeveDevolver ? 'rgba(16, 185, 129, 0.18)' : 'rgba(245, 158, 11, 0.18)']
               ].map((row, idx) => (
@@ -549,14 +549,14 @@ export default function CompleteForensicReportView({
         </div>
       )}
 
-      {/* ── SEÇÃO 03: PARCELAS ESTICADAS / PAGAS A MAIS (JUROS COMPOSTOS 5% PARCELA A PARCELA ATÉ HOJE) ── */}
+      {/* ── SEÇÃO 03: PARCELAS ESTICADAS / PAGAS A MAIS (TAXA REAL INDIVIDUAL DA ESTELA EM CADA EMPRÉSTIMO ATÉ HOJE) ── */}
       {m.irregularContracts.length > 0 && (
         <div style={sectionCardStyle}>
           <SectionHeader
             id="sec-03"
             num="SEÇÃO 03"
-            title={`Cobrança Indevida: Parcelas Esticadas / Pagas a Mais (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Juros Compostos 5% a.m. Parcela a Parcela até ${m.parcelasEsticadasRefBr}`})`}
-            subtitle={`${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras) — Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos: R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`}
+            title={`Cobrança Indevida: Parcelas Esticadas / Pagas a Mais (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Taxa Real Individual da Estela — Média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${m.parcelasEsticadasRefBr}`})`}
+            subtitle={`${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras) — Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos (Taxa Real Estela): R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}${!m.withoutFivePctInterest ? ` (Ref. comparativa 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})` : ''}`}
             accent="#FB7185"
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -568,6 +568,10 @@ export default function CompleteForensicReportView({
               const diffVal = Number(c.diferencaIndevida || 0);
               const jurosComp = Number(c.jurosCompostos5pct ?? c.juros5pctLinear ?? 0);
               const totalComp = Number(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct ?? (diffVal + jurosComp));
+              const totalRef5 = Number(c.totalComJuros5pctRef || 0);
+              const taxaContratoPct = Number(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct ?? 5);
+              const taxaStr = taxaContratoPct.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+              const basePrincipal = Number(c.principalBaseTaxa || c.principalEstimado || 0);
               return (
                 <div key={idx} style={{
                   background: 'rgba(136, 19, 55, 0.16)',
@@ -579,17 +583,35 @@ export default function CompleteForensicReportView({
                   gap: 8
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 900, color: '#FDA4AF' }}>
-                        {idx + 1}. {c.contratoNome}
+                    <div style={{ maxWidth: '72%' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 14, fontWeight: 900, color: '#FDA4AF' }}>
+                          {idx + 1}. {c.contratoNome}
+                        </span>
+                        <span style={{ padding: '2px 8px', borderRadius: 99, background: 'rgba(244, 63, 94, 0.25)', border: '1px solid rgba(251, 113, 133, 0.55)', color: '#FFE4E6', fontSize: 11, fontWeight: 900 }}>
+                          Taxa Real Estela: {taxaStr}% a.m.
+                        </span>
+                        {c.mesAnoContratacao && (
+                          <span style={{ padding: '2px 8px', borderRadius: 99, background: 'rgba(56, 189, 248, 0.16)', color: '#7DD3FC', fontSize: 11, fontWeight: 800 }}>
+                            {c.mesAnoContratacao}
+                          </span>
+                        )}
                       </div>
-                      <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: '#CBD5E1', marginTop: 4 }}>
+                        {basePrincipal > 0 && <><strong>Base Principal:</strong> R$ {fmtMoney(basePrincipal)} • </>}
                         <strong>Pactuado:</strong> {nNeg}x R$ {fmtMoney(vNeg)} → <strong style={{ color: '#FB7185' }}>Cobrado:</strong> {nCob}x R$ {fmtMoney(vCob)} ({c.parcelasExcedentes > 0 ? `+${c.parcelasExcedentes}x extras` : 'Valor inflado'}) • <strong>Última Justa:</strong> {c.dataUltimaParcelaJustaBr || '-'} → <strong>1ª Extra:</strong> {c.dataPrimeiraParcelaIndevidaBr || '-'}
+                      </div>
+                      <div style={{ fontSize: 11.2, color: '#94A3B8', marginTop: 4, lineHeight: 1.45 }}>
+                        <div><strong style={{ color: '#34D399' }}>✓ Prova Negociação:</strong> {c.evidenciaNegociacao}</div>
+                        <div><strong style={{ color: '#FCA5A5' }}>✗ Prova Cobrança:</strong> {c.evidenciaCobranca}</div>
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: 11, color: '#CBD5E1' }}>Nominal R$ {fmtMoney(diffVal)} + Comp. 5% R$ {fmtMoney(jurosComp)}</div>
+                      <div style={{ fontSize: 11, color: '#CBD5E1' }}>Nominal R$ {fmtMoney(diffVal)} + Comp. ({taxaStr}% a.m.) R$ {fmtMoney(jurosComp)}</div>
                       <div style={{ fontSize: 16, fontWeight: 900, color: '#FB7185' }}>TOTAL HOJE: R$ {fmtMoney(totalComp)}</div>
+                      {!m.withoutFivePctInterest && totalRef5 > 0 && (
+                        <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 2 }}>Ref. comparativa 5% a.m.: R$ {fmtMoney(totalRef5)}</div>
+                      )}
                     </div>
                   </div>
                   {Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0 && (
@@ -598,11 +620,12 @@ export default function CompleteForensicReportView({
                         <thead>
                           <tr>
                             <th style={thStyle}>Parcela Extra</th>
-                            <th style={{ ...thStyle, textAlign: 'center' }}>Vencimento</th>
+                            <th style={{ ...thStyle, textAlign: 'center' }}>Mês/Ano (Venc.)</th>
+                            <th style={{ ...thStyle, textAlign: 'center' }}>Taxa Aplicada</th>
                             <th style={{ ...thStyle, textAlign: 'right' }}>Valor Parcela</th>
                             <th style={{ ...thStyle, textAlign: 'right' }}>Saldo no Mês</th>
                             <th style={{ ...thStyle, textAlign: 'center' }}>Tempo até {m.parcelasEsticadasRefBr}</th>
-                            <th style={{ ...thStyle, textAlign: 'right' }}>Juros Compostos 5%</th>
+                            <th style={{ ...thStyle, textAlign: 'right' }}>Juros Comp. ({taxaStr}%)</th>
                             <th style={{ ...thStyle, textAlign: 'right' }}>Atualizado Hoje</th>
                           </tr>
                         </thead>
@@ -610,7 +633,8 @@ export default function CompleteForensicReportView({
                           {c.parcelasExtrasDetalhadas.map((p, pIdx) => (
                             <tr key={pIdx}>
                               <td style={{ ...tdStyle, fontWeight: 700, color: '#FDA4AF' }}>{p.labelParcela}</td>
-                              <td style={{ ...tdStyle, textAlign: 'center' }}>{p.dataVencimentoBr}</td>
+                              <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{p.mesAnoBr ? `${p.mesAnoBr} (${p.dataVencimentoBr})` : p.dataVencimentoBr}</td>
+                              <td style={{ ...tdStyle, textAlign: 'center', color: '#FCA5A5', fontWeight: 800 }}>{taxaStr}% a.m.</td>
                               <td style={{ ...tdStyle, textAlign: 'right' }}>R$ {fmtMoney(p.valorNominal)}</td>
                               <td style={{ ...tdStyle, textAlign: 'right', color: '#FBBF24' }}>R$ {fmtMoney(p.saldoAcumuladoNoMes)}</td>
                               <td style={{ ...tdStyle, textAlign: 'center', color: '#94A3B8' }}>{p.diasAteHoje}d ({Number(p.mesesAteHoje || 0).toFixed(2)}m)</td>
@@ -638,8 +662,8 @@ export default function CompleteForensicReportView({
               fontSize: 13.5,
               color: '#FFE4E6'
             }}>
-              <span>TOTAL PARCELAS PAGAS A MAIS ({m.parcelasEsticadasContratos} contratos, +{m.parcelasEsticadasQtd}x)</span>
-              <span>Nominal: R$ {fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Comp.: R$ {fmtMoney(m.parcelasEsticadasJuros5)} = R$ {fmtMoney(m.parcelasEsticadasTotal)}</span>
+              <span>TOTAL PARCELAS PAGAS A MAIS ({m.parcelasEsticadasContratos} contratos, +{m.parcelasEsticadasQtd}x • Taxa Média Estela {Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.)</span>
+              <span>Nominal: R$ {fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Comp.: R$ {fmtMoney(m.parcelasEsticadasJuros5)} = R$ {fmtMoney(m.parcelasEsticadasTotal)}{!m.withoutFivePctInterest ? ` (Ref 5%: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})` : ''}</span>
             </div>
           </div>
         </div>
@@ -1020,14 +1044,14 @@ export default function CompleteForensicReportView({
         );
       })()}
 
-      {/* ── SEÇÃO 04: RELAÇÃO CONSOLIDADA DOS EMPRÉSTIMOS REAIS DEDUPLICADOS ── */}
+      {/* ── SEÇÃO 04: RELAÇÃO CONSOLIDADA DOS EMPRÉSTIMOS REAIS DEDUPLICADOS (COM TAXA REAL COBRADA PELA ESTELA) ── */}
       {m.contractsList.length > 0 && (
         <div style={sectionCardStyle}>
           <SectionHeader
             id="sec-04"
             num="SEÇÃO 04"
-            title={`Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas — Sem Rolagens)`}
-            subtitle={`Total do Capital Principal Contratado: R$ ${fmtMoney(m.totalEmprestado)}`}
+            title={`Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas — Taxa Real Cobrada por Estela)`}
+            subtitle={`Total do Capital Principal Contratado: R$ ${fmtMoney(m.totalEmprestado)} • Cada empréstimo auditado individualmente com a taxa mensal real (TIR) cobrada pela credora`}
             accent="#0EA5E9"
           />
           <div style={{ overflowX: 'auto' }}>
@@ -1039,6 +1063,8 @@ export default function CompleteForensicReportView({
                   <th style={thStyle}>Operação / Empréstimo</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Principal (R$)</th>
                   <th style={thStyle}>Condição Pactuada</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>Juros no Contrato</th>
+                  <th style={{ ...thStyle, textAlign: 'center' }}>Taxa Real Estela</th>
                 </tr>
               </thead>
               <tbody>
@@ -1047,13 +1073,22 @@ export default function CompleteForensicReportView({
                   const qParc = c.parcelasNegociadas || c.installments || c.qtdParcelasAcordadas || '';
                   const vParc = Number(c.valorParcela || c.installmentValue || c.valorParcelaAcordada || 0);
                   const cond = qParc && vParc > 0 ? `${qParc}x R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+                  const taxaReal = Number(c.taxaRealMensalEstelaPct || 0);
+                  const jurosContr = Number(c.jurosTotaisEstelaContrato || 0);
+                  const taxaColor = taxaReal >= 10 ? '#FB7185' : taxaReal >= 6 ? '#FBBF24' : '#34D399';
                   return (
                     <tr key={idx} style={{ background: idx % 2 === 1 ? 'rgba(255,255,255,0.025)' : 'transparent' }}>
                       <td style={{ ...tdStyle, textAlign: 'center', color: '#94A3B8', fontWeight: 700 }}>{idx + 1}</td>
                       <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmtDateSafe(c.date || c.dataContrato)}</td>
                       <td style={{ ...tdStyle, fontWeight: 700 }}>{c.description || c.title || c.nome || 'Empréstimo'}</td>
                       <td style={{ ...tdStyle, textAlign: 'right', color: '#38BDF8', fontWeight: 900, whiteSpace: 'nowrap' }}>R$ {fmtMoney(val)}</td>
-                      <td style={{ ...tdStyle, color: '#CBD5E1' }}>{cond}</td>
+                      <td style={{ ...tdStyle, color: '#CBD5E1', whiteSpace: 'nowrap' }}>{cond}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#FBBF24', fontWeight: 700, whiteSpace: 'nowrap' }}>R$ {fmtMoney(jurosContr)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <span style={{ padding: '2px 8px', borderRadius: 99, background: `${taxaColor}22`, border: `1px solid ${taxaColor}66`, color: taxaColor, fontSize: 11, fontWeight: 900 }}>
+                          {taxaReal > 0 ? `${taxaReal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.` : '—'}
+                        </span>
+                      </td>
                     </tr>
                   );
                 })}
@@ -1062,7 +1097,7 @@ export default function CompleteForensicReportView({
                 <tr style={{ background: 'rgba(14, 165, 233, 0.15)' }}>
                   <td colSpan={3} style={{ ...tdStyle, fontWeight: 900 }}>TOTAL DO PRINCIPAL CONTRATADO ({m.contractsList.length} OPERAÇÕES ÚNICAS)</td>
                   <td style={{ ...tdStyle, textAlign: 'right', color: '#38BDF8', fontWeight: 900, fontSize: 14 }}>R$ {fmtMoney(m.totalEmprestado)}</td>
-                  <td style={{ ...tdStyle, color: '#94A3B8' }}>Deduplicado sem rolagens</td>
+                  <td colSpan={3} style={{ ...tdStyle, color: '#94A3B8' }}>Deduplicado sem rolagens • Taxas reais individuais (TIR mensal)</td>
                 </tr>
               </tfoot>
             </table>

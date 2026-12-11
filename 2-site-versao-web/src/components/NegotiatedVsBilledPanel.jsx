@@ -14,6 +14,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
   const contracts = negotiatedVsBilledAudit?.contracts || [];
   const isZeroRate = Number(summary.monthlyRatePct ?? 5) === 0;
   const refDateBr = summary.dataReferenciaBr || new Date().toLocaleDateString('pt-BR');
+  const avgEstelaRateStr = Number(summary.taxaMediaPonderadaEstelaPct ?? 5).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const q = searchTerm.trim().toLowerCase();
 
@@ -35,7 +36,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pulo_do_gato_negociado_vs_cobrado_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `parcelas_extras_taxa_real_estela_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -74,8 +75,8 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
           <div style={{ fontSize: 12.5, color: '#E2E8F0', marginTop: 6, lineHeight: 1.5 }}>
             Varredura cronológica de todas as mensagens de texto e áudios transcritos comparando a <strong>palavra negociada na contratação</strong> (ex.: 9x, 10x) contra o <strong>número de parcelas e valores efetivamente lançados pela credora nas tabelas mensais de cobrança</strong> (ex.: esticados para 12x/13x, contador k/N travado em meses seguidos ou valor da parcela inflado sem acordo).{' '}
             {isZeroRate
-              ? <>Modo <strong>SEM OS 5% (0% a.m.)</strong> ativo: exibe apenas o valor nominal cobrado a mais.</>
-              : <>Cálculo atualizado com <strong>JUROS COMPOSTOS (5% a.m. parcela a parcela após a última parcela justa)</strong>: pega cada parcela extra a partir do vencimento logo após a última parcela justa, acumula mês a mês com juro sobre juro até <strong>{refDateBr}</strong> (sem dobra).</>}
+              ? <>Modo <strong>SEM JUROS (0% a.m.)</strong> ativo: exibe apenas o valor nominal cobrado a mais.</>
+              : <>Cálculo individual por contrato usando a <strong>TAXA REAL MENSAL (TIR) cobrada pela própria Estela em cada empréstimo</strong> (média ponderada <strong>{avgEstelaRateStr}% a.m.</strong>): cada parcela extra cobrada após a quitação justa rende juros compostos na mesma taxa daquele contrato mês a mês até <strong>{refDateBr}</strong> (Ref. 5% a.m.: <strong>{fmtBRL(summary.totalCom5pctRef)}</strong>).</>}
           </div>
         </div>
 
@@ -128,13 +129,13 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
 
         <div style={{ background: 'rgba(16, 185, 129, 0.13)', border: '1px solid rgba(16, 185, 129, 0.42)', borderRadius: 12, padding: 14 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: '#34D399' }}>
-            {isZeroRate ? '⚖️ TOTAL INDEVIDO (SEM JUROS — 0%)' : `📈 TOTAL C/ JUROS COMPOSTOS 5% (ATÉ ${refDateBr})`}
+            {isZeroRate ? '⚖️ TOTAL INDEVIDO (SEM JUROS — 0%)' : `📈 TOTAL TAXA REAL ESTELA (MÉDIA ${avgEstelaRateStr}% A.M. ATÉ ${refDateBr})`}
           </div>
           <div style={{ fontSize: 22, fontWeight: 900, color: '#fff', marginTop: 4 }}>{fmtBRL(summary.totalComJurosCompostos ?? summary.totalExpurgoComJuros5pct)}</div>
           <div style={{ fontSize: 11, color: '#A7F3D0', marginTop: 3 }}>
             {isZeroRate
               ? 'Modo 0% a.m. — somente nominal cobrado a mais'
-              : `Inclui +${fmtBRL(summary.totalJurosCompostos5pct ?? summary.totalJuros5pctLinear)} de juro sobre juro (5% a.m.)`}
+              : `Inclui +${fmtBRL(summary.totalJurosCompostos5pct ?? summary.totalJuros5pctLinear)} juros compostos • Ref 5%: ${fmtBRL(summary.totalCom5pctRef)}`}
           </div>
         </div>
       </div>
@@ -195,11 +196,12 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
               <th style={{ padding: 10 }}>#</th>
               <th style={{ padding: 10 }}>Contrato / Empréstimo</th>
               <th style={{ padding: 10 }}>Data Origem</th>
+              <th style={{ padding: 10, textAlign: 'center', color: '#FCA5A5' }}>Taxa Real Estela</th>
               <th style={{ padding: 10, color: '#34D399' }}>Negociado na Origem</th>
               <th style={{ padding: 10, color: '#F87171' }}>Lançado nas Cobranças</th>
               <th style={{ padding: 10, textAlign: 'right', color: '#FBBF24' }}>Nominal Indevido</th>
               <th style={{ padding: 10, textAlign: 'right', color: '#34D399' }}>
-                {isZeroRate ? 'Total (0%)' : `Juros Compostos 5% (até ${refDateBr})`}
+                {isZeroRate ? 'Total (0%)' : `Composto Taxa Estela (até ${refDateBr})`}
               </th>
               <th style={{ padding: 10 }}>Status Pericial</th>
               <th style={{ padding: 10, textAlign: 'center' }}>Provas</th>
@@ -208,7 +210,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
           <tbody>
             {filteredContracts.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
+                <td colSpan={10} style={{ padding: 24, textAlign: 'center', color: 'var(--ink2)' }}>
                   Nenhum contrato encontrado com este filtro. Rode a perícia completa com o histórico do WhatsApp e transcrições carregados.
                 </td>
               </tr>
@@ -239,6 +241,15 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
                     <td style={{ padding: 10, whiteSpace: 'nowrap', color: '#E2E8F0' }}>
                       <strong>{c.dataNegociacaoBr}</strong>
                       <div style={{ fontSize: 10.5, color: 'var(--ink2)' }}>{c.horaNegociacao}</div>
+                    </td>
+                    <td style={{ padding: 10, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      {Number(c.taxaAplicadaMensalPct || c.taxaRealEstelaPactuadaPct || 0) > 0 ? (
+                        <span style={{ padding: '2px 7px', borderRadius: 99, background: 'rgba(244, 63, 94, 0.2)', border: '1px solid rgba(251, 113, 133, 0.5)', color: '#FDA4AF', fontSize: 11, fontWeight: 900 }}>
+                          {Number(c.taxaAplicadaMensalPct || c.taxaRealEstelaPactuadaPct).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.
+                        </span>
+                      ) : (
+                        <span style={{ color: 'var(--ink2)', fontSize: 11 }}>—</span>
+                      )}
                     </td>
                     <td style={{ padding: 10, whiteSpace: 'nowrap' }}>
                       <div style={{ fontWeight: 900, color: '#34D399' }}>
@@ -276,8 +287,11 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
                               {fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}
                             </div>
                             <div style={{ fontSize: 10.5, color: '#A7F3D0' }}>
-                              +{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} juros • {Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}m ({c.diasCorridosAteHoje || 0}d)
+                              +{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} ({Number(c.taxaAplicadaMensalPct || 5).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.) • {Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}m
                             </div>
+                            {Number(c.totalComJuros5pctRef || 0) > 0 && (
+                              <div style={{ fontSize: 10, color: '#94A3B8' }}>Ref 5%: {fmtBRL(c.totalComJuros5pctRef)}</div>
+                            )}
                           </>
                         )
                       ) : (
@@ -323,23 +337,24 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
 
                   {isOpen && (
                     <tr style={{ background: 'rgba(15, 23, 42, 0.85)' }}>
-                      <td colSpan={9} style={{ padding: 16 }}>
+                      <td colSpan={10} style={{ padding: 16 }}>
                         {c.diferencaIndevida > 0 && !isZeroRate && (
                           <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.4)', borderRadius: 10, padding: '12px 14px', marginBottom: 12, fontSize: 12, color: '#D1FAE5', lineHeight: 1.5 }}>
                             <div style={{ marginBottom: 8 }}>
-                              <strong>📈 Memória de Cálculo — Juros Compostos 5% a.m. Parcela a Parcela Após a Última Justa (até {refDateBr}):</strong><br />
-                              1ª Parcela Justa: <strong>{c.dataPrimeiraParcelaBr || c.dataNegociacaoBr}</strong> • Última Parcela Justa ({c.parcelasNegociadas}/{c.parcelasNegociadas}): <strong style={{ color: '#34D399' }}>{c.dataUltimaParcelaJustaBr || '-'}</strong> • 1ª Parcela Indevida: <strong style={{ color: '#FDA4AF' }}>{c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr}</strong> → Total Atualizado: <strong style={{ color: '#34D399' }}>{fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}</strong> (+{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} juros compostos).
+                              <strong>📈 Memória de Cálculo — Taxa Real Individual da Estela ({Number(c.taxaAplicadaMensalPct || c.taxaRealEstelaPactuadaPct || 5).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.) em Juros Compostos Parcela a Parcela Após a Última Justa (até {refDateBr}):</strong><br />
+                              {Number(c.principalBaseTaxa || c.principalEstimado || 0) > 0 && <>Principal Base: <strong>{fmtBRL(c.principalBaseTaxa || c.principalEstimado)}</strong> • </>}
+                              1ª Parcela Justa: <strong>{c.dataPrimeiraParcelaBr || c.dataNegociacaoBr}</strong> • Última Parcela Justa ({c.parcelasNegociadas}/{c.parcelasNegociadas}): <strong style={{ color: '#34D399' }}>{c.dataUltimaParcelaJustaBr || '-'}</strong> • 1ª Parcela Indevida: <strong style={{ color: '#FDA4AF' }}>{c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr}</strong> → Total Atualizado: <strong style={{ color: '#34D399' }}>{fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}</strong> (+{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} juros compostos • Ref 5% a.m.: {fmtBRL(c.totalComJuros5pctRef)}).
                             </div>
                             {Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0 && (
                               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.2, background: 'rgba(0,0,0,0.28)', borderRadius: 6, overflow: 'hidden' }}>
                                 <thead>
                                   <tr style={{ background: 'rgba(16, 185, 129, 0.16)', color: '#A7F3D0', textAlign: 'left' }}>
                                     <th style={{ padding: '5px 8px' }}>Parcela Extra</th>
-                                    <th style={{ padding: '5px 8px' }}>Vencimento</th>
+                                    <th style={{ padding: '5px 8px' }}>Mês/Ano (Venc.)</th>
                                     <th style={{ padding: '5px 8px', textAlign: 'right' }}>Valor Parcela</th>
                                     <th style={{ padding: '5px 8px', textAlign: 'right' }}>Saldo Acum. no Mês</th>
                                     <th style={{ padding: '5px 8px', textAlign: 'center' }}>Prazo até {refDateBr}</th>
-                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>Juros Compostos 5%</th>
+                                    <th style={{ padding: '5px 8px', textAlign: 'right' }}>Juros ({Number(c.taxaAplicadaMensalPct || 5).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.)</th>
                                     <th style={{ padding: '5px 8px', textAlign: 'right' }}>Atualizado Hoje</th>
                                   </tr>
                                 </thead>
@@ -347,7 +362,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
                                   {c.parcelasExtrasDetalhadas.map((p, pIdx) => (
                                     <tr key={pIdx} style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                                       <td style={{ padding: '5px 8px', fontWeight: 800, color: '#FDE68A' }}>{p.labelParcela}</td>
-                                      <td style={{ padding: '5px 8px', color: '#E2E8F0' }}>{p.dataVencimentoBr}</td>
+                                      <td style={{ padding: '5px 8px', color: '#E2E8F0' }}>{p.mesAnoBr ? `${p.mesAnoBr} (${p.dataVencimentoBr})` : p.dataVencimentoBr}</td>
                                       <td style={{ padding: '5px 8px', textAlign: 'right', color: '#FCA5A5', fontWeight: 700 }}>{fmtBRL(p.valorNominal)}</td>
                                       <td style={{ padding: '5px 8px', textAlign: 'right', color: '#7DD3FC', fontWeight: 700 }}>{fmtBRL(p.saldoAcumuladoNoMes)}</td>
                                       <td style={{ padding: '5px 8px', textAlign: 'center', color: '#CBD5E1' }}>{Number(p.mesesAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}m ({p.diasAteHoje}d)</td>

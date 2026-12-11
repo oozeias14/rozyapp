@@ -9,6 +9,7 @@
 // ==============================================================================
 
 import { normalizeIsoDate, formatIsoToBr } from './paymentReconciliationEngine.js';
+import { solveContractMonthlyIrrPct } from './installmentInflationEngine.js';
 
 const MONTH_NAMES_PT = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -844,19 +845,50 @@ export function buildAnnualForensicDossier({
     const cobrTxt = (qtdCobrada > 0 && valParc > 0)
       ? `${qtdCobrada}x R$ ${fmtBr(valParc)} (= R$ ${fmtBr(totalCobradoNominal)})`
       : condTxt;
+    const principalBaseTaxa = round2(loan.principalBaseTaxa || loan.principalEstimadoOriginal || matchedNvb?.principalBaseTaxa || principal);
+    const taxaRealMensalEstelaPct = Number(loan.taxaRealMensalEstelaPct || 0) > 0
+      ? Number(loan.taxaRealMensalEstelaPct)
+      : (matchedNvb?.taxaRealEstelaPactuadaPct > 0
+        ? Number(matchedNvb.taxaRealEstelaPactuadaPct)
+        : solveContractMonthlyIrrPct(principalBaseTaxa, valParc, qtdContratada));
+    const taxaRealCobradaEstelaPct = Number(loan.taxaRealCobradaEstelaPct || 0) > 0
+      ? Number(loan.taxaRealCobradaEstelaPct)
+      : (matchedNvb?.taxaRealEstelaCobradaPct > 0
+        ? Number(matchedNvb.taxaRealEstelaCobradaPct)
+        : solveContractMonthlyIrrPct(principalBaseTaxa, valParc, qtdCobrada));
+    const jurosTotaisEstelaContrato = Number(loan.jurosTotaisEstelaContrato || 0) > 0
+      ? round2(loan.jurosTotaisEstelaContrato)
+      : round2(Math.max(0, totalCobradoNominal - principalBaseTaxa));
+    const taxaReciprocidadeAplicadaPct = Number(matchedNvb?.taxaAplicadaMensalPct || taxaRealMensalEstelaPct || 0);
+    const totalCorrigidoTaxaEstela = round2(matchedNvb?.totalComJurosCompostos || 0);
+    const mesNumLoan = iso && /^\d{4}-\d{2}/.test(iso) ? parseInt(iso.slice(5, 7), 10) : 0;
+    const mesAnoContratacao = mesNumLoan >= 1 && mesNumLoan <= 12
+      ? `${MONTH_NAMES_PT[mesNumLoan - 1].slice(0, 3)}/${year}`
+      : year;
+
+    const taxaTxt = taxaRealMensalEstelaPct > 0
+      ? ` | Taxa real Estela: ${taxaRealMensalEstelaPct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.`
+      : '';
     const explicacaoCentavo = diferencaNominal > 0
-      ? `Capital entregue: R$ ${fmtBr(principal)} | Pactuado: ${condTxt} | Cobrado Estela: ${cobrTxt} → Excesso nominal cobrado a mais: R$ ${fmtBr(diferencaNominal)} (${matchedNvb?.tituloIrregularidade || `+${parcelasExtras}x`}).`
-      : `Capital entregue: R$ ${fmtBr(principal)} | Condição pactuada e mantida: ${condTxt} | Sem excesso de parcelas registrado.`;
+      ? `Capital entregue: R$ ${fmtBr(principal)}${taxaTxt} | Pactuado: ${condTxt} | Cobrado Estela: ${cobrTxt} → Excesso nominal cobrado a mais: R$ ${fmtBr(diferencaNominal)}${totalCorrigidoTaxaEstela > 0 ? ` (atualizado c/ taxa real Estela ${taxaReciprocidadeAplicadaPct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.: R$ ${fmtBr(totalCorrigidoTaxaEstela)})` : ''} (${matchedNvb?.tituloIrregularidade || `+${parcelasExtras}x`}).`
+      : `Capital entregue: R$ ${fmtBr(principal)}${taxaTxt} | Condição pactuada e mantida: ${condTxt} | Sem excesso de parcelas registrado.`;
 
     return {
       id: loan.id || `loan-${idx + 1}`,
       date: iso,
       year,
       monthKey: iso ? iso.slice(0, 7) : '',
+      mesAnoContratacao,
       dateBr: loan.dateBr || formatIsoToBr(iso) || '-',
       diaSemana: getWeekdayPt(iso),
       nome,
       principal,
+      principalBaseTaxa,
+      taxaRealMensalEstelaPct,
+      taxaRealCobradaEstelaPct,
+      jurosTotaisEstelaContrato,
+      taxaReciprocidadeAplicadaPct,
+      totalCorrigidoTaxaEstela,
       valorParcela: valParc,
       parcelasContratadas: qtdContratada,
       parcelasCobradas: qtdCobrada,

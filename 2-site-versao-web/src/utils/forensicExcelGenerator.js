@@ -282,9 +282,10 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
       ? `✓ VEREDITO FINAL: CONTA 100% QUITADA / ZERADA`
       : `⚖ VEREDITO FINAL: ROZY AINDA DEVE PAGAR R$ ${fmtMoneyText(m.valorLiquidoFinal)} À ESTELA (${m.targetName}) — APÓS COMPENSAÇÃO DAS PARCELAS ESTICADAS`;
 
+  const avgTaxaStr = Number(m.taxaMediaEstelaPct ?? 5).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const verdictBody = m.credoraDeveDevolver
-    ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} pagamentos) somados à compensação das parcelas esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
-    : `Pela regra de amortização progressiva (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de juros sobre juros já expurgados), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais com juros compostos 5% até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas ${qtdRenegsExcel} renegociações.`;
+    ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} pagamentos) somados à compensação das parcelas esticadas na taxa real individual da Estela — média ${avgTaxaStr}% a.m. (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)} | Ref. 5% a.m.: R$ ${fmtMoneyText(m.parcelasEsticadasTotal5pctRef)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
+    : `Pela regra de amortização progressiva (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de juros sobre juros já expurgados), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais na taxa real individual da Estela — média ${avgTaxaStr}% a.m. até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)} | Ref. 5%: R$ ${fmtMoneyText(m.parcelasEsticadasTotal5pctRef)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas ${qtdRenegsExcel} renegociações.`;
 
   addCalloutBox(
     ws,
@@ -309,7 +310,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
     ['5. Total Efetivamente Pago em Cartões de Crédito Dela', num(m.totalPagoCartoes), `${m.pctCard.toFixed(1)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, COLORS.purpleLight, COLORS.purpleDark],
     ['6. Outros Pagamentos Comprovados (Móveis / Comissão)', num(m.totalPagoOutros), `${m.pctOutros.toFixed(1)}% — discriminado literalmente nos comprovantes PIX`, null, COLORS.mutedText],
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', num(m.totalPagoGeral), `${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta`, COLORS.totalBg, COLORS.navy],
-    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos 5% até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
+    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos na taxa real individual da Estela (média ${avgTaxaStr}% a.m.) até ${m.parcelasEsticadasRefBr} | Ref. 5% a.m.: R$ ${fmtMoneyText(m.parcelasEsticadasTotal5pctRef)}`, COLORS.crimsonLight, COLORS.crimsonDark],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', num(m.anatocismoExpurgado), 'Juros sobre juros eliminados automaticamente no recálculo linear', COLORS.amberLight, COLORS.amberDark],
     [`AMORTIZAÇÕES OMITIDAS NAS ${qtdRenegsExcel} RENEGOCIAÇÕES (NOMINAL)`, num(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0), `${qtdRenegsExcel}/${qtdRenegsExcel} renegociações conferidas no chat (veja aba "Renegociações & Amortiz.")`, COLORS.crimsonLight, COLORS.crimsonDark],
     [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (EMPRÉSTIMOS − PARCELAS EXTRAS)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Saldo Empréstimos (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
@@ -411,28 +412,32 @@ function buildPuloDoGatoSheet(wb, auditResult) {
   if (!contracts.length) return;
   const ns = nvb.summary || {};
   const isZero = Number(ns.monthlyRatePct ?? 5) === 0;
-  const refBr = ns.dataReferenciaBr || '08/12/2026';
+  const refBr = ns.dataReferenciaBr || '11/12/2026';
+  const avgEstelaStr = Number(ns.taxaMediaPonderadaEstelaPct ?? 5).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const widths = [6, 36, 15, 13, 13, 13, 14, 14, 10, 14, 16, 17, 18, 22, 42];
-  const ws = setupSheet(wb, 'Parcelas Pagas a Mais (5%)', COLORS.crimsonDark, widths, 5);
+  const widths = [6, 36, 15, 13, 14, 13, 13, 14, 14, 10, 14, 16, 18, 18, 17, 18, 46];
+  const ws = setupSheet(wb, 'Parcelas Extras (Taxa Estela)', COLORS.crimsonDark, widths, 5);
 
   addBanner(
     ws,
-    `PARCELAS PAGAS A MAIS / ESTICADAS (${isZero ? 'MODO 0% SEM JUROS' : `JUROS COMPOSTOS 5% A.M. PARCELA A PARCELA ATÉ ${refBr}`})`,
-    `Contratos Auditados: ${ns.totalContratosAuditados || contracts.length} • Irregulares: ${ns.qtdComIrregularidade || 0} • Parcelas Extras: +${ns.totalParcelasExcedentes || 0} • Nominal: R$ ${fmtMoneyText(ns.totalDiferencaIndevida)} • Atualizado Hoje: R$ ${fmtMoneyText(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct)}`,
+    `PARCELAS PAGAS A MAIS / ESTICADAS (${isZero ? 'MODO 0% SEM JUROS' : `TAXA REAL INDIVIDUAL DA ESTELA — MÉDIA ${avgEstelaStr}% A.M. ATÉ ${refBr}`})`,
+    `Contratos Auditados: ${ns.totalContratosAuditados || contracts.length} • Irregulares: ${ns.qtdComIrregularidade || 0} • Parcelas Extras: +${ns.totalParcelasExcedentes || 0} • Nominal: R$ ${fmtMoneyText(ns.totalDiferencaIndevida)} • Taxa Real Estela: R$ ${fmtMoneyText(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct)} • Ref. 5% a.m.: R$ ${fmtMoneyText(ns.totalCom5pctRef)}`,
     widths.length
   );
 
-  addSectionBar(ws, '1. CONFRONTO NEGOCIADO NA ORIGEM × COBRADO NAS TABELAS MENSAIS', widths.length, COLORS.crimsonDark);
+  addSectionBar(ws, '1. CONFRONTO INDIVIDUAL POR CONTRATO: TAXA REAL COBRADA PELA ESTELA × PARCELAS EXTRAS × PROVA LITERAL', widths.length, COLORS.crimsonDark);
   const hdr = addTableHeader(
     ws,
-    ['#', 'Contrato / Empréstimo', 'Instituição', 'Data Origem', 'Última Justa', '1ª Extra', 'Pactuado', 'Cobrado', 'Extras', 'Prazo Hoje', 'Nominal Indevido', isZero ? 'Juros (0%)' : 'Juros Comp. 5%', 'Total Atualizado', 'Status Pericial', 'Irregularidade Detectada'],
-    ['center', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'right', 'right', 'right', 'center', 'left']
+    ['#', 'Contrato / Empréstimo', 'Instituição', 'Data Origem', 'Taxa Real Estela', 'Última Justa', '1ª Extra', 'Pactuado', 'Cobrado', 'Extras', 'Prazo Hoje', 'Nominal Indevido', isZero ? 'Juros (0%)' : 'Juros Taxa Estela', 'Total Taxa Estela', 'Ref. 5% a.m.', 'Status Pericial', 'Provas Literais (Negociação × Cobrança)'],
+    ['center', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'right', 'right', 'right', 'right', 'center', 'left']
   );
 
   contracts.forEach((c, idx) => {
     const isIrr = c.tipoIrregularidade !== 'CONFORME_NEGOCIADO';
     const prazoTxt = isIrr && c.diasCorridosAteHoje > 0 ? `${Number(c.mesesCorridosAteHoje || 0).toFixed(1)}m (${c.diasCorridosAteHoje}d)` : '-';
+    const taxaReal = Number(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct ?? 0);
+    const taxaTxt = taxaReal > 0 ? `${taxaReal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.` : '-';
+    const provaTxt = `${c.tituloIrregularidade || ''}${c.evidenciaNegociacao ? ` | Acordo: ${c.evidenciaNegociacao}` : ''}${c.evidenciaCobranca ? ` | Cobrança: ${c.evidenciaCobranca}` : ''}`;
     addDataRow(
       ws,
       [
@@ -440,6 +445,7 @@ function buildPuloDoGatoSheet(wb, auditResult) {
         c.contratoNome || '-',
         c.instituicao || '-',
         c.dataNegociacaoBr || '-',
+        taxaTxt,
         c.dataUltimaParcelaJustaBr || '-',
         isIrr ? (c.dataPrimeiraParcelaIndevidaBr || '-') : '-',
         `${c.parcelasNegociadas}x R$ ${fmtMoneyText(c.valorParcelaNegociado)}`,
@@ -449,22 +455,25 @@ function buildPuloDoGatoSheet(wb, auditResult) {
         num(c.diferencaIndevida),
         num(c.jurosCompostos5pct ?? c.juros5pctLinear),
         num(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct),
+        num(c.totalComJuros5pctRef ?? 0),
         isIrr ? '🚨 IRREGULAR' : '✅ CONFORME',
-        c.tituloIrregularidade || '-'
+        provaTxt
       ],
       widths,
       {
         zebra: idx % 2 === 1,
         fillArgb: isIrr ? COLORS.crimsonLight : null,
         intCols: [1],
-        currencyCols: [11, 12, 13],
-        centerCols: [4, 5, 6, 7, 8, 9, 10, 14],
-        boldCols: isIrr ? [2, 11, 13] : [1],
+        currencyCols: [12, 13, 14, 15],
+        centerCols: [4, 5, 6, 7, 8, 9, 10, 11, 16],
+        boldCols: isIrr ? [2, 5, 12, 14] : [1],
         colorByCol: {
-          11: isIrr ? COLORS.crimsonDark : COLORS.mutedText,
-          12: isIrr ? COLORS.amberDark : COLORS.mutedText,
-          13: isIrr ? COLORS.emeraldDark : COLORS.mutedText,
-          14: isIrr ? COLORS.crimsonDark : COLORS.emeraldDark
+          5: isIrr ? COLORS.crimsonDark : COLORS.mutedText,
+          12: isIrr ? COLORS.crimsonDark : COLORS.mutedText,
+          13: isIrr ? COLORS.amberDark : COLORS.mutedText,
+          14: isIrr ? COLORS.emeraldDark : COLORS.mutedText,
+          15: COLORS.mutedText,
+          16: isIrr ? COLORS.crimsonDark : COLORS.emeraldDark
         }
       }
     );
@@ -475,21 +484,22 @@ function buildPuloDoGatoSheet(wb, auditResult) {
     [
       'TOTAL',
       `${ns.qtdComIrregularidade || 0} CONTRATOS IRREGULARES (${contracts.length} AUDITADOS)`,
-      '', '', '', '', '', '',
+      '', '', `Média ${avgEstelaStr}% a.m.`, '', '', '', '',
       `+${ns.totalParcelasExcedentes || 0}x`,
       `até ${refBr}`,
       num(ns.totalDiferencaIndevida),
       num(ns.totalJurosCompostos5pct ?? ns.totalJuros5pctLinear),
       num(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct),
+      num(ns.totalCom5pctRef ?? 0),
       'CONFERIDO',
-      ''
+      'Juros compostos aplicados individualmente na taxa real de cada empréstimo'
     ],
     widths,
     {
-      currencyCols: [11, 12, 13],
-      centerCols: [1, 9, 10, 14],
+      currencyCols: [12, 13, 14, 15],
+      centerCols: [1, 5, 10, 11, 16],
       isTotal: true,
-      colorByCol: { 11: COLORS.crimsonDark, 12: COLORS.amberDark, 13: COLORS.emeraldDark }
+      colorByCol: { 5: COLORS.crimsonDark, 12: COLORS.crimsonDark, 13: COLORS.amberDark, 14: COLORS.emeraldDark }
     }
   );
 
@@ -498,33 +508,39 @@ function buildPuloDoGatoSheet(wb, auditResult) {
     to: { row: hdr.number + contracts.length, column: widths.length }
   };
 
-  // Sub-tabela 2: Detalhamento Parcela a Parcela (Mês a Mês após Última Parcela Justa)
+  // Sub-tabela 2: Detalhamento Parcela a Parcela (Mês e Ano após Última Parcela Justa, com Taxa Real Individual)
   const irregularsWithSched = contracts.filter(c => c.diferencaIndevida > 0 && Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0);
   if (irregularsWithSched.length > 0) {
     ws.addRow([]).height = 12;
-    addSectionBar(ws, `2. MEMÓRIA DE CÁLCULO PARCELA A PARCELA (JUROS COMPOSTOS 5% A.M. APÓS A ÚLTIMA PARCELA JUSTA ATÉ ${refBr})`, widths.length, COLORS.emeraldDark);
+    addSectionBar(ws, `2. MEMÓRIA DE CÁLCULO PARCELA A PARCELA (TAXA REAL INDIVIDUAL DA ESTELA EM CADA EMPRÉSTIMO ATÉ ${refBr})`, widths.length, COLORS.emeraldDark);
     addTableHeader(
       ws,
-      ['#', 'Contrato / Empréstimo', 'Última Justa', 'Parcela Extra', 'Venc. Extra', 'Valor Parcela', 'Saldo Acum. Mês', 'Dias até Hoje', 'Meses', 'Juros Comp. 5%', 'Atualizado Hoje', '', '', '', ''],
-      ['center', 'left', 'center', 'center', 'center', 'right', 'right', 'center', 'center', 'right', 'right']
+      ['#', 'Contrato / Empréstimo', 'Taxa Estela', 'Última Justa', 'Parcela Extra', 'Mês/Ano', 'Venc. Extra', 'Valor Parcela', 'Saldo Acum. Mês', 'Dias até Hoje', 'Meses', 'Juros Taxa Estela', 'Atualizado Taxa Estela', 'Ref. 5% a.m.', '', '', ''],
+      ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'right', 'right', 'center', 'center', 'right', 'right', 'right']
     );
 
     let seq = 1;
     let sumNom = 0;
     let sumJuros = 0;
     let sumTot = 0;
+    let sumRef5 = 0;
     for (const c of irregularsWithSched) {
+      const cTaxa = Number(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct ?? 5);
+      const cTaxaTxt = `${cTaxa.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.`;
       for (const p of c.parcelasExtrasDetalhadas) {
         sumNom += num(p.valorNominal);
         sumJuros += num(p.jurosCompostos);
         sumTot += num(p.valorAtualizadoHoje);
+        sumRef5 += num(p.valorAtualizado5pctRef ?? 0);
         addDataRow(
           ws,
           [
             seq++,
             c.contratoNome,
+            cTaxaTxt,
             c.dataUltimaParcelaJustaBr || '-',
             p.labelParcela,
+            p.mesAnoBr || '-',
             p.dataVencimentoBr,
             num(p.valorNominal),
             num(p.saldoAcumuladoNoMes),
@@ -532,29 +548,30 @@ function buildPuloDoGatoSheet(wb, auditResult) {
             Number(p.mesesAteHoje || 0).toFixed(2),
             num(p.jurosCompostos),
             num(p.valorAtualizadoHoje),
-            '', '', '', ''
+            num(p.valorAtualizado5pctRef ?? 0),
+            '', '', ''
           ],
           widths,
           {
             zebra: seq % 2 === 0,
-            intCols: [1, 8],
-            currencyCols: [6, 7, 10, 11],
-            centerCols: [3, 4, 5, 9],
-            boldCols: [4, 11],
-            colorByCol: { 6: COLORS.crimsonDark, 7: COLORS.skyDark, 10: COLORS.amberDark, 11: COLORS.emeraldDark }
+            intCols: [1, 10],
+            currencyCols: [8, 9, 12, 13, 14],
+            centerCols: [3, 4, 5, 6, 7, 11],
+            boldCols: [3, 5, 13],
+            colorByCol: { 3: COLORS.crimsonDark, 8: COLORS.crimsonDark, 9: COLORS.skyDark, 12: COLORS.amberDark, 13: COLORS.emeraldDark, 14: COLORS.mutedText }
           }
         );
       }
     }
     addDataRow(
       ws,
-      ['TOTAL', 'FECHAMENTO PARCELA A PARCELA (CONFERIDO NO CENTAVO)', '', `${seq - 1} lançamentos`, `até ${refBr}`, sumNom, '', '', '', sumJuros, sumTot, '', '', '', ''],
+      ['TOTAL', 'FECHAMENTO PARCELA A PARCELA (CONFERIDO NO CENTAVO)', `Média ${avgEstelaStr}%`, '', `${seq - 1} lançamentos`, '', `até ${refBr}`, sumNom, '', '', '', sumJuros, sumTot, sumRef5, '', '', ''],
       widths,
       {
-        currencyCols: [6, 10, 11],
-        centerCols: [1, 4, 5],
+        currencyCols: [8, 12, 13, 14],
+        centerCols: [1, 3, 5, 7],
         isTotal: true,
-        colorByCol: { 6: COLORS.crimsonDark, 10: COLORS.amberDark, 11: COLORS.emeraldDark }
+        colorByCol: { 8: COLORS.crimsonDark, 12: COLORS.amberDark, 13: COLORS.emeraldDark }
       }
     );
   }
@@ -810,30 +827,35 @@ function buildLoansVsCardsSheet(wb, lvc) {
 
 function buildRealLoansSheet(wb, contractsList, totalEmprestado) {
   if (!(contractsList || []).length) return;
-  const widths = [6, 12, 42, 18, 17, 13, 13, 17, 44];
+  const widths = [6, 12, 42, 18, 17, 12, 15, 17, 17, 16, 44];
   const ws = setupSheet(wb, `Empréstimos Reais (${contractsList.length})`, COLORS.skyDark, widths, 5);
 
   addBanner(
     ws,
-    `RELAÇÃO OFICIAL DOS EMPRÉSTIMOS REAIS DEDUPLICADOS (${contractsList.length} OPERAÇÕES ÚNICAS)`,
-    `Total Principal Contratado: R$ ${fmtMoneyText(totalEmprestado)} • Zero rolagens ou renovações sem dinheiro novo contabilizadas como empréstimo novo`,
+    `RELAÇÃO OFICIAL DOS EMPRÉSTIMOS REAIS DEDUPLICADOS (${contractsList.length} OPERAÇÕES ÚNICAS — TAXA REAL ESTELA)`,
+    `Total Principal Contratado: R$ ${fmtMoneyText(totalEmprestado)} • Cada contrato auditado individualmente com a taxa real mensal (TIR) efetivamente cobrada pela Estela`,
     widths.length
   );
 
-  addSectionBar(ws, 'CRONOLOGIA INTEGRAL DO CAPITAL PRINCIPAL TOMADO (2020–2026)', widths.length, COLORS.skyDark);
+  addSectionBar(ws, 'CRONOLOGIA INTEGRAL DO CAPITAL PRINCIPAL TOMADO & TAXA REAL COBRADA POR CONTRATO (2020–2026)', widths.length, COLORS.skyDark);
   const hdr = addTableHeader(
     ws,
-    ['#', 'Data', 'Empréstimo / Descrição', 'Instituição', 'Principal (R$)', 'Parcelas', 'Valor Parcela', 'Total Pactuado', 'Evidência Literal no Chat'],
-    ['center', 'center', 'left', 'left', 'right', 'center', 'right', 'right', 'left']
+    ['#', 'Data', 'Empréstimo / Descrição', 'Instituição', 'Principal (R$)', 'Parcelas', 'Valor Parcela', 'Total Pactuado', 'Juros no Contrato', 'Taxa Real Estela', 'Evidência Literal no Chat'],
+    ['center', 'center', 'left', 'left', 'right', 'center', 'right', 'right', 'right', 'center', 'left']
   );
 
   let sumPrincipal = 0;
+  let sumJurosContrato = 0;
   contractsList.forEach((c, idx) => {
     const val = num(c.amount ?? c.capitalPrincipal ?? c.principal);
     const nParc = num(c.parcelasNegociadas ?? c.installments ?? c.qtdParcelasAcordadas);
     const vParc = num(c.valorParcela ?? c.installmentValue ?? c.valorParcelaAcordada);
     const totNeg = num(c.totalNegociado || (nParc * vParc));
+    const jurosContr = num(c.jurosTotaisEstelaContrato || Math.max(0, totNeg - num(c.principalBaseTaxa || val)));
+    const taxaReal = Number(c.taxaRealMensalEstelaPct || 0);
+    const taxaTxt = taxaReal > 0 ? `${taxaReal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.` : '-';
     sumPrincipal += val;
+    sumJurosContrato += jurosContr;
 
     addDataRow(
       ws,
@@ -846,25 +868,31 @@ function buildRealLoansSheet(wb, contractsList, totalEmprestado) {
         nParc > 0 ? `${nParc}x` : '-',
         vParc,
         totNeg,
+        jurosContr,
+        taxaTxt,
         c.evidence || c.tituloIrregularidade || '-'
       ],
       widths,
       {
         zebra: idx % 2 === 1,
         intCols: [1],
-        currencyCols: [5, 7, 8],
-        centerCols: [2, 6],
-        boldCols: [3, 5],
-        colorByCol: { 5: COLORS.skyDark }
+        currencyCols: [5, 7, 8, 9],
+        centerCols: [2, 6, 10],
+        boldCols: [3, 5, 10],
+        colorByCol: {
+          5: COLORS.skyDark,
+          9: COLORS.amberDark,
+          10: taxaReal >= 10 ? COLORS.crimsonDark : (taxaReal >= 6 ? COLORS.amberDark : COLORS.emeraldDark)
+        }
       }
     );
   });
 
   addDataRow(
     ws,
-    ['TOTAL', '', `${contractsList.length} EMPRÉSTIMOS ÚNICOS DEDUPLICADOS`, '', sumPrincipal, '', '', '', 'Conferido contra Amortização Progressiva e Dossiê Anual'],
+    ['TOTAL', '', `${contractsList.length} EMPRÉSTIMOS ÚNICOS DEDUPLICADOS`, '', sumPrincipal, '', '', '', sumJurosContrato, 'TIR Individual', 'Conferido contra Amortização Progressiva e Dossiê Anual'],
     widths,
-    { currencyCols: [5], centerCols: [1], isTotal: true, colorByCol: { 5: COLORS.skyDark } }
+    { currencyCols: [5, 9], centerCols: [1, 10], isTotal: true, colorByCol: { 5: COLORS.skyDark, 9: COLORS.amberDark } }
   );
 
   ws.autoFilter = {

@@ -1,10 +1,9 @@
 // ==============================================================================
-// MOTOR FORENSE "PULO DO GATO": NEGOCIADO NA ORIGEM vs. LANÇADO NAS COBRANÇAS
+// MOTOR FORENSE: NEGOCIADO NA ORIGEM vs. LANÇADO NAS COBRANÇAS + TAXA REAL DA ESTELA
 // ==============================================================================
-// Implementa a auditoria solicitada para detectar sistematicamente TODOS os
-// empréstimos em que a credora negociou X parcelas (ou valor Y) em palavras/texto/áudio
-// na contratação, mas lançou X+1, X+2, X+3 parcelas (ou valor inflado / contador
-// repetido) ao misturar o contrato nas tabelas mensais de cobrança.
+// Audita individualmente cada empréstimo (2020–2026), apura a taxa mensal real (TIR Price)
+// efetivamente cobrada pela credora naquele contrato específico e aplica a MESMA taxa
+// em juros compostos (reciprocidade individual) sobre cada parcela cobrada a mais até hoje.
 // ==============================================================================
 
 import {
@@ -14,8 +13,43 @@ import {
   DAILY_SIMPLE_RATE
 } from './paymentReconciliationEngine.js';
 
+const MONTH_NAMES_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+
 function round2(n) {
   return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
+}
+
+function formatMesAnoPt(isoDate) {
+  const iso = normalizeIsoDate(isoDate);
+  if (!iso) return '-';
+  const yr = iso.slice(0, 4);
+  const mIdx = parseInt(iso.slice(5, 7), 10) - 1;
+  return `${MONTH_NAMES_PT[mIdx] || iso.slice(5, 7)}/${yr}`;
+}
+
+/**
+ * Calcula a Taxa Mensal Real (TIR / Tabela Price) efetivamente cobrada pela Estela
+ * em um empréstimo individual: resolve P = Σ_{k=1..N} PMT / (1 + i)^k.
+ * Retorna a taxa mensal em percentual (ex: 9.92 para 9,92% a.m.).
+ */
+export function solveContractMonthlyIrrPct(principal, pmt, n) {
+  const P = Number(principal || 0);
+  const PMT = Number(pmt || 0);
+  const N = Number(n || 0);
+  if (P <= 0 || PMT <= 0 || N <= 0) return 0;
+  if (PMT * N <= P * 1.0001) return 0;
+  let lo = 0.000001;
+  let hi = 2.0; // até 200% a.m.
+  for (let iter = 0; iter < 100; iter++) {
+    const mid = (lo + hi) / 2;
+    const pv = PMT * (1 - Math.pow(1 + mid, -N)) / mid;
+    if (pv > P) lo = mid;
+    else hi = mid;
+  }
+  return round2(((lo + hi) / 2) * 100);
 }
 
 function addMonthsIso(isoDate, monthsToAdd, dueDayOverride = null) {
@@ -526,6 +560,7 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       contratoNome: 'Renegociação Empréstimo Nubank Dia 04 (Parcela R$ 2.575,00)',
       instituicao: 'Nubank',
       principalEstimado: 22000.00,
+      principalTaxaBase: 29320.00, // Literal Estela [13/07/2023 22:21]: "Os 3 empréstimos 29.320,00" (20x 2.575 = TIR 6,09% a.m.)
       dataNegociacaoIso: hitNuOffer.iso,
       dataNegociacaoBr: hitNuOffer.dateBr,
       horaNegociacao: hitNuOffer.time,
@@ -584,6 +619,7 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       contratoNome: 'Empréstimo Cartão Renner (8x R$ 1.102,00 — Parcela 3/8 Repetida Fev e Mar/2026)',
       instituicao: 'Cartão Renner',
       principalEstimado: 0, // Principal R$ 6.000 já computado no contrato original Renner (evita duplicidade)
+      principalTaxaBase: 6000.00, // Base real do empréstimo Renner para cálculo exato da TIR cobrada pela Estela (9,44% a.m.)
       dataNegociacaoIso: '2025-11-04',
       dataNegociacaoBr: '04/11/2025',
       horaNegociacao: hitRenner3Fev.time || '17:50',
@@ -631,7 +667,73 @@ function detectVerifiedClassicStretchCases(dialog = []) {
       dataAlteracaoIso: '2026-09-25',
       dataAlteracaoBr: '25/09/2026',
       primeiraParcelaIso: '2026-02-25',
-      diaVencimento: 25
+      diaVencimento: 25,
+      parcelasInfladasDatas: ['2026-09-25', '2026-10-25', '2026-11-25'],
+      parcelasInfladasLabels: ['8/10 (+R$ 9,00)', '9/10 (+R$ 9,00)', '10/10 (+R$ 9,00)']
+    });
+  }
+
+  // CASO 10 (2026 — 100% ÁUDIO REAL): Empréstimo Vagner R$ 20.000,00 (13/01/2026 — 10x R$ 3.200,00, TIR Estela 9,61% a.m.)
+  // Confissão literal em áudio de Estela [25/04/2026 PTT-20260425-WA0318]: "Aquela eu aumentei ali no 3,400, que é o empréstimo do Vagner (transcrito VACN), que é 3,200" (+R$ 200,00)
+  const hitVagnerOrig = joined.find(m => m.iso >= '2026-01-10' && m.iso <= '2026-01-25' && /vagner[\s\S]{0,60}3\.?200|20\.?000[\s\S]{0,60}3\.?200/i.test(m.text));
+  const hitVagnerConf = joined.find(m => m.iso >= '2026-04-20' && m.iso <= '2026-04-30' && /aumentei[\s\S]{0,40}3[.,]?400[\s\S]{0,60}(?:vagner|vacn|3[.,]?200)/i.test(m.text));
+  if (hitVagnerOrig && hitVagnerConf) {
+    findings.push({
+      signature: 'verified_2026_vagner_3200_3400_audio',
+      contratoNome: 'Empréstimo Vagner R$ 20.000,00 (Pactuado 10x R$ 3.200 → Confissão Áudio R$ 3.400)',
+      instituicao: 'Empréstimo Vagner',
+      principalEstimado: 0, // Principal R$ 20.000 já computado no contrato Vagner (evita duplicidade)
+      principalTaxaBase: 20000.00, // TIR real da Estela: 10x R$ 3.200 sobre R$ 20.000 = 9,61% a.m.
+      dataNegociacaoIso: '2026-01-13',
+      dataNegociacaoBr: '13/01/2026',
+      horaNegociacao: hitVagnerOrig.time || '16:00',
+      parcelasNegociadas: 10,
+      valorParcelaNegociado: 3200.00,
+      parcelasCobradas: 10,
+      valorParcelaCobrado: 3400.00,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'VALOR_PARCELA_INFLADO',
+      tituloIrregularidade: 'Confissão em áudio da própria Estela (25/04/2026): aumentou unilateralmente a parcela de R$ 3.200 para R$ 3.400 (+R$ 200,00)',
+      evidenciaNegociacao: `[13/01/2026] Acordo Empréstimo Vagner R$ 20.000,00 em 10x de R$ 3.200,00 (= R$ 32.000,00 | TIR Estela: 9,61% a.m.)`,
+      evidenciaCobranca: `[25/04/2026 Áudio Estela]: "Aquela eu aumentei ali no 3,400, que é o empréstimo do Vagner, que é 3,200."`,
+      diferencaIndevida: 200.00,
+      dataAlteracaoIso: '2026-04-25',
+      dataAlteracaoBr: '25/04/2026',
+      primeiraParcelaIso: '2026-02-25',
+      diaVencimento: 25,
+      parcelasInfladasDatas: ['2026-04-25'],
+      parcelasInfladasLabels: ['3/10 Abr/2026 (+R$ 200,00 confessado em áudio)']
+    });
+  }
+
+  // CASO 11 (2025/2026 — 100% CHAT REAL): Renovação Banco Pan Veículo (Origem R$ 16.000 em 12x R$ 2.500 = TIR 11,30% a.m. → Lançada 1/9 a 4/9 de R$ 1.550 e esticada para 10x = +1 parcela R$ 1.550,00)
+  const hitPan9 = joined.find(m => m.iso >= '2025-04-01' && m.iso <= '2025-08-10' && /pan[\s\S]{0,45}1\.?550[\s\S]{0,25}[1-4]\/9/i.test(m.text));
+  const hitPan10 = joined.find(m => m.iso >= '2025-10-01' && m.iso <= '2026-01-31' && /pan[\s\S]{0,45}1\.?550[\s\S]{0,25}(?:7|8|9|10)\/10/i.test(m.text));
+  if (hitPan9 && hitPan10) {
+    findings.push({
+      signature: 'verified_pan_1550_9x_10x',
+      contratoNome: 'Banco Pan Veículo — Renovação (Origem R$ 16.000 → 9x Esticada p/ 10x R$ 1.550,00)',
+      instituicao: 'Banco Pan',
+      principalEstimado: 0, // Principal R$ 16.000 já computado no contrato original Banco Pan (evita duplicidade)
+      principalTaxaBase: 16000.00,
+      taxaOrigemBase: { principal: 16000.00, pmt: 2500.00, n: 12 }, // TIR real do Banco Pan: 12x R$ 2.500 sobre R$ 16.000 = 11,30% a.m.
+      dataNegociacaoIso: hitPan9.iso,
+      dataNegociacaoBr: hitPan9.dateBr,
+      horaNegociacao: hitPan9.time || '06:34',
+      parcelasNegociadas: 9,
+      valorParcelaNegociado: 1550.00,
+      parcelasCobradas: 10,
+      valorParcelaCobrado: 1550.00,
+      parcelasExcedentes: 1,
+      tipoIrregularidade: 'ESTICAMENTO_PARCELAS',
+      tituloIrregularidade: 'Lançado de 1/9 a 4/9 em R$ 1.550,00, mas alterado para 7/10 até 10/10 (+1 parcela extra R$ 1.550,00)',
+      evidenciaNegociacao: `[${hitPan9.dateBr} ${hitPan9.time}] Estela 22: "Banco Pan: R$ 1.550,00 | 4/9" (origem: R$ 16.000 em 12x R$ 2.500 | TIR Estela: 11,30% a.m.)`,
+      evidenciaCobranca: `[${hitPan10.dateBr} ${hitPan10.time}] Estela 22: "Banco Pan: R$ 1.550,00 | 7/10 até 10/10" (+1 parcela além de 9x)`,
+      diferencaIndevida: 1550.00,
+      dataAlteracaoIso: hitPan10.iso,
+      dataAlteracaoBr: hitPan10.dateBr,
+      primeiraParcelaIso: '2025-04-04', // 1/9 em 04/04/2025 => 9/9 justa em 04/12/2025 => 10/10 extra em 04/01/2026
+      diaVencimento: 4
     });
   }
 
@@ -639,32 +741,27 @@ function detectVerifiedClassicStretchCases(dialog = []) {
 }
 
 /**
- * Executa a auditoria completa "O Pulo do Gato: Negociado na Origem × Lançado nas Cobranças"
- * sobre todo o histórico de mensagens de texto e áudios transcritos.
+ * Executa a auditoria completa "Negociado na Origem × Lançado nas Cobranças"
+ * sobre todo o histórico de mensagens de texto e áudios transcritos (2020–2026),
+ * aplicando a TAXA REAL INDIVIDUAL cobrada pela Estela em cada contrato sobre as parcelas excedentes!
  */
 export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDateIso = '', options = {}) {
   const appliedRatePct = Number(options?.monthlyRatePct) === 0 ? 0 : Number(options?.monthlyRatePct ?? 5.0);
-  const monthlyRateFrac = appliedRatePct / 100;
-  const dailyRate = monthlyRateFrac / 30;
+  const useIndividualEstelaRate = appliedRatePct > 0 && options?.useIndividualEstelaRate !== false;
   const mentions = extractInstallmentMentions(fullDialog);
   const clusters = buildDynamicContractsFromMentions(mentions);
   const verifiedCases = detectVerifiedClassicStretchCases(fullDialog);
 
-  // Data de referência: SEMPRE até a data de hoje (ex.: 06/12/2026) salvo override explícito
+  // Data de referência: SEMPRE até a data de hoje salvo override explícito
   const todayIso = new Date().toISOString().slice(0, 10);
   const refIso = normalizeIsoDate(referenceDateIso) || todayIso;
   const refBr = formatIsoToBr(refIso);
 
   /**
-   * Calcula juros compostos (5% a.m. — juro sobre juro) PARCELA A PARCELA
-   * a partir do vencimento de cada parcela cobrada A MAIS (logo após a última parcela justa),
-   * somando mês a mês até a data de hoje (refIso = 06/12/2026).
-   *
-   * Exemplo: Empréstimo 15k (9x de R$ 2.596, venc. dia 15):
-   *   - 1ª justa (1/9): 15/06/2023 → Última justa (9/9): 15/02/2024
-   *   - 10ª parcela (1ª indevida): 15/03/2024 → R$ 2.596 capitalizados até 06/12/2026
-   *   - 11ª parcela (2ª indevida): 15/04/2024 → +R$ 2.596 somados e capitalizados até 06/12/2026
-   *   - 12ª parcela (3ª indevida): 15/05/2024 → +R$ 2.596 somados e capitalizados até 06/12/2026
+   * Calcula juros compostos PARCELA A PARCELA a partir do vencimento de cada parcela
+   * cobrada A MAIS (logo após a última parcela justa), usando a TAXA REAL INDIVIDUAL
+   * cobrada pela Estela naquele contrato específico (reciprocidade contratual),
+   * e também apura a referência em 5% a.m. para comparação transparente.
    */
   function computePerInstallmentCompoundSchedule({
     tipoIrregularidade,
@@ -681,8 +778,18 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
     parcelasInfladasDatas = null,
     parcelasInfladasLabels = null,
     parcelaRepetidaIso = '',
-    parcelaRepetidaLabel = ''
+    parcelaRepetidaLabel = '',
+    contractMonthlyRatePct = null
   }) {
+    const effectiveContractRatePct = appliedRatePct === 0
+      ? 0
+      : (useIndividualEstelaRate && Number(contractMonthlyRatePct) > 0
+        ? round2(contractMonthlyRatePct)
+        : appliedRatePct);
+    const effectiveRateFrac = effectiveContractRatePct / 100;
+    const effectiveDailyRate = effectiveRateFrac / 30;
+    const ref5Frac = appliedRatePct > 0 ? 0.05 : 0;
+
     const dueDay = diaVencimento || (primeiraParcelaIso ? Number(primeiraParcelaIso.slice(8, 10)) : Number((dataNegociacaoIso || '').slice(8, 10)) || 15);
     let firstFairIso = normalizeIsoDate(primeiraParcelaIso);
     if (!firstFairIso) {
@@ -699,6 +806,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
 
     if (diferencaIndevida <= 0 || tipoIrregularidade === 'CONFORME_NEGOCIADO') {
       return {
+        taxaAplicadaMensalPct: effectiveContractRatePct,
         dataPrimeiraParcelaIso: firstFairIso,
         dataPrimeiraParcelaBr: formatIsoToBr(firstFairIso),
         dataUltimaParcelaJustaIso: lastFairIso,
@@ -710,6 +818,8 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
         mesesCorridosAteHoje: 0,
         jurosCompostos: 0,
         totalComJurosCompostos: 0,
+        jurosCompostos5pctRef: 0,
+        totalComJuros5pctRef: 0,
         jurosSimplesRef: 0,
         totalSimplesRef: 0
       };
@@ -770,36 +880,44 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       });
     }
 
-    // Ordena cronologicamente e calcula mês a mês (saldo acumulado composto + valor individual até hoje)
+    // Ordena cronologicamente e calcula mês a mês (saldo acumulado composto na taxa real da Estela + referência 5% a.m.)
     rawItems.sort((a, b) => (a.dataVencimentoIso || '').localeCompare(b.dataVencimentoIso || ''));
 
     let runningSaldo = 0;
     let prevIso = null;
     let totalCompostoSum = 0;
+    let totalComposto5RefSum = 0;
     let totalSimplesRefSum = 0;
 
     const parcelasExtrasDetalhadas = rawItems.map(item => {
       const diasAteHoje = Math.max(0, diffDaysIso(item.dataVencimentoIso, refIso) || 0);
       const mesesAteHoje = round2(diasAteHoje / 30);
 
-      // Atualiza saldo acumulado mês a mês com juros compostos desde a parcela anterior até esta
-      if (prevIso && runningSaldo > 0 && appliedRatePct > 0) {
+      // Atualiza saldo acumulado mês a mês com juros compostos na taxa real do contrato
+      if (prevIso && runningSaldo > 0 && effectiveContractRatePct > 0) {
         const gapDias = Math.max(0, diffDaysIso(prevIso, item.dataVencimentoIso) || 0);
-        runningSaldo = round2(runningSaldo * Math.pow(1 + monthlyRateFrac, gapDias / 30));
+        runningSaldo = round2(runningSaldo * Math.pow(1 + effectiveRateFrac, gapDias / 30));
       }
       runningSaldo = round2(runningSaldo + item.valorNominal);
       prevIso = item.dataVencimentoIso;
 
-      const fatorHoje = (appliedRatePct > 0 && diasAteHoje > 0)
-        ? Math.pow(1 + monthlyRateFrac, diasAteHoje / 30)
+      const fatorHoje = (effectiveContractRatePct > 0 && diasAteHoje > 0)
+        ? Math.pow(1 + effectiveRateFrac, diasAteHoje / 30)
         : 1;
       const valorAtualizadoHoje = round2(item.valorNominal * fatorHoje);
       const jurosCompostos = round2(valorAtualizadoHoje - item.valorNominal);
-      const jurosSimplesItem = (appliedRatePct > 0 && diasAteHoje > 0)
-        ? round2(item.valorNominal * dailyRate * diasAteHoje)
+
+      const fator5Ref = (ref5Frac > 0 && diasAteHoje > 0)
+        ? Math.pow(1 + ref5Frac, diasAteHoje / 30)
+        : 1;
+      const valorAtualizado5pctRef = round2(item.valorNominal * fator5Ref);
+
+      const jurosSimplesItem = (effectiveContractRatePct > 0 && diasAteHoje > 0)
+        ? round2(item.valorNominal * effectiveDailyRate * diasAteHoje)
         : 0;
 
       totalCompostoSum = round2(totalCompostoSum + valorAtualizadoHoje);
+      totalComposto5RefSum = round2(totalComposto5RefSum + valorAtualizado5pctRef);
       totalSimplesRefSum = round2(totalSimplesRefSum + item.valorNominal + jurosSimplesItem);
 
       return {
@@ -807,11 +925,14 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
         labelParcela: item.labelParcela,
         dataVencimentoIso: item.dataVencimentoIso,
         dataVencimentoBr: formatIsoToBr(item.dataVencimentoIso),
+        mesAnoBr: formatMesAnoPt(item.dataVencimentoIso),
+        taxaMensalAplicadaPct: effectiveContractRatePct,
         valorNominal: round2(item.valorNominal),
         diasAteHoje,
         mesesAteHoje,
         jurosCompostos,
         valorAtualizadoHoje,
+        valorAtualizado5pctRef,
         saldoAcumuladoNoMes: runningSaldo
       };
     });
@@ -819,9 +940,11 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
     const firstExtraIso = parcelasExtrasDetalhadas[0]?.dataVencimentoIso || '';
     const diasDesdePrimeiraExtra = firstExtraIso ? Math.max(0, diffDaysIso(firstExtraIso, refIso) || 0) : 0;
     const totalJurosCompostos = round2(totalCompostoSum - diferencaIndevida);
+    const totalJuros5pctRef = round2(totalComposto5RefSum - diferencaIndevida);
     const totalJurosSimplesRef = round2(totalSimplesRefSum - diferencaIndevida);
 
     return {
+      taxaAplicadaMensalPct: effectiveContractRatePct,
       dataPrimeiraParcelaIso: firstFairIso,
       dataPrimeiraParcelaBr: formatIsoToBr(firstFairIso),
       dataUltimaParcelaJustaIso: lastFairIso,
@@ -833,6 +956,8 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       mesesCorridosAteHoje: round2(diasDesdePrimeiraExtra / 30),
       jurosCompostos: totalJurosCompostos,
       totalComJurosCompostos: totalCompostoSum,
+      jurosCompostos5pctRef: totalJuros5pctRef,
+      totalComJuros5pctRef: totalComposto5RefSum,
       jurosSimplesRef: totalJurosSimplesRef,
       totalSimplesRef: totalSimplesRefSum
     };
@@ -841,9 +966,18 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   const contracts = [];
   const coveredSignatures = new Set();
 
-  // 1. Adiciona primeiro os casos emblemáticos comprovados no diálogo real
+  // 1. Adiciona primeiro os casos emblemáticos comprovados no diálogo real (cada um com sua TIR real cobrada pela Estela!)
   for (const vc of verifiedCases) {
     coveredSignatures.add(`${vc.valorParcelaNegociado}|${vc.dataNegociacaoIso.slice(0, 4)}`);
+    const principalBaseTaxa = Number(vc.principalTaxaBase || vc.principalEstimado || 0);
+    const taxaRealEstelaPactuadaPct = vc.taxaOrigemBase
+      ? solveContractMonthlyIrrPct(vc.taxaOrigemBase.principal, vc.taxaOrigemBase.pmt, vc.taxaOrigemBase.n)
+      : solveContractMonthlyIrrPct(principalBaseTaxa, vc.valorParcelaNegociado, vc.parcelasNegociadas);
+    const taxaRealEstelaCobradaPct = vc.taxaOrigemBase
+      ? taxaRealEstelaPactuadaPct
+      : solveContractMonthlyIrrPct(principalBaseTaxa, vc.valorParcelaCobrado, vc.parcelasCobradas);
+    const taxaParaReciprocidade = taxaRealEstelaPactuadaPct > 0 ? taxaRealEstelaPactuadaPct : appliedRatePct;
+
     const calc = computePerInstallmentCompoundSchedule({
       tipoIrregularidade: vc.tipoIrregularidade,
       dataNegociacaoIso: vc.dataNegociacaoIso,
@@ -858,7 +992,8 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       parcelasInfladasDatas: vc.parcelasInfladasDatas,
       parcelasInfladasLabels: vc.parcelasInfladasLabels,
       parcelaRepetidaIso: vc.parcelaRepetidaIso,
-      parcelaRepetidaLabel: vc.parcelaRepetidaLabel
+      parcelaRepetidaLabel: vc.parcelaRepetidaLabel,
+      contractMonthlyRatePct: taxaParaReciprocidade
     });
     const totalNegociado = round2(vc.parcelasNegociadas * vc.valorParcelaNegociado);
     const totalCobrado = round2(totalNegociado + vc.diferencaIndevida);
@@ -874,6 +1009,12 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       contratoNome: vc.contratoNome,
       instituicao: vc.instituicao,
       principalEstimado: vc.principalEstimado,
+      principalBaseTaxa,
+      taxaRealEstelaPactuadaPct,
+      taxaRealEstelaCobradaPct,
+      taxaAplicadaMensalPct: calc.taxaAplicadaMensalPct,
+      mesAnoContratacao: formatMesAnoPt(vc.dataNegociacaoIso),
+      anoContratacao: String(vc.dataNegociacaoIso || '').slice(0, 4),
       dataNegociacaoIso: vc.dataNegociacaoIso,
       dataNegociacaoBr: vc.dataNegociacaoBr,
       horaNegociacao: vc.horaNegociacao,
@@ -900,11 +1041,13 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       diferencaIndevida: vc.diferencaIndevida,
       jurosCompostos5pct: calc.jurosCompostos,
       totalComJurosCompostos: calc.totalComJurosCompostos,
+      jurosCompostos5pctRef: calc.jurosCompostos5pctRef,
+      totalComJuros5pctRef: calc.totalComJuros5pctRef,
       jurosSimplesRef: calc.jurosSimplesRef,
       totalSimplesRef: calc.totalSimplesRef,
       juros5pctLinear: calc.jurosCompostos,
       totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_PARCELA_A_PARCELA_ATE_HOJE' : 'SEM_JUROS_0PCT',
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SEM_JUROS_0PCT',
       tipoIrregularidade: vc.tipoIrregularidade,
       tituloIrregularidade: vc.tituloIrregularidade,
       evidenciaNegociacao: vc.evidenciaNegociacao,
@@ -927,11 +1070,21 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   for (const cl of clusters) {
     if (cl.events.length < 2) continue;
 
-    // Evita duplicar contrato já coberto pelos casos verificados acima
+    // Evita duplicar contrato já coberto pelos casos verificados acima (respeitando instituição distinta, ex.: Banco Pan vs Nubank!)
     const alreadyCovered = verifiedCases.some(vc => {
       const sameVal = Math.abs(vc.valorParcelaNegociado - cl.baseVal) / Math.max(vc.valorParcelaNegociado, 1) <= 0.08;
-      const closeDate = Math.abs(diffDaysIso(vc.dataNegociacaoIso, cl.firstIso) || 9999) <= 240;
-      return sameVal && closeDate;
+      const rawDayDiff = diffDaysIso(vc.dataNegociacaoIso, cl.firstIso);
+      const closeDate = Math.abs(rawDayDiff ?? 9999) <= 240;
+      const vcInst = String(vc.instituicao || '').toLowerCase();
+      const clInst = String(cl.institution || '').toLowerCase();
+      const genericInst = (s) => !s || s === 'empréstimo' || s.includes('empréstimo direto') || s.includes('empréstimo (');
+      const compatibleInst =
+        genericInst(vcInst) ||
+        genericInst(clInst) ||
+        vcInst === clInst ||
+        vcInst.includes(clInst) ||
+        clInst.includes(vcInst);
+      return sameVal && closeDate && compatibleInst;
     });
     if (alreadyCovered) continue;
 
@@ -1013,6 +1166,9 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
 
     const totalNegociado = round2(nNegociado * valNegociado);
     const totalCobrado = round2(totalNegociado + diferencaIndevida);
+    const dynPrincipalBase = Number(cl.principal || 0);
+    const dynTaxaRealEstelaPct = solveContractMonthlyIrrPct(dynPrincipalBase, valNegociado, nNegociado);
+    const dynTaxaCobradaPct = solveContractMonthlyIrrPct(dynPrincipalBase, valCobradoMax, nNegociado + parcelasExcedentes);
     const calc = computePerInstallmentCompoundSchedule({
       tipoIrregularidade: tipo,
       dataNegociacaoIso: originEvt.iso,
@@ -1022,7 +1178,8 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       parcelasCobradas: nNegociado + parcelasExcedentes,
       parcelasExcedentes,
       valorParcelaCobrado: valCobradoMax,
-      diferencaIndevida
+      diferencaIndevida,
+      contractMonthlyRatePct: dynTaxaRealEstelaPct > 0 ? dynTaxaRealEstelaPct : appliedRatePct
     });
 
     const principalLabel = cl.principal > 0 ? ` R$ ${cl.principal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
@@ -1031,6 +1188,12 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       contratoNome: `${cl.institution}${principalLabel} (Parcela R$ ${valNegociado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`,
       instituicao: cl.institution,
       principalEstimado: cl.principal || 0,
+      principalBaseTaxa: dynPrincipalBase,
+      taxaRealEstelaPactuadaPct: dynTaxaRealEstelaPct,
+      taxaRealEstelaCobradaPct: dynTaxaCobradaPct,
+      taxaAplicadaMensalPct: calc.taxaAplicadaMensalPct,
+      mesAnoContratacao: formatMesAnoPt(originEvt.iso),
+      anoContratacao: String(originEvt.iso || '').slice(0, 4),
       dataNegociacaoIso: originEvt.iso,
       dataNegociacaoBr: originEvt.dateBr,
       horaNegociacao: originEvt.time,
@@ -1057,11 +1220,13 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       diferencaIndevida,
       jurosCompostos5pct: calc.jurosCompostos,
       totalComJurosCompostos: calc.totalComJurosCompostos,
+      jurosCompostos5pctRef: calc.jurosCompostos5pctRef,
+      totalComJuros5pctRef: calc.totalComJuros5pctRef,
       jurosSimplesRef: calc.jurosSimplesRef,
       totalSimplesRef: calc.totalSimplesRef,
       juros5pctLinear: calc.jurosCompostos,
       totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_PARCELA_A_PARCELA_ATE_HOJE' : 'SEM_JUROS_0PCT',
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SEM_JUROS_0PCT',
       tipoIrregularidade: tipo,
       tituloIrregularidade: titulo,
       evidenciaNegociacao: `[${originEvt.dateBr} ${originEvt.time}] ${originEvt.sender}: "${originEvt.quote}"`,
@@ -1097,14 +1262,21 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
   const totalDiferencaIndevida = round2(irregularContracts.reduce((s, c) => s + c.diferencaIndevida, 0));
   const totalJurosCompostos5pct = round2(irregularContracts.reduce((s, c) => s + c.jurosCompostos5pct, 0));
   const totalComJurosCompostos = round2(totalDiferencaIndevida + totalJurosCompostos5pct);
+  const totalJuros5pctRef = round2(irregularContracts.reduce((s, c) => s + (c.jurosCompostos5pctRef || 0), 0));
+  const totalCom5pctRef = round2(totalDiferencaIndevida + totalJuros5pctRef);
   const totalJurosSimplesRef = round2(irregularContracts.reduce((s, c) => s + c.jurosSimplesRef, 0));
+  const taxaMediaPonderadaEstelaPct = totalDiferencaIndevida > 0
+    ? round2(irregularContracts.reduce((s, c) => s + (Number(c.taxaAplicadaMensalPct || 0) * Number(c.diferencaIndevida || 0)), 0) / totalDiferencaIndevida)
+    : appliedRatePct;
 
   return {
     summary: {
       dataReferenciaIso: refIso,
       dataReferenciaBr: refBr,
       monthlyRatePct: appliedRatePct,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_5PCT_ATE_HOJE' : 'SEM_JUROS_0PCT',
+      taxaMediaPonderadaEstelaPct,
+      useIndividualEstelaRate,
+      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SEM_JUROS_0PCT',
       totalContratosAuditados: contracts.length,
       qtdComIrregularidade: irregularContracts.length,
       qtdConformes: conformContracts.length,
@@ -1117,6 +1289,8 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       totalDiferencaIndevida,
       totalJurosCompostos5pct,
       totalComJurosCompostos,
+      totalJuros5pctRef,
+      totalCom5pctRef,
       totalJurosSimplesRef,
       totalJuros5pctLinear: totalJurosCompostos5pct,
       totalExpurgoComJuros5pct: totalComJurosCompostos,
@@ -1134,10 +1308,10 @@ export function buildNegotiatedVsBilledCsv(auditData) {
   const contracts = auditData?.contracts || [];
   const s = auditData?.summary || {};
   const headers = [
-    'N', 'Contrato', 'Instituicao', 'Data_Negociacao', 'Principal_R$',
+    'N', 'Contrato', 'Instituicao', 'Data_Negociacao', 'Principal_Base_R$', 'Taxa_Real_Estela_Pct_AM',
     'Parcelas_Negociadas', 'Valor_Parcela_Negociado_R$', 'Total_Negociado_R$',
     'Parcelas_Cobradas', 'Valor_Parcela_Cobrado_R$', 'Total_Cobrado_R$',
-    'Parcelas_A_Mais', 'Diferenca_Indevida_R$', 'Juros_5pct_Linear_R$', 'Total_Expurgo_R$',
+    'Parcelas_A_Mais', 'Diferenca_Indevida_R$', 'Juros_Comp_Taxa_Estela_R$', 'Total_Taxa_Estela_R$', 'Ref_5pct_AM_R$',
     'Status_Pericial', 'Resumo_Irregularidade', 'Prova_Negociacao_Origem', 'Prova_Cobranca_Tabela'
   ];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/[\r\n]+/g, ' ')}"`;
@@ -1145,18 +1319,18 @@ export function buildNegotiatedVsBilledCsv(auditData) {
   const lines = [headers.join(';')];
   contracts.forEach((c, i) => {
     lines.push([
-      i + 1, c.contratoNome, c.instituicao, c.dataNegociacaoBr, fmtNum(c.principalEstimado),
+      i + 1, c.contratoNome, c.instituicao, c.dataNegociacaoBr, fmtNum(c.principalBaseTaxa || c.principalEstimado), fmtNum(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct),
       c.parcelasNegociadas, fmtNum(c.valorParcelaNegociado), fmtNum(c.totalNegociado),
       c.parcelasCobradas, fmtNum(c.valorParcelaCobrado), fmtNum(c.totalCobrado),
-      c.parcelasExcedentes, fmtNum(c.diferencaIndevida), fmtNum(c.juros5pctLinear), fmtNum(c.totalExpurgoComJuros5pct),
+      c.parcelasExcedentes, fmtNum(c.diferencaIndevida), fmtNum(c.jurosCompostos5pct), fmtNum(c.totalComJurosCompostos), fmtNum(c.totalComJuros5pctRef),
       c.tipoIrregularidade, c.tituloIrregularidade, c.evidenciaNegociacao, c.evidenciaCobranca
     ].map(esc).join(';'));
   });
   lines.push([
-    'TOTAL', `${contracts.length} CONTRATOS (${s.qtdComIrregularidade || 0} COM IRREGULARIDADE)`, '', '', '',
+    'TOTAL', `${contracts.length} CONTRATOS (${s.qtdComIrregularidade || 0} COM IRREGULARIDADE)`, '', '', '', fmtNum(s.taxaMediaPonderadaEstelaPct),
     '', '', fmtNum(s.totalNegociadoGeral),
     '', '', fmtNum(s.totalCobradoGeral),
-    s.totalParcelasExcedentes || 0, fmtNum(s.totalDiferencaIndevida), fmtNum(s.totalJuros5pctLinear), fmtNum(s.totalExpurgoComJuros5pct),
+    s.totalParcelasExcedentes || 0, fmtNum(s.totalDiferencaIndevida), fmtNum(s.totalJurosCompostos5pct), fmtNum(s.totalComJurosCompostos), fmtNum(s.totalCom5pctRef),
     'CONFERIDO', '', '', ''
   ].map(esc).join(';'));
   return '\uFEFF' + lines.join('\r\n');

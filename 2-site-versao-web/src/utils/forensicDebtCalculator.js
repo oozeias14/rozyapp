@@ -20,6 +20,7 @@ import {
   MONTHLY_SIMPLE_RATE,
   DAILY_SIMPLE_RATE
 } from './paymentReconciliationEngine.js';
+import { solveContractMonthlyIrrPct } from './installmentInflationEngine.js';
 
 function round2(n) {
   return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
@@ -411,9 +412,12 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
     const iso = normalizeIsoDate(c.dataNegociacaoIso);
     if (!iso) continue;
 
-    // Registro exclusivo de contador repetido em parcela avançada (ex.: 7/10 duplicada, 8/10 repetida) NÃO é um novo empréstimo tomado
+    // Registro exclusivo de contador repetido em parcela avançada (ex.: 7/10 duplicada, 8/10 repetida)
+    // ou anomalia suplementar vinculada a contrato já contabilizado (principalEstimado === 0 com principalTaxaBase > 0)
+    // NÃO é um novo empréstimo tomado
     if (
       String(c.id || '').includes('stalled') ||
+      (Number(c.principalEstimado || 0) === 0 && Number(c.principalBaseTaxa || c.principalTaxaBase || 0) > 0) ||
       (c.tipoIrregularidade === 'CONTADOR_REPETIDO' && (!c.principalEstimado || /7\/10|8\/10|9\/10|repetida|duplicada/i.test(c.contratoNome || '')))
     ) {
       continue;
@@ -547,12 +551,12 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
       instituicao: c.instituicao || 'Empréstimo',
       description: customDescription,
       amount: principalReal,
-      principalEstimadoOriginal: round2(c.principalEstimado || principalReal),
+      principalEstimadoOriginal: Math.max(principalReal, round2(c.principalBaseTaxa || c.principalEstimado || principalReal)),
       parcelasNegociadas: effectiveNNeg,
       parcelasCobradas: Number(c.parcelasCobradas || effectiveNNeg),
       valorParcela: valParc,
       totalNegociado,
-      totalCobradoCredora: round2(c.totalCobrado || totalNegociado),
+      totalCobradoCredora: Math.max(totalNegociado, round2(c.totalCobrado || totalNegociado)),
       diferencaIndevidaParcelas: round2(c.diferencaIndevida || 0),
       parcelasExcedentes: Number(c.parcelasExcedentes || 0),
       tipoIrregularidade: c.tipoIrregularidade || 'CONFORME_NEGOCIADO',
@@ -561,6 +565,33 @@ export function buildRealDeduplicatedLoans(negotiatedVsBilledAudit = null, fullD
       evidence: c.evidenciaNegociacao || '',
       evidenceCobranca: c.evidenciaCobranca || ''
     });
+  }
+
+  // Enriquecimento individual de CADA empréstimo real com a TAXA REAL MENSAL (TIR Price % a.m.)
+  // efetivamente cobrada pela Estela naquele contrato específico (100% dados reais do chat/áudios)
+  for (const u of uniqueLoans) {
+    const baseTaxa = round2(u.principalEstimadoOriginal || u.amount || 0);
+    u.principalBaseTaxa = baseTaxa;
+    if (u.id === 'hist-2024-direto-estela') {
+      // Empréstimo Direto Estela: juros mensais perpétuos sem amortização (R$ 2.000/mês sobre R$ 26.000 = 7,69% a.m.)
+      u.taxaRealMensalEstelaPct = baseTaxa > 0 ? round2((2000 / baseTaxa) * 100) : 7.69;
+      u.taxaRealCobradaEstelaPct = u.taxaRealMensalEstelaPct;
+      u.jurosTotaisEstelaContrato = 28292.00;
+      u.regimeTaxaEstelaLabel = `${u.taxaRealMensalEstelaPct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m. (juros perpétuos s/ amortizar)`;
+    } else {
+      const nNeg = Number(u.parcelasNegociadas || 0);
+      const nCob = Number(u.parcelasCobradas || nNeg);
+      const pmtNeg = Number(u.valorParcela || 0);
+      const pmtCob = nCob > 0 && Number(u.totalCobradoCredora || 0) > 0
+        ? round2(Number(u.totalCobradoCredora) / nCob)
+        : pmtNeg;
+      u.taxaRealMensalEstelaPct = solveContractMonthlyIrrPct(baseTaxa, pmtNeg, nNeg);
+      u.taxaRealCobradaEstelaPct = solveContractMonthlyIrrPct(baseTaxa, pmtCob, nCob);
+      u.jurosTotaisEstelaContrato = round2(Math.max(0, (Number(u.totalCobradoCredora || u.totalNegociado || 0)) - baseTaxa));
+      u.regimeTaxaEstelaLabel = u.taxaRealMensalEstelaPct > 0
+        ? `${u.taxaRealMensalEstelaPct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.`
+        : 'Não apurada';
+    }
   }
 
   uniqueLoans.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
