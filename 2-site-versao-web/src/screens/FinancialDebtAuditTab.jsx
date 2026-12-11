@@ -6532,7 +6532,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           ['CONCILIACAO TEMPORAL: PARCELAS PREVISTAS X PAGAMENTO MAIS PROXIMO (TAXA 5% A.M. SIMPLES = 0,1667%/DIA)'],
           [`Em Dia: ${rc.totais?.qtdEmDia || 0} | Antecipadas: ${rc.totais?.qtdAntecipadas || 0} | Atrasadas: ${rc.totais?.qtdAtrasadas || 0} | Juros Mora Simples: R$ ${(rc.totais?.totalJurosMoraSimples || 0).toFixed(2)} | Desc. Antecipacao: -R$ ${(rc.totais?.totalDescontoAntecipacao || 0).toFixed(2)}`],
           [''],
-          ['Contrato', 'Parcela', 'Vencimento', 'Data Pagto', 'Hora:Min:Seg', 'Dif. Dias', 'Situacao Temporal', 'Valor Parcela (R$)', 'Valor Pago (R$)', 'Juros 5% Linear (R$)', 'Desc. Antecipacao (R$)', 'Valor Justo Data (R$)', 'Amortizado Principal (R$)', 'Comprovante / Origem']
+          ['Contrato', 'Parcela', 'Vencimento', 'Data Pagamento', 'Hora:Min:Seg', 'Dif. Dias', 'Situacao Temporal', 'Valor Parcela (R$)', 'Valor Pago (R$)', 'Juros 5% Linear (R$)', 'Desc. Antecipacao (R$)', 'Valor Justo Data (R$)', 'Amortizado Principal (R$)', 'Comprovante / Origem']
         ];
         rc.rows.forEach(r => {
           rcRows.push([
@@ -10972,7 +10972,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         💻 Terminal Forense Integral — Mesmas Informações na Sequência do Laudo Completo
                       </div>
                       <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>
-                        Veredito → 6 Indicadores → 01 Demonstrativo → 02 Anual → 02B Formas Pagto → 03 Parcelas Pagas a Mais (Composto 5% Parcela a Parcela) → 03B Raio-X 9 Renegociações → 04 Empréstimos Reais → 05 Parecer → Anexo A (171 Pagamentos Soma Acumulada) → Anexo B (Mês a Mês).
+                        Veredito → 6 Indicadores → 01 Demonstrativo → 02 Anual → 02B Formas Pagamento → 03 Parcelas Pagas a Mais (Composto 5% Parcela a Parcela) → 03B Raio-X Renegociações → 03C Raio-X 2026 → 03D Cobertura 2.395 Dias → 04 Empréstimos Reais → 05 Parecer → Anexo A (179 Pagamentos Soma Acumulada) → Anexo C (Dia/Mês/Ano 2020–2026).
                       </div>
                     </div>
                     <button
@@ -11604,7 +11604,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--ink2)', marginTop: 4 }}>
-                        {auditResult.receipts.length} pagtos empréstimos
+                        {auditResult.receipts.length} pagamentos empréstimos
                         {(auditResult.totalPagoCartoesCredito || 0) > 0 && (
                           <span style={{ display: 'block', color: '#C084FC', marginTop: 2 }}>
                             + 💳 Cartões Dela: R$ {auditResult.totalPagoCartoesCredito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (Total PIX: R$ {(auditResult.totalPagoGeralStellamar || auditResult.totalPago).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
@@ -11804,7 +11804,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           gap: 6
                         }}
                       >
-                        <span>📜</span> Auditoria Minuciosa de Textos ({(auditResult.textDetectedLoansConsolidated || []).length} contratos / {(auditResult.textDetectedPayments || []).length} pagtos)
+                        <span>📜</span> Auditoria Minuciosa de Textos ({(auditResult.textDetectedLoansConsolidated || []).length} contratos / {(auditResult.textDetectedPayments || []).length} pagamentos)
                       </button>
 
                       <button
@@ -12218,7 +12218,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                                           fontSize: 11.5
                                         }}>
                                           <span style={{ color: '#E2E8F0' }}>
-                                            <strong>Parc. {r.numeroParcela}</strong> (Venc: {r.dueDateBr} ➔ Pagto: <strong>{r.paymentDateBr} {r.paymentTime}</strong>)
+                                            <strong>Parc. {r.numeroParcela}</strong> (Venc: {r.dueDateBr} ➔ Pagamento: <strong>{r.paymentDateBr} {r.paymentTime}</strong>)
                                           </span>
                                           <span style={{ color: '#34D399', fontWeight: 800 }}>
                                             Pago: R$ {Number(r.valorPago || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • {r.situacaoLabel}
@@ -13704,7 +13704,7 @@ Repete isso sucessivamente em 43 rolagens no WhatsApp
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                               <thead>
                                 <tr style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--ink2)', textAlign: 'left' }}>
-                                  <th style={{ padding: '8px 10px' }}>Data e Hora Pagto</th>
+                                  <th style={{ padding: '8px 10px' }}>Data e Hora Pagamento</th>
                                   <th style={{ padding: '8px 10px' }}>Empréstimo</th>
                                   <th style={{ padding: '8px 10px', textAlign: 'right' }}>Valor Pago (R$)</th>
                                   <th style={{ padding: '8px 10px', textAlign: 'right' }}>Juros Quitados (R$)</th>

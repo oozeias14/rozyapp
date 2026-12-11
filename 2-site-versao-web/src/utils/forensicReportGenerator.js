@@ -1303,7 +1303,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <div><strong>Credor Auditado:</strong> ${escHtml(m.targetName)} (${escHtml(m.targetDisplay)})</div>
         <div><strong>Período:</strong> ${escHtml(periodo)}</div>
         <div><strong>Emissão:</strong> ${escHtml(nowStr)}</div>
-        <div><strong>Base:</strong> ${totalMensagens.toLocaleString('pt-BR')} msgs • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagtos</div>
+        <div><strong>Base Documental:</strong> ${totalMensagens.toLocaleString('pt-BR')} msgs • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagamentos</div>
       </div>
     </div>
 
@@ -1572,7 +1572,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
     <table class="compact">
       <thead>
         <tr>
-          <th class="ctr">Data Pagto</th>
+          <th class="ctr">Data Pagamento</th>
           <th>Empréstimo</th>
           <th class="num">Valor Pago</th>
           <th class="num">Juros Data</th>
@@ -1970,7 +1970,7 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
           ${y.months.map(mo => `
             <tr style="background:#f1f5f9;">
               <td><strong>${escHtml(mo.monthLabel)}</strong></td>
-              <td class="ctr"><strong>${mo.qtdPagamentos} pgto(s)</strong></td>
+              <td class="ctr"><strong>${mo.qtdPagamentos} pagamento(s)</strong></td>
               <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(mo.totalEmprestimos)}</td>
               <td class="num" style="color:#6d28d9;font-weight:700;">R$ ${fmtMoney(mo.totalCartoes)}</td>
               <td class="num">R$ ${fmtMoney(mo.totalOutros)}</td>
@@ -2306,7 +2306,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     if ((a26t.pagamentosMensais2026 || []).length > 0) {
       push('   • Pagamentos Mensais Validados em 2026 (Comprovantes + Textos + Áudios):', 'info');
       for (const pm of a26t.pagamentosMensais2026) {
-        push(`      • ${padL(pm.monthLabel, 16)} | ${padR(pm.qtdPagamentos + ' pgto(s)', 10)} | Empr.: ${padR('R$ ' + fmtMoney(pm.totalEmprestimos), 14)} | Cart.: ${padR('R$ ' + fmtMoney(pm.totalCartoes), 13)} | Total: ${padR('R$ ' + fmtMoney(pm.totalMes), 14)}`, 'success');
+        push(`      • ${padL(pm.monthLabel, 16)} | ${padR(pm.qtdPagamentos + ' pagamento(s)', 15)} | Empr.: ${padR('R$ ' + fmtMoney(pm.totalEmprestimos), 14)} | Cart.: ${padR('R$ ' + fmtMoney(pm.totalCartoes), 13)} | Total: ${padR('R$ ' + fmtMoney(pm.totalMes), 14)}`, 'success');
       }
     }
     push('', 'muted');

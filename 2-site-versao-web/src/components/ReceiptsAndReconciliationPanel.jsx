@@ -325,7 +325,7 @@ export default function ReceiptsAndReconciliationPanel({
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {[
             { id: 'loan_vs_card', label: `🏦 Empréstimos vs 💳 Cartões (${lvcItems.length})` },
-            { id: 'reconciliation', label: `⚖️ Conciliação Parcelas × Pagtos (${reconRows.length})` },
+            { id: 'reconciliation', label: `⚖️ Conciliação Parcelas × Pagamentos (${reconRows.length})` },
             { id: 'receipts', label: `🧾 Comprovantes Válidos (${deduplicatedReceipts.length})` },
             { id: 'duplicates', label: `🚫 Duplicados Bloqueados (${duplicateReceiptsBlocked.length})` },
             { id: 'nonbank', label: `💵 Espécie, Lote, Carro & Confirmações (${nonBankConfirmedPayments.length})` },
@@ -679,7 +679,7 @@ export default function ReceiptsAndReconciliationPanel({
                 <tr style={{ background: 'rgba(15, 23, 42, 0.9)', color: '#38BDF8', textAlign: 'left' }}>
                   <th style={{ padding: 10 }}>Contrato / Parcela</th>
                   <th style={{ padding: 10 }}>Vencimento</th>
-                  <th style={{ padding: 10 }}>Pagto Mais Próximo (Data + HH:mm:ss)</th>
+                  <th style={{ padding: 10 }}>Pagamento Mais Próximo (Data + HH:mm:ss)</th>
                   <th style={{ padding: 10 }}>Situação Temporal</th>
                   <th style={{ padding: 10 }}>Parcela</th>
                   <th style={{ padding: 10 }}>Valor Pago</th>

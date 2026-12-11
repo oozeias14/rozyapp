@@ -150,14 +150,14 @@ export default function CompleteForensicReportView({
     { id: 'sec-veredito', label: 'Veredito' },
     { id: 'sec-01', label: '01 Demonstrativo' },
     { id: 'sec-02', label: '02 Anual' },
-    { id: 'sec-02b', label: '02B Formas Pagto' },
+    { id: 'sec-02b', label: '02B Formas Pagamento' },
     { id: 'sec-03', label: '03 Parcelas Extras' },
     { id: 'sec-03b', label: `03B ${dossierRenegs.length} Renegociações` },
     ...(dossier?.audit2026Summary ? [{ id: 'sec-03c', label: '03C Raio-X 2026' }] : []),
     ...(dossier?.dailyCoverageAudit ? [{ id: 'sec-03d', label: `03D ${dossier.dailyCoverageAudit.summary.totalDiasCalendario} Dias` }] : []),
     { id: 'sec-04', label: `04 ${m.contractsList.length} Empréstimos` },
     { id: 'sec-05', label: '05 Diagnóstico' },
-    { id: 'sec-anexo-a', label: `Anexo A (${ledger.length} Pagtos)` },
+    { id: 'sec-anexo-a', label: `Anexo A (${ledger.length} Pagamentos)` },
     { id: 'sec-anexo-b', label: `Anexo B (${timeline.length} Amort.)` },
     { id: 'sec-anexo-c', label: 'Anexo C (Ano a Ano)' }
   ];
@@ -298,7 +298,7 @@ export default function CompleteForensicReportView({
           <div><strong style={{ color: '#94A3B8' }}>Credor Auditado:</strong> {m.targetName} ({m.targetDisplay})</div>
           <div><strong style={{ color: '#94A3B8' }}>Período:</strong> {periodo}</div>
           <div><strong style={{ color: '#94A3B8' }}>Emissão:</strong> {nowStr}</div>
-          <div><strong style={{ color: '#94A3B8' }}>Base Documental:</strong> {totalMensagens.toLocaleString('pt-BR')} msgs • {totalAudios.toLocaleString('pt-BR')} áudios • {m.totalLancamentosValidados} pagtos</div>
+          <div><strong style={{ color: '#94A3B8' }}>Base Documental:</strong> {totalMensagens.toLocaleString('pt-BR')} msgs • {totalAudios.toLocaleString('pt-BR')} áudios • {m.totalLancamentosValidados} pagamentos</div>
         </div>
       </div>
 
@@ -313,7 +313,7 @@ export default function CompleteForensicReportView({
           📂 Base Documental Auditada (100% Conversas, Áudios e Comprovantes)
         </div>
         <div style={{ fontSize: 21, fontWeight: 900, color: '#38BDF8', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
-          Base Documental: {totalMensagens.toLocaleString('pt-BR')} msgs • {totalAudios.toLocaleString('pt-BR')} áudios • {m.totalLancamentosValidados} pagtos
+          Base Documental: {totalMensagens.toLocaleString('pt-BR')} msgs • {totalAudios.toLocaleString('pt-BR')} áudios • {m.totalLancamentosValidados} pagamentos
         </div>
         <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 4 }}>
           {dossier?.periodoAuditado
@@ -755,7 +755,7 @@ export default function CompleteForensicReportView({
                 <div style={{ fontSize: 11, color: '#CBD5E1' }}>100% provados no chat, sem rolagens</div>
               </div>
               <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: 11, padding: 12 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#94A3B8' }}>PAGO REAL 2026 ({t26.qtdPagamentosReais2026} PAGTOS / {t26.qtdMesesComPagamento2026} MESES)</div>
+                <div style={{ fontSize: 10.5, fontWeight: 800, color: '#94A3B8' }}>PAGO REAL 2026 ({t26.qtdPagamentosReais2026} PAGAMENTOS / {t26.qtdMesesComPagamento2026} MESES)</div>
                 <div style={{ fontSize: 18, fontWeight: 900, color: '#34D399', marginTop: 2 }}>R$ {fmtMoney(t26.totalPagoReal2026)}</div>
                 <div style={{ fontSize: 11, color: '#CBD5E1' }}>Empr.: R$ {fmtMoney(t26.totalPagoEmprestimos2026)} | Cart.: R$ {fmtMoney(t26.totalPagoCartoes2026)}</div>
               </div>
@@ -1431,7 +1431,7 @@ export default function CompleteForensicReportView({
             <table style={tableStyle}>
               <thead>
                 <tr>
-                  <th style={{ ...thStyle, textAlign: 'center' }}>Data Pagto</th>
+                  <th style={{ ...thStyle, textAlign: 'center' }}>Data Pagamento</th>
                   <th style={thStyle}>Empréstimo</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Valor Pago</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Juros Data</th>

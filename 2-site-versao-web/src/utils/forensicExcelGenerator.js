@@ -261,6 +261,20 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
     widths.length
   );
 
+  const totalMsgsExcel = Number(m.metrics?.totalMensagens || auditResult?.fullDialog?.length || 0);
+  const totalAudiosExcel = Number(m.metrics?.totalAudiosSucesso || auditResult?.audioTranscripts?.length || 0);
+  const qtdRenegsExcel = Number(m.annualForensicDossier?.totals?.qtdRenegociacoes || 10);
+
+  addCalloutBox(
+    ws,
+    'BASE DOCUMENTAL AUDITADA (100% CONVERSAS, ÁUDIOS E COMPROVANTES — ZERO PLANILHA ESTELA)',
+    `Base Documental: ${totalMsgsExcel.toLocaleString('pt-BR')} msgs • ${totalAudiosExcel.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagamentos (${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados em chat/áudio)`,
+    widths.length,
+    COLORS.skyLight,
+    COLORS.skyBorder,
+    COLORS.skyDark
+  );
+
   // Veredito Hero ("Quem Deve a Quem?")
   const verdictTitle = m.credoraDeveDevolver
     ? `✓ VEREDITO FINAL: ESTELA (${m.targetName}) DEVE DEVOLVER R$ ${fmtMoneyText(m.valorLiquidoFinal)} À ROZY (Dívida Quitada — Restituição Simples)`
@@ -269,8 +283,8 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
       : `⚖ VEREDITO FINAL: ROZY AINDA DEVE PAGAR R$ ${fmtMoneyText(m.valorLiquidoFinal)} À ESTELA (${m.targetName}) — APÓS COMPENSAÇÃO DAS PARCELAS ESTICADAS`;
 
   const verdictBody = m.credoraDeveDevolver
-    ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} lançamentos) somados à compensação das parcelas esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
-    : `Pela regra de amortização progressiva (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de juros sobre juros já expurgados), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais com juros compostos 5% até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas 9 renegociações.`;
+    ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} pagamentos) somados à compensação das parcelas esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
+    : `Pela regra de amortização progressiva (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de juros sobre juros já expurgados), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais com juros compostos 5% até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas ${qtdRenegsExcel} renegociações.`;
 
   addCalloutBox(
     ws,
@@ -297,7 +311,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', num(m.totalPagoGeral), `${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta`, COLORS.totalBg, COLORS.navy],
     ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos 5% até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', num(m.anatocismoExpurgado), 'Juros sobre juros eliminados automaticamente no recálculo linear', COLORS.amberLight, COLORS.amberDark],
-    ['AMORTIZAÇÕES OMITIDAS NAS 9 RENEGOCIAÇÕES (NOMINAL)', num(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0), '9/9 renegociações conferidas no chat (veja aba "Renegociações & Amortiz.")', COLORS.crimsonLight, COLORS.crimsonDark],
+    [`AMORTIZAÇÕES OMITIDAS NAS ${qtdRenegsExcel} RENEGOCIAÇÕES (NOMINAL)`, num(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0), `${qtdRenegsExcel}/${qtdRenegsExcel} renegociações conferidas no chat (veja aba "Renegociações & Amortiz.")`, COLORS.crimsonLight, COLORS.crimsonDark],
     [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (EMPRÉSTIMOS − PARCELAS EXTRAS)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Saldo Empréstimos (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
   ];
 
@@ -1133,7 +1147,7 @@ function buildPerYearDossierSheets(wb, dossier) {
         ws,
         [
           mo.monthLabel.toUpperCase(),
-          `SUBTOTAL ${mo.monthLabel.toUpperCase()} (${mo.qtdPagamentos} pagto(s) em ${(mo.days || []).length} dia(s))`,
+          `SUBTOTAL ${mo.monthLabel.toUpperCase()} (${mo.qtdPagamentos} pagamento(s) em ${(mo.days || []).length} dia(s))`,
           'RESUMO MÊS',
           num(mo.totalEmprestimos),
           num(mo.totalCartoes),

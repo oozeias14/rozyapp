@@ -1582,7 +1582,7 @@ export function buildDailyCoverageAudit(msgs = [], dailyLedger = [], startIso = 
       ? `REVISAR (${m.qtdAlertas} alerta)`
       : (m.diasCalculados > 0
         ? `COMPUTADO (${m.diasCalculados} dia(s) nos cálculos)`
-        : (m.diasComChat > 0 ? 'AUDITADO (Conversa sem pagto/empr.)' : 'VERIFICADO (Sem mensagens no mês)'))
+        : (m.diasComChat > 0 ? 'AUDITADO (Conversa sem pagamento/empréstimo)' : 'VERIFICADO (Sem mensagens no mês)'))
   }));
 
   const diasForaDaAnalise = Math.max(0, totalDiasCalendario - diasVerificados);

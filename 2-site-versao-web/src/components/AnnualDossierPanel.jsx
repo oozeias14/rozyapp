@@ -141,7 +141,7 @@ export default function AnnualDossierPanel({
         <div style={{ padding: '12px 14px', borderRadius: 11, background: 'rgba(139,92,246,0.13)', border: '1px solid rgba(139,92,246,0.4)' }}>
           <div style={{ fontSize: 10.5, fontWeight: 900, color: '#C084FC', textTransform: 'uppercase' }}>🟣 Pago em Cartões Dela</div>
           <div style={{ fontSize: 18, fontWeight: 900, color: '#C084FC', marginTop: 3 }}>R$ {fmtMoney(t.totalPagoCartoes)}</div>
-          <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 2 }}>Total geral ({t.qtdPagamentos} pagtos): <strong>R$ {fmtMoney(t.totalPagoGeral)}</strong></div>
+          <div style={{ fontSize: 11, color: '#CBD5E1', marginTop: 2 }}>Total geral ({t.qtdPagamentos} pagamentos): <strong>R$ {fmtMoney(t.totalPagoGeral)}</strong></div>
         </div>
       </div>
 
@@ -505,7 +505,7 @@ export default function AnnualDossierPanel({
                     <thead>
                       <tr style={{ background: 'rgba(16,185,129,0.1)', color: '#A7F3D0', borderBottom: '1px solid rgba(16,185,129,0.3)' }}>
                         <th style={{ padding: '7px 8px', textAlign: 'left' }}>Mês ({y.year})</th>
-                        <th style={{ padding: '7px 8px', textAlign: 'center' }}>Qtd. Pagtos</th>
+                        <th style={{ padding: '7px 8px', textAlign: 'center' }}>Qtd. Pagamentos</th>
                         <th style={{ padding: '7px 8px', textAlign: 'right' }}>Empréstimos (R$)</th>
                         <th style={{ padding: '7px 8px', textAlign: 'right' }}>Cartões Dela (R$)</th>
                         <th style={{ padding: '7px 8px', textAlign: 'right' }}>Outros (R$)</th>
