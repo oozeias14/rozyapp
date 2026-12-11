@@ -748,7 +748,7 @@ function detectVerifiedClassicStretchCases(dialog = []) {
 export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDateIso = '', options = {}) {
   const appliedRatePct = Number(options?.monthlyRatePct) === 0 ? 0 : Number(options?.monthlyRatePct ?? 5.0);
   const useIndividualEstelaRate = appliedRatePct > 0 && options?.useIndividualEstelaRate !== false;
-  const interestMode = options?.interestMode === 'compound' ? 'compound' : 'simple';
+  const interestMode = options?.interestMode === 'simple' ? 'simple' : 'compound';
   const mentions = extractInstallmentMentions(fullDialog);
   const clusters = buildDynamicContractsFromMentions(mentions);
   const verifiedCases = detectVerifiedClassicStretchCases(fullDialog);
@@ -881,7 +881,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       });
     }
 
-    // Ordena cronologicamente e calcula mês a mês (juros simples lineares pro rata die na Taxa Real Individual da Estela — sem juros sobre juros)
+    // Ordena cronologicamente e calcula mês a mês (juros compostos na Taxa Real Individual da Estela)
     rawItems.sort((a, b) => (a.dataVencimentoIso || '').localeCompare(b.dataVencimentoIso || ''));
 
     let runningSaldo = 0;
@@ -897,7 +897,7 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       const diasAteHoje = Math.max(0, diffDaysIso(item.dataVencimentoIso, refIso) || 0);
       const mesesAteHoje = round2(diasAteHoje / 30);
 
-      // Atualiza saldo acumulado mês a mês conforme o regime escolhido (padrão: Juros Simples sem anatocismo)
+      // Atualiza saldo acumulado mês a mês conforme o regime escolhido (padrão: Juros Compostos na Taxa Real da Estela)
       if (prevIso && effectiveContractRatePct > 0) {
         const gapDias = Math.max(0, diffDaysIso(prevIso, item.dataVencimentoIso) || 0);
         if (interestMode === 'compound') {
@@ -1346,7 +1346,7 @@ export function buildNegotiatedVsBilledCsv(auditData) {
     'N', 'Contrato', 'Instituicao', 'Data_Negociacao', 'Principal_Base_R$', 'Taxa_Real_Estela_Pct_AM',
     'Parcelas_Negociadas', 'Valor_Parcela_Negociado_R$', 'Total_Negociado_R$',
     'Parcelas_Cobradas', 'Valor_Parcela_Cobrado_R$', 'Total_Cobrado_R$',
-    'Parcelas_A_Mais', 'Diferenca_Indevida_R$', 'Juros_Simples_Taxa_Estela_R$', 'Total_Taxa_Estela_R$',
+    'Parcelas_A_Mais', 'Diferenca_Indevida_R$', 'Juros_Comp_Taxa_Estela_R$', 'Total_Taxa_Estela_R$',
     'Status_Pericial', 'Resumo_Irregularidade', 'Prova_Negociacao_Origem', 'Prova_Cobranca_Tabela'
   ];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/[\r\n]+/g, ' ')}"`;

@@ -532,7 +532,7 @@ export default function CompleteForensicReportView({
                   ['5. Total Efetivamente Pago em Cartões de Crédito Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, '#6D28D9', null],
                   ...(m.totalPagoOutros > 0 ? [['6. Outros Pagamentos Comprovados (Móveis / Comissão)', `R$ ${fmtMoney(m.totalPagoOutros)}`, `${fmtPct(m.pctOutros)}% (discriminado literalmente nos comprovantes PIX)`, '#475569', null]] : []),
                   ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', `R$ ${fmtMoney(m.totalPagoGeral)}`, `${lancamentosDesc} (duplicidades e terceiros removidos)`, '#0F172A', '#E2E8F0'],
-                  ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd}x: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal${m.withoutFivePctInterest ? ' sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros simples na taxa real individual da Estela — média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${m.parcelasEsticadasRefBr}`})`, '#BE123C', '#FFF1F2'],
+                  ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd}x: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal${m.withoutFivePctInterest ? ' sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos na taxa real individual da Estela — média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${m.parcelasEsticadasRefBr}`})`, '#BE123C', '#FFF1F2'],
                   ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Juros sobre juros já eliminados no recálculo linear', '#B45309', '#FFFBEB'],
                   ['VEREDITO FINAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY (Restituição Simples)' : `ROZY AINDA DEVE PAGAR À ESTELA (R$ ${fmtMoney(m.saldoFinalReal)} − R$ ${fmtMoney(m.parcelasEsticadasTotal)} parcelas esticadas)`, m.credoraDeveDevolver ? '#047857' : '#B45309', m.credoraDeveDevolver ? '#ECFDF5' : '#FEF3C7']
                 ].map((row, idx) => (
@@ -666,8 +666,8 @@ export default function CompleteForensicReportView({
             <SectionHeader
               id="sec-03"
               num="SEÇÃO 03"
-              title={`Cobrança Indevida: Parcelas Esticadas / Pagas a Mais (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Taxa Real Individual da Estela — Juros Simples — Média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${m.parcelasEsticadasRefBr}`})`}
-              subtitle={`${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras) — Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Simples (Taxa Real Estela): R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`}
+              title={`Cobrança Indevida: Parcelas Esticadas / Pagas a Mais (${m.withoutFivePctInterest ? 'Sem Juros 0%' : `Taxa Real Individual da Estela — Juros Compostos — Média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${m.parcelasEsticadasRefBr}`})`}
+              subtitle={`${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras) — Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos (Taxa Real Estela): R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`}
               badgeBg="#BE123C"
             />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -726,7 +726,7 @@ export default function CompleteForensicReportView({
                           R$ {fmtMoney(totalComp)}
                         </div>
                         <div style={{ fontSize: 11, color: '#475569' }}>
-                          Nominal R$ {fmtMoney(diffVal)}{!m.withoutFivePctInterest ? ` + Juros Simples R$ ${fmtMoney(jurosComp)}` : ''}
+                          Nominal R$ {fmtMoney(diffVal)}{!m.withoutFivePctInterest ? ` + Juros Comp. R$ ${fmtMoney(jurosComp)}` : ''}
                         </div>
                       </div>
                     </div>
@@ -774,7 +774,7 @@ export default function CompleteForensicReportView({
                               <th style={{ ...miniThStyle, textAlign: 'right' }}>Valor Parcela</th>
                               <th style={{ ...miniThStyle, textAlign: 'right' }}>Saldo no Mês</th>
                               <th style={{ ...miniThStyle, textAlign: 'center' }}>Tempo até {m.parcelasEsticadasRefBr}</th>
-                              <th style={{ ...miniThStyle, textAlign: 'right' }}>Juros Simples ({taxaStr}%)</th>
+                              <th style={{ ...miniThStyle, textAlign: 'right' }}>Juros Comp. ({taxaStr}%)</th>
                               <th style={{ ...miniThStyle, textAlign: 'right' }}>Atualizado Hoje</th>
                             </tr>
                           </thead>
@@ -816,11 +816,11 @@ export default function CompleteForensicReportView({
                     Soma Consolidada — {m.parcelasEsticadasContratos} Contratos Irregulares (+{m.parcelasEsticadasQtd}x extras) até {m.parcelasEsticadasRefBr}
                   </div>
                   <div style={{ fontSize: 13.5, fontWeight: 800, marginTop: 2 }}>
-                    Nominal: R$ {fmtMoney(m.parcelasEsticadasPrincipal)}{!m.withoutFivePctInterest ? ` + Juros Simples (Taxa Real Estela, média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.): R$ ${fmtMoney(m.parcelasEsticadasJuros5)}` : ''}
+                    Nominal: R$ {fmtMoney(m.parcelasEsticadasPrincipal)}{!m.withoutFivePctInterest ? ` + Juros Compostos (Taxa Real Estela, média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.): R$ ${fmtMoney(m.parcelasEsticadasJuros5)}` : ''}
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 11, color: '#FECDD3' }}>{!m.withoutFivePctInterest ? 'Juros Simples • Sem Juros sobre Juros' : 'Modo Sem Juros (0%)'}</div>
+                  <div style={{ fontSize: 11, color: '#FECDD3' }}>{!m.withoutFivePctInterest ? 'Juros Compostos • Taxa Real Individual' : 'Modo Sem Juros (0%)'}</div>
                   <div style={{ fontSize: 20, fontWeight: 900, fontVariantNumeric: 'tabular-nums' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</div>
                 </div>
               </div>

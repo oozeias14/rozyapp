@@ -478,7 +478,7 @@ export default function ExecutiveSummaryView({
                 Nominal: <strong style={{ color: '#0F172A' }}>R$ {fmtMoney(m.parcelasEsticadasPrincipal)}</strong> •{' '}
                 {m.withoutFivePctInterest
                   ? 'Modo 0% (sem juros): '
-                  : `Taxa Real Individual da Estela — Juros Simples (média ${avgTaxaStr}% a.m. até ${m.parcelasEsticadasRefBr}): `}
+                  : `Taxa Real Individual da Estela — Juros Compostos (média ${avgTaxaStr}% a.m. até ${m.parcelasEsticadasRefBr}): `}
                 <strong style={{ color: '#BE123C' }}>R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong>
               </div>
             </div>
@@ -513,7 +513,7 @@ export default function ExecutiveSummaryView({
                   <th style={{ ...thStyle, textAlign: 'center' }}>Excedente</th>
                   <th style={{ ...thStyle, textAlign: 'center' }}>Prazo até Hoje</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Nominal</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Juros (0%)' : 'Juros Simples Estela'}</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Juros (0%)' : 'Juros Comp. Estela'}</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Total (0%)' : 'Total Taxa Estela'}</th>
                 </tr>
               </thead>

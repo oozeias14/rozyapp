@@ -284,8 +284,8 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
 
   const avgTaxaStr = Number(m.taxaMediaEstelaPct ?? 5).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const verdictBody = m.credoraDeveDevolver
-    ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} pagamentos) somados à compensação das parcelas esticadas na taxa real individual da Estela em juros simples — média ${avgTaxaStr}% a.m. (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
-    : `Pela regra de amortização progressiva (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de juros sobre juros já expurgados), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais na taxa real individual da Estela em juros simples — média ${avgTaxaStr}% a.m. até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas ${qtdRenegsExcel} renegociações.`;
+    ? `Os pagamentos validados em empréstimos (R$ ${fmtMoneyText(m.totalPagoEmprestimos)}, dentro de R$ ${fmtMoneyText(m.totalPagoGeral)} transferidos à credora em ${m.totalLancamentosValidados} pagamentos) somados à compensação das parcelas esticadas na taxa real individual da Estela em juros compostos — média ${avgTaxaStr}% a.m. (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}) superam o capital contratado (R$ ${fmtMoneyText(m.totalEmprestado)}) + juros devidos (R$ ${fmtMoneyText(m.totalJurosDevidos)}).`
+    : `Pela regra de amortização progressiva (${m.rateLabelShort}, com R$ ${fmtMoneyText(m.anatocismoExpurgado)} de juros sobre juros já expurgados), o saldo remanescente nos empréstimos é R$ ${fmtMoneyText(m.saldoFinalReal)}. Compensando as parcelas pagas a mais na taxa real individual da Estela em juros compostos — média ${avgTaxaStr}% a.m. até ${m.parcelasEsticadasRefBr} (−R$ ${fmtMoneyText(m.parcelasEsticadasTotal)}), o saldo líquido cai para R$ ${fmtMoneyText(m.valorLiquidoFinal)} — antes mesmo das R$ ${fmtMoneyText(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0)} em amortizações omitidas nas ${qtdRenegsExcel} renegociações.`;
 
   addCalloutBox(
     ws,
@@ -310,7 +310,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
     ['5. Total Efetivamente Pago em Cartões de Crédito Dela', num(m.totalPagoCartoes), `${m.pctCard.toFixed(1)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, COLORS.purpleLight, COLORS.purpleDark],
     ['6. Outros Pagamentos Comprovados (Móveis / Comissão)', num(m.totalPagoOutros), `${m.pctOutros.toFixed(1)}% — discriminado literalmente nos comprovantes PIX`, null, COLORS.mutedText],
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', num(m.totalPagoGeral), `${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta`, COLORS.totalBg, COLORS.navy],
-    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros simples na taxa real individual da Estela (média ${avgTaxaStr}% a.m.) até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
+    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', num(m.parcelasEsticadasTotal), `${m.parcelasEsticadasContratos} contratos reais (+${m.parcelasEsticadasQtd}x): R$ ${fmtMoneyText(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoneyText(m.parcelasEsticadasJuros5)} juros compostos na taxa real individual da Estela (média ${avgTaxaStr}% a.m.) até ${m.parcelasEsticadasRefBr}`, COLORS.crimsonLight, COLORS.crimsonDark],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', num(m.anatocismoExpurgado), 'Juros sobre juros eliminados automaticamente no recálculo linear', COLORS.amberLight, COLORS.amberDark],
     [`AMORTIZAÇÕES OMITIDAS NAS ${qtdRenegsExcel} RENEGOCIAÇÕES (NOMINAL)`, num(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0), `${qtdRenegsExcel}/${qtdRenegsExcel} renegociações conferidas no chat (veja aba "Renegociações & Amortiz.")`, COLORS.crimsonLight, COLORS.crimsonDark],
     [m.credoraDeveDevolver ? 'VEREDITO LÍQUIDO — ESTELA DEVE DEVOLVER À ROZY' : 'VEREDITO LÍQUIDO — SALDO REMANESCENTE (EMPRÉSTIMOS − PARCELAS EXTRAS)', num(m.valorLiquidoFinal), m.credoraDeveDevolver ? 'Restituição simples (sem dobra)' : `Saldo Empréstimos (R$ ${fmtMoneyText(m.saldoFinalReal)}) − Parcelas Esticadas (R$ ${fmtMoneyText(m.parcelasEsticadasTotal)})`, m.credoraDeveDevolver ? COLORS.emeraldLight : COLORS.amberLight, m.credoraDeveDevolver ? COLORS.emeraldDark : COLORS.amberDark]
@@ -420,15 +420,15 @@ function buildPuloDoGatoSheet(wb, auditResult) {
 
   addBanner(
     ws,
-    `PARCELAS PAGAS A MAIS / ESTICADAS (${isZero ? 'MODO 0% SEM JUROS' : `TAXA REAL INDIVIDUAL DA ESTELA — JUROS SIMPLES — MÉDIA ${avgEstelaStr}% A.M. ATÉ ${refBr}`})`,
-    `Contratos Auditados: ${ns.totalContratosAuditados || contracts.length} • Irregulares: ${ns.qtdComIrregularidade || 0} • Parcelas Extras: +${ns.totalParcelasExcedentes || 0} • Nominal: R$ ${fmtMoneyText(ns.totalDiferencaIndevida)} • Juros Simples Taxa Estela: R$ ${fmtMoneyText(ns.totalJurosCompostos5pct ?? ns.totalJuros5pctLinear)} • Total Taxa Real Estela: R$ ${fmtMoneyText(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct)}`,
+    `PARCELAS PAGAS A MAIS / ESTICADAS (${isZero ? 'MODO 0% SEM JUROS' : `TAXA REAL INDIVIDUAL DA ESTELA — JUROS COMPOSTOS — MÉDIA ${avgEstelaStr}% A.M. ATÉ ${refBr}`})`,
+    `Contratos Auditados: ${ns.totalContratosAuditados || contracts.length} • Irregulares: ${ns.qtdComIrregularidade || 0} • Parcelas Extras: +${ns.totalParcelasExcedentes || 0} • Nominal: R$ ${fmtMoneyText(ns.totalDiferencaIndevida)} • Juros Compostos Taxa Estela: R$ ${fmtMoneyText(ns.totalJurosCompostos5pct ?? ns.totalJuros5pctLinear)} • Total Taxa Real Estela: R$ ${fmtMoneyText(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct)}`,
     widths.length
   );
 
-  addSectionBar(ws, '1. CONFRONTO INDIVIDUAL POR CONTRATO: TAXA REAL COBRADA PELA ESTELA (JUROS SIMPLES) × PARCELAS EXTRAS × PROVA LITERAL', widths.length, COLORS.crimsonDark);
+  addSectionBar(ws, '1. CONFRONTO INDIVIDUAL POR CONTRATO: TAXA REAL COBRADA PELA ESTELA (JUROS COMPOSTOS) × PARCELAS EXTRAS × PROVA LITERAL', widths.length, COLORS.crimsonDark);
   const hdr = addTableHeader(
     ws,
-    ['#', 'Contrato / Empréstimo', 'Instituição', 'Data Origem', 'Taxa Real Estela', 'Última Justa', '1ª Extra', 'Pactuado', 'Cobrado', 'Extras', 'Prazo Hoje', 'Nominal Indevido', isZero ? 'Juros (0%)' : 'Juros Simples Estela', 'Total Taxa Estela', 'Status Pericial', 'Provas Literais (Negociação × Cobrança)'],
+    ['#', 'Contrato / Empréstimo', 'Instituição', 'Data Origem', 'Taxa Real Estela', 'Última Justa', '1ª Extra', 'Pactuado', 'Cobrado', 'Extras', 'Prazo Hoje', 'Nominal Indevido', isZero ? 'Juros (0%)' : 'Juros Comp. Estela', 'Total Taxa Estela', 'Status Pericial', 'Provas Literais (Negociação × Cobrança)'],
     ['center', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'right', 'right', 'right', 'center', 'left']
   );
 
@@ -489,7 +489,7 @@ function buildPuloDoGatoSheet(wb, auditResult) {
       num(ns.totalJurosCompostos5pct ?? ns.totalJuros5pctLinear),
       num(ns.totalComJurosCompostos ?? ns.totalExpurgoComJuros5pct),
       'CONFERIDO',
-      'Juros simples lineares aplicados individualmente na taxa real de cada empréstimo (sem juros sobre juros)'
+      'Juros compostos aplicados individualmente na taxa real de cada empréstimo'
     ],
     widths,
     {
@@ -509,10 +509,10 @@ function buildPuloDoGatoSheet(wb, auditResult) {
   const irregularsWithSched = contracts.filter(c => c.diferencaIndevida > 0 && Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0);
   if (irregularsWithSched.length > 0) {
     ws.addRow([]).height = 12;
-    addSectionBar(ws, `2. MEMÓRIA DE CÁLCULO PARCELA A PARCELA (TAXA REAL INDIVIDUAL DA ESTELA — JUROS SIMPLES ATÉ ${refBr})`, widths.length, COLORS.emeraldDark);
+    addSectionBar(ws, `2. MEMÓRIA DE CÁLCULO PARCELA A PARCELA (TAXA REAL INDIVIDUAL DA ESTELA — JUROS COMPOSTOS ATÉ ${refBr})`, widths.length, COLORS.emeraldDark);
     addTableHeader(
       ws,
-      ['#', 'Contrato / Empréstimo', 'Taxa Estela', 'Última Justa', 'Parcela Extra', 'Mês/Ano', 'Venc. Extra', 'Valor Parcela', 'Saldo Acum. Mês', 'Dias até Hoje', 'Meses', 'Juros Simples Estela', 'Atualizado Taxa Estela', '', '', ''],
+      ['#', 'Contrato / Empréstimo', 'Taxa Estela', 'Última Justa', 'Parcela Extra', 'Mês/Ano', 'Venc. Extra', 'Valor Parcela', 'Saldo Acum. Mês', 'Dias até Hoje', 'Meses', 'Juros Comp. Estela', 'Atualizado Taxa Estela', '', '', ''],
       ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'right', 'right', 'center', 'center', 'right', 'right']
     );
 
