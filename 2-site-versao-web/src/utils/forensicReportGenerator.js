@@ -2800,7 +2800,7 @@ export function buildIndividualLoansAuditReportHtml({
       text-align: left;
       border: 1px solid #1e293b;
     }
-    td { padding: 5px 5px; border: 1px solid #e2e8f0; vertical-align: top; }
+    td { padding: 4.1px 5px; border: 1px solid #e2e8f0; vertical-align: top; }
     tbody tr:nth-child(even) { background: #f8fafc; }
     tfoot { display: table-row-group; }
     tfoot td { background: #e2e8f0; font-weight: 900; color: #0f172a; border-top: 2px solid #0f172a; white-space: nowrap; }
