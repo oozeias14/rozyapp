@@ -102,7 +102,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
             Varredura cronológica de todas as mensagens de texto e áudios transcritos comparando a <strong>palavra negociada na contratação</strong> contra o <strong>número de parcelas e valores efetivamente lançados pela credora nas cobranças mensais</strong>.{' '}
             {isZeroRate
               ? <>Modo <strong>SEM JUROS (0% a.m.)</strong> ativo: exibe apenas o valor nominal cobrado a mais.</>
-              : <>Cálculo individual por contrato usando a <strong>TAXA REAL MENSAL (TIR) cobrada pela própria Estela em cada empréstimo</strong> (média ponderada <strong>{avgEstelaRateStr}% a.m.</strong>): cada parcela extra cobrada após a quitação justa rende juros compostos na mesma taxa daquele contrato mês a mês até <strong>{refDateBr}</strong> (Ref. 5% a.m.: <strong>{fmtBRL(summary.totalCom5pctRef)}</strong>).</>}
+              : <>Cálculo individual por contrato usando a <strong>TAXA REAL MENSAL (TIR) cobrada pela própria Estela em cada empréstimo</strong> (média ponderada <strong>{avgEstelaRateStr}% a.m.</strong>): cada parcela extra cobrada após a quitação justa rende <strong>juros simples lineares (sem juros sobre juros)</strong> na mesma taxa daquele contrato até <strong>{refDateBr}</strong>.</>}
           </div>
         </div>
 
@@ -159,7 +159,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
           <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>
             {isZeroRate
               ? 'Modo 0% a.m. — somente nominal cobrado a mais'
-              : `Inclui +${fmtBRL(summary.totalJurosCompostos5pct ?? summary.totalJuros5pctLinear)} juros • Ref 5%: ${fmtBRL(summary.totalCom5pctRef)}`}
+              : `Inclui +${fmtBRL(summary.totalJurosCompostos5pct ?? summary.totalJuros5pctLinear)} juros simples (sem juros sobre juros)`}
           </div>
         </div>
       </div>
@@ -228,7 +228,7 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
               <th style={thStyle}>Lançado nas Cobranças</th>
               <th style={{ ...thStyle, textAlign: 'right' }}>Nominal Indevido</th>
               <th style={{ ...thStyle, textAlign: 'right' }}>
-                {isZeroRate ? 'Total (0%)' : `Composto Taxa Estela (até ${refDateBr})`}
+                {isZeroRate ? 'Total (0%)' : `Juros Simples Taxa Estela (até ${refDateBr})`}
               </th>
               <th style={thStyle}>Status Pericial</th>
               <th style={{ ...thStyle, textAlign: 'center' }}>Provas</th>
@@ -317,9 +317,6 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
                             <div style={{ fontSize: 10.5, color: '#B45309' }}>
                               +{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} ({Number(c.taxaAplicadaMensalPct || 5).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.) • {Number(c.mesesCorridosAteHoje || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}m
                             </div>
-                            {Number(c.totalComJuros5pctRef || 0) > 0 && (
-                              <div style={{ fontSize: 10, color: '#64748B' }}>Ref 5%: {fmtBRL(c.totalComJuros5pctRef)}</div>
-                            )}
                           </>
                         )
                       ) : (
@@ -369,9 +366,9 @@ export default function NegotiatedVsBilledPanel({ negotiatedVsBilledAudit = null
                         {c.diferencaIndevida > 0 && !isZeroRate && (
                           <div style={{ background: '#FFFFFF', border: '1px solid #CBD5E1', borderLeft: '4px solid #BE123C', borderRadius: 10, padding: '12px 14px', marginBottom: 12, fontSize: 12, color: '#1E293B', lineHeight: 1.5 }}>
                             <div style={{ marginBottom: 8 }}>
-                              <strong style={{ color: '#0F172A' }}>📈 Memória de Cálculo — Taxa Real Individual da Estela ({Number(c.taxaAplicadaMensalPct || c.taxaRealEstelaPactuadaPct || 5).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.) em Juros Compostos Parcela a Parcela Após a Última Justa (até {refDateBr}):</strong><br />
+                              <strong style={{ color: '#0F172A' }}>📈 Memória de Cálculo — Taxa Real Individual da Estela ({Number(c.taxaAplicadaMensalPct || c.taxaRealEstelaPactuadaPct || 5).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.) em Juros Simples Parcela a Parcela Após a Última Justa (até {refDateBr}):</strong><br />
                               {Number(c.principalBaseTaxa || c.principalEstimado || 0) > 0 && <>Principal Base: <strong>{fmtBRL(c.principalBaseTaxa || c.principalEstimado)}</strong> • </>}
-                              1ª Parcela Justa: <strong>{c.dataPrimeiraParcelaBr || c.dataNegociacaoBr}</strong> • Última Parcela Justa ({c.parcelasNegociadas}/{c.parcelasNegociadas}): <strong style={{ color: '#047857' }}>{c.dataUltimaParcelaJustaBr || '-'}</strong> • 1ª Parcela Indevida: <strong style={{ color: '#BE123C' }}>{c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr}</strong> → Total Atualizado: <strong style={{ color: '#BE123C' }}>{fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}</strong> (+{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} juros compostos • Ref 5% a.m.: {fmtBRL(c.totalComJuros5pctRef)}).
+                              1ª Parcela Justa: <strong>{c.dataPrimeiraParcelaBr || c.dataNegociacaoBr}</strong> • Última Parcela Justa ({c.parcelasNegociadas}/{c.parcelasNegociadas}): <strong style={{ color: '#047857' }}>{c.dataUltimaParcelaJustaBr || '-'}</strong> • 1ª Parcela Indevida: <strong style={{ color: '#BE123C' }}>{c.dataPrimeiraParcelaIndevidaBr || c.dataAlteracaoBr}</strong> → Total Atualizado: <strong style={{ color: '#BE123C' }}>{fmtBRL(c.totalComJurosCompostos ?? c.totalExpurgoComJuros5pct)}</strong> (+{fmtBRL(c.jurosCompostos5pct ?? c.juros5pctLinear)} juros simples).
                             </div>
                             {Array.isArray(c.parcelasExtrasDetalhadas) && c.parcelasExtrasDetalhadas.length > 0 && (
                               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11.2, border: '1px solid #E2E8F0', borderRadius: 6, overflow: 'hidden' }}>

@@ -882,7 +882,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <tr style="background:#fff1f2;">
       <td><strong>COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais</strong></td>
       <td class="num" style="color:#be123c;"><strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong></td>
-      <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${m.withoutFivePctInterest ? ' nominal sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos na taxa real individual da Estela — média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)} | Ref. 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}`})</td>
+      <td>${m.parcelasEsticadasContratos} contratos alterados (+${m.parcelasEsticadasQtd} parcelas extras: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${m.withoutFivePctInterest ? ' nominal sem juros 0%' : ` + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros simples na taxa real individual da Estela — média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)}`})</td>
     </tr>
     <tr style="background:#fffbeb;">
       <td><strong>COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)</strong></td>
@@ -1030,7 +1030,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
               <div style="text-align:right;white-space:nowrap;">
                 <div style="font-size:6.3pt;color:#64748b;text-transform:uppercase;font-weight:700;">${m.withoutFivePctInterest ? 'Total Indevido (0%)' : `Total a Restituir (${taxaStr}% a.m.)`}</div>
                 <div style="font-size:11.5pt;font-weight:900;color:#be123c;">R$ ${fmtMoney(totalComp)}</div>
-                <div style="font-size:6.6pt;color:#475569;">Nominal: R$ ${fmtMoney(diffVal)}${!m.withoutFivePctInterest ? ` + Juros: R$ ${fmtMoney(jurosComp)}` : ''}${!m.withoutFivePctInterest && totalRef5 > 0 ? ` | Ref 5%: R$ ${fmtMoney(totalRef5)}` : ''}</div>
+                <div style="font-size:6.6pt;color:#475569;">Nominal: R$ ${fmtMoney(diffVal)}${!m.withoutFivePctInterest ? ` + Juros Simples: R$ ${fmtMoney(jurosComp)}` : ''}</div>
               </div>
             </div>
 
@@ -1080,11 +1080,11 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <div>
           <div style="font-size:6.8pt;text-transform:uppercase;letter-spacing:0.6px;color:#fecdd3;font-weight:700;">Soma Consolidada dos ${m.parcelasEsticadasContratos} Contratos Irregulares até ${escHtml(m.parcelasEsticadasRefBr)}</div>
           <div style="font-size:9pt;font-weight:800;margin-top:1px;">
-            Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${!m.withoutFivePctInterest ? ` + Juros Compostos (Taxa Real Estela, média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.): R$ ${fmtMoney(m.parcelasEsticadasJuros5)}` : ''}
+            Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}${!m.withoutFivePctInterest ? ` + Juros Simples (Taxa Real Estela, média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.): R$ ${fmtMoney(m.parcelasEsticadasJuros5)}` : ''}
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:6.8pt;color:#fecdd3;">${!m.withoutFivePctInterest ? `Ref. 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}` : 'Modo Sem Juros (0%)'}</div>
+          <div style="font-size:6.8pt;color:#fecdd3;">${!m.withoutFivePctInterest ? 'Juros Simples • Sem Juros sobre Juros' : 'Modo Sem Juros (0%)'}</div>
           <div style="font-size:13pt;font-weight:900;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</div>
         </div>
       </div>
@@ -1096,7 +1096,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <div class="callout warn">
       Foram auditados individualmente <strong>${m.parcelasEsticadasContratos} contrato(s)</strong> onde a credora alterou unilateralmente a quantidade ou o valor das parcelas em relação ao negociado originalmente no WhatsApp/áudios, gerando <strong>+${m.parcelasEsticadasQtd} parcela(s) excedente(s)</strong> no valor nominal de <strong>R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</strong>.${m.withoutFivePctInterest
       ? ` No modo <strong>SEM JUROS (0% a.m.)</strong>, mantém-se o valor nominal exato sem acréscimo de juros.`
-      : ` Em vez de aplicar uma taxa fixa de 5% a.m., cada contrato foi auditado individualmente para apurar a <strong>TAXA REAL MENSAL (TIR) efetivamente cobrada pela própria Estela naquele empréstimo</strong> (média ponderada de <strong>${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.</strong>). Aplicando <strong>a mesma taxa real de cada contrato em juros compostos mês a mês</strong> sobre as parcelas cobradas após a quitação justa até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong>, os juros compostos somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, totalizando <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong> (referência comparativa a 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}).`}
+      : ` Cada contrato foi auditado individualmente para apurar a <strong>TAXA REAL MENSAL (TIR) efetivamente cobrada pela própria Estela naquele empréstimo</strong> (média ponderada de <strong>${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.</strong>). Aplicando <strong>a mesma taxa real de cada contrato em juros simples lineares (sem juros sobre juros)</strong> sobre as parcelas cobradas após a quitação justa até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong>, os juros simples somam <strong>+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</strong>, totalizando <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>.`}
     </div>
     <table class="compact">
       <thead>
@@ -1138,7 +1138,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
             <tr>
               <td class="ctr"><strong>${i + 1}</strong></td>
               <td><strong>${escHtml(c.contratoNome || c.titulo || c.descricao || 'Operação')}</strong>${mesesTags}</td>
-              <td class="ctr" style="white-space:nowrap;"><span class="pill pill-red">${taxaStr}% a.m.</span>${!m.withoutFivePctInterest && totalRef5 > 0 ? `<div style="font-size:6pt;color:#64748b;margin-top:2px;">Ref 5%: R$ ${fmtMoney(totalRef5)}</div>` : ''}</td>
+              <td class="ctr" style="white-space:nowrap;"><span class="pill pill-red">${taxaStr}% a.m.</span></td>
               <td class="ctr" style="white-space:nowrap;font-size:6.7pt;">${escHtml(ultJusta)}<br><span style="color:#be123c;font-weight:700;">→ ${escHtml(primExtra)}</span></td>
               <td class="ctr" style="font-size:6.7pt;">${origLabel}<br><span style="color:#be123c;font-weight:700;">→ ${billLabel} (${extraQtd > 0 ? `+${extraQtd}x` : 'Infl.'})</span></td>
               ${!m.withoutFivePctInterest ? `<td class="ctr" style="white-space:nowrap;font-size:6.8pt;">${meses}m<br><span style="color:#64748b;font-size:6.2pt;">(${dias}d)</span></td>` : ''}
@@ -2357,7 +2357,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     ['5. Total Efetivamente Pago em Cartões Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas separadas dos empréstimos`, 'info'],
     ['6. Outros Pagamentos Comprovados', `R$ ${fmtMoney(m.totalPagoOutros)}`, `${fmtPct(m.pctOutros)}% — discriminado nos PIX`, 'muted'],
     ['TOTAL GERAL TRANSFERIDO À CREDORA (VALIDADO)', `R$ ${fmtMoney(m.totalPagoGeral)}`, `${m.totalComprovantesValidos} comprovantes + ${m.qtdExtrasConfirmados} extras confirmados`, 'success'],
-    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Taxa Real Estela média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.: +R$ ${fmtMoney(m.parcelasEsticadasJuros5)} | Ref 5%: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})`, 'error'],
+    ['COBRADO A MAIS — Parcelas Esticadas / Pagas a Mais', `R$ ${fmtMoney(m.parcelasEsticadasTotal)}`, `${m.parcelasEsticadasContratos} contr., +${m.parcelasEsticadasQtd}x (Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Simples Taxa Real Estela média ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.: +R$ ${fmtMoney(m.parcelasEsticadasJuros5)})`, 'error'],
     ['COBRADO A MAIS — Anatocismo Expurgado (Bola de Neve)', `R$ ${fmtMoney(m.anatocismoExpurgado)}`, 'Juros sobre juros eliminados no recálculo linear', 'warn'],
     ['VEREDITO FINAL — QUEM DEVE A QUEM (APÓS COMPENSAÇÃO)', `R$ ${fmtMoney(m.valorLiquidoFinal)}`, m.credoraDeveDevolver ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA', m.credoraDeveDevolver ? 'success' : 'warn']
   ];
@@ -2421,7 +2421,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
         'error'
       );
       push(
-        `      Última Justa: ${c.dataUltimaParcelaJustaBr || '-'} → 1ª Extra: ${c.dataPrimeiraParcelaIndevidaBr || '-'} | Nominal: R$ ${fmtMoney(diffVal)} | Juros Comp. (${taxaStr}% a.m.): +R$ ${fmtMoney(jurosComp)} | TOTAL HOJE: R$ ${fmtMoney(totalComp)} (Ref 5%: R$ ${fmtMoney(totalRef5)})`,
+        `      Última Justa: ${c.dataUltimaParcelaJustaBr || '-'} → 1ª Extra: ${c.dataPrimeiraParcelaIndevidaBr || '-'} | Nominal: R$ ${fmtMoney(diffVal)} | Juros Simples (${taxaStr}% a.m.): +R$ ${fmtMoney(jurosComp)} | TOTAL HOJE: R$ ${fmtMoney(totalComp)}`,
         'warn'
       );
       if (c.evidenciaNegociacao) push(`      ✓ Prova Negociação: ${c.evidenciaNegociacao}`, 'info');
@@ -2436,7 +2436,7 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
       }
     });
     push(
-      `   = TOTAL PARCELAS PAGAS A MAIS (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x | Média Taxa Estela ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.): Nominal R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Compostos R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)} (Ref 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})`,
+      `   = TOTAL PARCELAS PAGAS A MAIS (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x | Média Taxa Estela ${Number(m.taxaMediaEstelaPct || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m. — Juros Simples): Nominal R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Simples R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}`,
       'success'
     );
     push('', 'muted');
@@ -2708,7 +2708,6 @@ export function buildIndividualLoansAuditReportHtml({
         <td class="num" style="color:#be123c;font-weight:700;white-space:nowrap;">R$ ${fmtMoney(diffVal)}</td>
         <td class="num" style="color:#b45309;font-weight:700;white-space:nowrap;">+R$ ${fmtMoney(jurosComp)}</td>
         <td class="num" style="color:#047857;font-weight:900;white-space:nowrap;">R$ ${fmtMoney(totalComp)}</td>
-        <td class="num" style="color:#64748b;white-space:nowrap;">R$ ${fmtMoney(totalRef5)}</td>
       </tr>
     `;
   }).join('');
@@ -2745,9 +2744,8 @@ export function buildIndividualLoansAuditReportHtml({
             </div>
           </div>
           <div style="text-align:right;white-space:nowrap;">
-            <div style="font-size:6.6pt;color:#64748b;">Nominal R$ ${fmtMoney(diffVal)} + Comp. (${taxaStr}%) R$ ${fmtMoney(jurosComp)}</div>
+            <div style="font-size:6.6pt;color:#64748b;">Nominal R$ ${fmtMoney(diffVal)} + Juros Simples (${taxaStr}%) R$ ${fmtMoney(jurosComp)}</div>
             <div style="font-size:10.5pt;font-weight:900;color:#be123c;">R$ ${fmtMoney(totalComp)}</div>
-            <div style="font-size:6.5pt;color:#475569;">Ref. 5% a.m.: R$ ${fmtMoney(totalRef5)}</div>
           </div>
         </div>
         <div class="proof-grid">
@@ -2770,9 +2768,8 @@ export function buildIndividualLoansAuditReportHtml({
                 <th class="num">Valor Parcela</th>
                 <th class="num">Saldo Mês</th>
                 <th class="ctr">Prazo até ${escHtml(m.parcelasEsticadasRefBr)}</th>
-                <th class="num">Juros (${taxaStr}% a.m.)</th>
+                <th class="num">Juros Simples (${taxaStr}% a.m.)</th>
                 <th class="num">Total Taxa Estela</th>
-                <th class="num">Ref. 5% a.m.</th>
               </tr>
             </thead>
             <tbody>
@@ -2786,7 +2783,6 @@ export function buildIndividualLoansAuditReportHtml({
                   <td class="ctr">${p.diasAteHoje}d (${Number(p.mesesAteHoje || 0).toFixed(2)}m)</td>
                   <td class="num" style="color:#b45309;font-weight:700;">+R$ ${fmtMoney(p.jurosCompostos)}</td>
                   <td class="num" style="color:#047857;font-weight:900;">R$ ${fmtMoney(p.valorAtualizadoHoje)}</td>
-                  <td class="num" style="color:#64748b;">R$ ${fmtMoney(p.valorAtualizado5pctRef || 0)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -3064,9 +3060,9 @@ export function buildIndividualLoansAuditReportHtml({
         <div>
           <div class="eyebrow">ÓRBITA FORENSE • PERÍCIA FINANCEIRA INDIVIDUAL POR EMPRÉSTIMO</div>
           <h1>AUDITORIA INDIVIDUAL — ${loans.length} EMPRÉSTIMOS &amp; TAXA REAL DA ESTELA</h1>
-          <div class="cover-sub">Apuração da Taxa Real Mensal (TIR) Cobrada em Cada Contrato e Recálculo Composto das Parcelas Extras até ${escHtml(m.parcelasEsticadasRefBr)}</div>
+          <div class="cover-sub">Apuração da Taxa Real Mensal (TIR) Cobrada em Cada Contrato e Recálculo em Juros Simples das Parcelas Extras até ${escHtml(m.parcelasEsticadasRefBr)}</div>
         </div>
-        <div class="cover-badge">TAXA REAL INDIVIDUAL<br>MÉDIA ${avgTaxaStr}% A.M.</div>
+        <div class="cover-badge">TAXA REAL INDIVIDUAL<br>JUROS SIMPLES • MÉDIA ${avgTaxaStr}% A.M.</div>
       </div>
       <div class="cover-meta">
         <div><strong>Credor Auditado</strong>${escHtml(m.targetName)} (${escHtml(m.targetDisplay)})</div>
@@ -3083,7 +3079,7 @@ export function buildIndividualLoansAuditReportHtml({
         : `SALDO LÍQUIDO FINAL APURADO: R$ ${fmtMoney(m.valorLiquidoFinal)}`}</div>
       <div class="verdict-sub">
         <strong>Equação de Fechamento:</strong> Saldo dos ${loans.length} empréstimos na amortização progressiva (${escHtml(m.rateLabelShort)}: <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong>)
-        <strong>−</strong> Parcelas cobradas a mais recalculadas na <strong>Taxa Real Individual da Estela</strong> (${irregulars.length} contratos, +${m.parcelasEsticadasQtd}x extras, média <strong>${avgTaxaStr}% a.m.</strong> até ${escHtml(m.parcelasEsticadasRefBr)}: <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong> | Ref. 5% a.m.: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})
+        <strong>−</strong> Parcelas cobradas a mais recalculadas na <strong>Taxa Real Individual da Estela em Juros Simples</strong> (${irregulars.length} contratos, +${m.parcelasEsticadasQtd}x extras, média <strong>${avgTaxaStr}% a.m.</strong> até ${escHtml(m.parcelasEsticadasRefBr)}: <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>)
         <strong>= ${m.credoraDeveDevolver ? `Crédito a devolver à Rozy de R$ ${fmtMoney(m.valorLiquidoFinal)}` : `R$ ${fmtMoney(m.valorLiquidoFinal)}`}</strong>.
       </div>
     </div>
@@ -3107,7 +3103,7 @@ export function buildIndividualLoansAuditReportHtml({
       <div class="kpi rose">
         <div class="kpi-label">4. Parcelas Extras (Taxa Real Estela)</div>
         <div class="kpi-val" style="color:#be123c;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</div>
-        <div class="kpi-sub">Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Comp. R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</div>
+        <div class="kpi-sub">Nom. R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Simples R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</div>
       </div>
       <div class="kpi amber">
         <div class="kpi-label">5. Taxas Reais Cobradas pela Estela</div>
@@ -3117,7 +3113,7 @@ export function buildIndividualLoansAuditReportHtml({
       <div class="kpi ${m.credoraDeveDevolver ? 'emerald' : 'amber'}">
         <div class="kpi-label">6. Veredito Líquido (${m.credoraDeveDevolver ? 'Estela Devolve' : 'Saldo Final'})</div>
         <div class="kpi-val" style="color:${m.credoraDeveDevolver ? '#047857' : '#b45309'};">R$ ${fmtMoney(m.valorLiquidoFinal)}</div>
-        <div class="kpi-sub">Ref. 5% nas extras: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}</div>
+        <div class="kpi-sub">${m.credoraDeveDevolver ? 'Restituição simples (sem juros sobre juros)' : 'Saldo líquido após compensação'}</div>
       </div>
     </div>
 
@@ -3139,7 +3135,7 @@ export function buildIndividualLoansAuditReportHtml({
         ${m.totalPagoOutros > 0 ? `<tr><td><strong>6. Outros Pagamentos Validados</strong></td><td class="num">R$ ${fmtMoney(m.totalPagoOutros)}</td><td>${fmtPct(m.pctOutros)}% — discriminado literalmente nos comprovantes PIX</td></tr>` : ''}
         <tr style="background:#f1f5f9;"><td><strong>TOTAL GERAL TRANSFERIDO À CREDORA</strong></td><td class="num" style="font-weight:900;">R$ ${fmtMoney(m.totalPagoGeral)}</td><td>${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta</td></tr>
         <tr><td><strong>Saldo Remanescente nos Empréstimos (5% Linear)</strong></td><td class="num" style="font-weight:800;">R$ ${fmtMoney(m.saldoFinalReal)}</td><td>Antes da compensação das parcelas cobradas a mais</td></tr>
-        <tr style="background:#fff1f2;"><td><strong>COBRADO A MAIS — Parcelas Extras (Taxa Real Estela)</strong></td><td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td><td>${irregulars.length} contratos (+${m.parcelasEsticadasQtd}x + 3 inflações): R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos (média ${avgTaxaStr}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)} | Ref. 5%: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})</td></tr>
+        <tr style="background:#fff1f2;"><td><strong>COBRADO A MAIS — Parcelas Extras (Taxa Real Estela)</strong></td><td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td><td>${irregulars.length} contratos (+${m.parcelasEsticadasQtd}x + 3 inflações): R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros simples na taxa individual (média ${avgTaxaStr}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)})</td></tr>
       </tbody>
       <tfoot>
         <tr style="background:${m.credoraDeveDevolver ? '#d1fae5' : '#fef3c7'};">
@@ -3183,21 +3179,20 @@ export function buildIndividualLoansAuditReportHtml({
       </tfoot>
     </table>
 
-    <div class="sec-title page-break"><span class="sec-num rose">03</span> Quadro Resumo dos ${irregulars.length} Contratos com Cobrança a Mais (Taxa Real Estela até ${escHtml(m.parcelasEsticadasRefBr)})</div>
+    <div class="sec-title page-break"><span class="sec-num rose">03</span> Quadro Resumo dos ${irregulars.length} Contratos com Cobrança a Mais (Taxa Real Estela — Juros Simples até ${escHtml(m.parcelasEsticadasRefBr)})</div>
     <div class="callout warn">
-      Em cada um dos <strong>${irregulars.length} contratos irregulares</strong> abaixo, aplicou-se em juros compostos mês a mês — a partir de cada parcela excedente/inflada após a quitação justa até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong> — a <strong>mesma Taxa Real Mensal (TIR) cobrada pela própria Estela naquele contrato</strong> (média ponderada de <strong>${avgTaxaStr}% a.m.</strong>), exibindo lado a lado o valor de referência em <strong>5% a.m.</strong>
+      Em cada um dos <strong>${irregulars.length} contratos irregulares</strong> abaixo, aplicou-se em <strong>juros simples lineares (pro rata die, sem juros sobre juros)</strong> — a partir de cada parcela excedente/inflada após a quitação justa até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong> — a <strong>mesma Taxa Real Mensal (TIR) cobrada pela própria Estela naquele contrato</strong> (média ponderada de <strong>${avgTaxaStr}% a.m.</strong>).
     </div>
     <table>
       <thead>
         <tr>
           <th class="ctr" width="4%">#</th>
-          <th class="ctr" width="10%">Mês/Ano</th>
-          <th width="34%">Contrato, Alteração &amp; Meses Excedentes</th>
-          <th class="ctr" width="10%">Taxa Estela</th>
-          <th class="num" width="10%">Nominal</th>
-          <th class="num" width="11%">Juros Estela</th>
+          <th class="ctr" width="11%">Mês/Ano</th>
+          <th width="41%">Contrato, Alteração &amp; Meses Excedentes</th>
+          <th class="ctr" width="11%">Taxa Estela</th>
+          <th class="num" width="11%">Nominal</th>
+          <th class="num" width="11%">Juros Simples</th>
           <th class="num" width="11%">Total Estela</th>
-          <th class="num" width="10%">Ref. 5% a.m.</th>
         </tr>
       </thead>
       <tbody>
@@ -3210,7 +3205,6 @@ export function buildIndividualLoansAuditReportHtml({
           <td class="num" style="color:#be123c;">R$ ${fmtMoney(m.parcelasEsticadasPrincipal)}</td>
           <td class="num" style="color:#b45309;">+R$ ${fmtMoney(m.parcelasEsticadasJuros5)}</td>
           <td class="num" style="color:#047857;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td>
-          <td class="num">R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)}</td>
         </tr>
       </tfoot>
     </table>
@@ -3219,8 +3213,8 @@ export function buildIndividualLoansAuditReportHtml({
     ${irregularDetailCardsHtml}
 
     <div class="grand-total-bar">
-      <span>FECHAMENTO GERAL DAS PARCELAS EXTRAS (${irregulars.length} CONTRATOS • MÉDIA ${avgTaxaStr}% A.M. ATÉ ${escHtml(m.parcelasEsticadasRefBr)})</span>
-      <span>Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Comp.: R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)} (Ref. 5%: R$ ${fmtMoney(m.parcelasEsticadasTotal5pctRef)})</span>
+      <span>FECHAMENTO GERAL DAS PARCELAS EXTRAS (${irregulars.length} CONTRATOS • JUROS SIMPLES • MÉDIA ${avgTaxaStr}% A.M. ATÉ ${escHtml(m.parcelasEsticadasRefBr)})</span>
+      <span>Nominal: R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} + Juros Simples: R$ ${fmtMoney(m.parcelasEsticadasJuros5)} = R$ ${fmtMoney(m.parcelasEsticadasTotal)}</span>
     </div>
 
     <div class="footer-sign">

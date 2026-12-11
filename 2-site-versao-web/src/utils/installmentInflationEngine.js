@@ -748,6 +748,7 @@ function detectVerifiedClassicStretchCases(dialog = []) {
 export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDateIso = '', options = {}) {
   const appliedRatePct = Number(options?.monthlyRatePct) === 0 ? 0 : Number(options?.monthlyRatePct ?? 5.0);
   const useIndividualEstelaRate = appliedRatePct > 0 && options?.useIndividualEstelaRate !== false;
+  const interestMode = options?.interestMode === 'compound' ? 'compound' : 'simple';
   const mentions = extractInstallmentMentions(fullDialog);
   const clusters = buildDynamicContractsFromMentions(mentions);
   const verifiedCases = detectVerifiedClassicStretchCases(fullDialog);
@@ -880,12 +881,15 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       });
     }
 
-    // Ordena cronologicamente e calcula mês a mês (saldo acumulado composto na taxa real da Estela + referência 5% a.m.)
+    // Ordena cronologicamente e calcula mês a mês (juros simples lineares pro rata die na Taxa Real Individual da Estela — sem juros sobre juros)
     rawItems.sort((a, b) => (a.dataVencimentoIso || '').localeCompare(b.dataVencimentoIso || ''));
 
     let runningSaldo = 0;
+    let runningPrincipal = 0;
+    let runningSimpleJuros = 0;
     let prevIso = null;
-    let totalCompostoSum = 0;
+    let totalAplicadoSum = 0;
+    let totalCompostoRefSum = 0;
     let totalComposto5RefSum = 0;
     let totalSimplesRefSum = 0;
 
@@ -893,32 +897,46 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       const diasAteHoje = Math.max(0, diffDaysIso(item.dataVencimentoIso, refIso) || 0);
       const mesesAteHoje = round2(diasAteHoje / 30);
 
-      // Atualiza saldo acumulado mês a mês com juros compostos na taxa real do contrato
-      if (prevIso && runningSaldo > 0 && effectiveContractRatePct > 0) {
+      // Atualiza saldo acumulado mês a mês conforme o regime escolhido (padrão: Juros Simples sem anatocismo)
+      if (prevIso && effectiveContractRatePct > 0) {
         const gapDias = Math.max(0, diffDaysIso(prevIso, item.dataVencimentoIso) || 0);
-        runningSaldo = round2(runningSaldo * Math.pow(1 + effectiveRateFrac, gapDias / 30));
+        if (interestMode === 'compound') {
+          runningSaldo = round2(runningSaldo * Math.pow(1 + effectiveRateFrac, gapDias / 30));
+        } else {
+          runningSimpleJuros = round2(runningSimpleJuros + runningPrincipal * effectiveDailyRate * gapDias);
+        }
       }
-      runningSaldo = round2(runningSaldo + item.valorNominal);
+      runningPrincipal = round2(runningPrincipal + item.valorNominal);
+      if (interestMode === 'compound') {
+        runningSaldo = round2(runningSaldo + item.valorNominal);
+      } else {
+        runningSaldo = round2(runningPrincipal + runningSimpleJuros);
+      }
       prevIso = item.dataVencimentoIso;
 
-      const fatorHoje = (effectiveContractRatePct > 0 && diasAteHoje > 0)
+      const fatorCompostoHoje = (effectiveContractRatePct > 0 && diasAteHoje > 0)
         ? Math.pow(1 + effectiveRateFrac, diasAteHoje / 30)
         : 1;
-      const valorAtualizadoHoje = round2(item.valorNominal * fatorHoje);
-      const jurosCompostos = round2(valorAtualizadoHoje - item.valorNominal);
+      const valorCompostoHoje = round2(item.valorNominal * fatorCompostoHoje);
+      const jurosCompostosItem = round2(valorCompostoHoje - item.valorNominal);
+
+      const jurosSimplesItem = (effectiveContractRatePct > 0 && diasAteHoje > 0)
+        ? round2(item.valorNominal * effectiveDailyRate * diasAteHoje)
+        : 0;
+      const valorSimplesHoje = round2(item.valorNominal + jurosSimplesItem);
+
+      const jurosAplicados = interestMode === 'compound' ? jurosCompostosItem : jurosSimplesItem;
+      const valorAtualizadoHoje = interestMode === 'compound' ? valorCompostoHoje : valorSimplesHoje;
 
       const fator5Ref = (ref5Frac > 0 && diasAteHoje > 0)
         ? Math.pow(1 + ref5Frac, diasAteHoje / 30)
         : 1;
       const valorAtualizado5pctRef = round2(item.valorNominal * fator5Ref);
 
-      const jurosSimplesItem = (effectiveContractRatePct > 0 && diasAteHoje > 0)
-        ? round2(item.valorNominal * effectiveDailyRate * diasAteHoje)
-        : 0;
-
-      totalCompostoSum = round2(totalCompostoSum + valorAtualizadoHoje);
+      totalAplicadoSum = round2(totalAplicadoSum + valorAtualizadoHoje);
+      totalCompostoRefSum = round2(totalCompostoRefSum + valorCompostoHoje);
       totalComposto5RefSum = round2(totalComposto5RefSum + valorAtualizado5pctRef);
-      totalSimplesRefSum = round2(totalSimplesRefSum + item.valorNominal + jurosSimplesItem);
+      totalSimplesRefSum = round2(totalSimplesRefSum + valorSimplesHoje);
 
       return {
         numeroParcela: item.numeroParcela,
@@ -930,8 +948,11 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
         valorNominal: round2(item.valorNominal),
         diasAteHoje,
         mesesAteHoje,
-        jurosCompostos,
+        jurosSimples: jurosSimplesItem,
+        jurosCompostos: jurosAplicados,
+        jurosCompostosRef: jurosCompostosItem,
         valorAtualizadoHoje,
+        valorAtualizadoCompostoRef: valorCompostoHoje,
         valorAtualizado5pctRef,
         saldoAcumuladoNoMes: runningSaldo
       };
@@ -939,7 +960,8 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
 
     const firstExtraIso = parcelasExtrasDetalhadas[0]?.dataVencimentoIso || '';
     const diasDesdePrimeiraExtra = firstExtraIso ? Math.max(0, diffDaysIso(firstExtraIso, refIso) || 0) : 0;
-    const totalJurosCompostos = round2(totalCompostoSum - diferencaIndevida);
+    const totalJurosAplicados = round2(totalAplicadoSum - diferencaIndevida);
+    const totalJurosCompostosRef = round2(totalCompostoRefSum - diferencaIndevida);
     const totalJuros5pctRef = round2(totalComposto5RefSum - diferencaIndevida);
     const totalJurosSimplesRef = round2(totalSimplesRefSum - diferencaIndevida);
 
@@ -954,8 +976,10 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       parcelasExtrasDetalhadas,
       diasCorridosAteHoje: diasDesdePrimeiraExtra,
       mesesCorridosAteHoje: round2(diasDesdePrimeiraExtra / 30),
-      jurosCompostos: totalJurosCompostos,
-      totalComJurosCompostos: totalCompostoSum,
+      jurosCompostos: totalJurosAplicados,
+      totalComJurosCompostos: totalAplicadoSum,
+      jurosCompostosRef: totalJurosCompostosRef,
+      totalCompostoRef: totalCompostoRefSum,
       jurosCompostos5pctRef: totalJuros5pctRef,
       totalComJuros5pctRef: totalComposto5RefSum,
       jurosSimplesRef: totalJurosSimplesRef,
@@ -1041,13 +1065,17 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       diferencaIndevida: vc.diferencaIndevida,
       jurosCompostos5pct: calc.jurosCompostos,
       totalComJurosCompostos: calc.totalComJurosCompostos,
+      jurosCompostosRef: calc.jurosCompostosRef,
+      totalCompostoRef: calc.totalCompostoRef,
       jurosCompostos5pctRef: calc.jurosCompostos5pctRef,
       totalComJuros5pctRef: calc.totalComJuros5pctRef,
       jurosSimplesRef: calc.jurosSimplesRef,
       totalSimplesRef: calc.totalSimplesRef,
       juros5pctLinear: calc.jurosCompostos,
       totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SEM_JUROS_0PCT',
+      regimeJurosIndebito: appliedRatePct > 0
+        ? (interestMode === 'compound' ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SIMPLES_TAXA_REAL_INDIVIDUAL_ESTELA')
+        : 'SEM_JUROS_0PCT',
       tipoIrregularidade: vc.tipoIrregularidade,
       tituloIrregularidade: vc.tituloIrregularidade,
       evidenciaNegociacao: vc.evidenciaNegociacao,
@@ -1220,13 +1248,17 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       diferencaIndevida,
       jurosCompostos5pct: calc.jurosCompostos,
       totalComJurosCompostos: calc.totalComJurosCompostos,
+      jurosCompostosRef: calc.jurosCompostosRef,
+      totalCompostoRef: calc.totalCompostoRef,
       jurosCompostos5pctRef: calc.jurosCompostos5pctRef,
       totalComJuros5pctRef: calc.totalComJuros5pctRef,
       jurosSimplesRef: calc.jurosSimplesRef,
       totalSimplesRef: calc.totalSimplesRef,
       juros5pctLinear: calc.jurosCompostos,
       totalExpurgoComJuros5pct: calc.totalComJurosCompostos,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SEM_JUROS_0PCT',
+      regimeJurosIndebito: appliedRatePct > 0
+        ? (interestMode === 'compound' ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SIMPLES_TAXA_REAL_INDIVIDUAL_ESTELA')
+        : 'SEM_JUROS_0PCT',
       tipoIrregularidade: tipo,
       tituloIrregularidade: titulo,
       evidenciaNegociacao: `[${originEvt.dateBr} ${originEvt.time}] ${originEvt.sender}: "${originEvt.quote}"`,
@@ -1276,7 +1308,10 @@ export function auditNegotiatedVsBilledInstallments(fullDialog = [], referenceDa
       monthlyRatePct: appliedRatePct,
       taxaMediaPonderadaEstelaPct,
       useIndividualEstelaRate,
-      regimeJurosIndebito: appliedRatePct > 0 ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SEM_JUROS_0PCT',
+      interestMode,
+      regimeJurosIndebito: appliedRatePct > 0
+        ? (interestMode === 'compound' ? 'COMPOSTO_TAXA_REAL_INDIVIDUAL_ESTELA' : 'SIMPLES_TAXA_REAL_INDIVIDUAL_ESTELA')
+        : 'SEM_JUROS_0PCT',
       totalContratosAuditados: contracts.length,
       qtdComIrregularidade: irregularContracts.length,
       qtdConformes: conformContracts.length,
@@ -1311,7 +1346,7 @@ export function buildNegotiatedVsBilledCsv(auditData) {
     'N', 'Contrato', 'Instituicao', 'Data_Negociacao', 'Principal_Base_R$', 'Taxa_Real_Estela_Pct_AM',
     'Parcelas_Negociadas', 'Valor_Parcela_Negociado_R$', 'Total_Negociado_R$',
     'Parcelas_Cobradas', 'Valor_Parcela_Cobrado_R$', 'Total_Cobrado_R$',
-    'Parcelas_A_Mais', 'Diferenca_Indevida_R$', 'Juros_Comp_Taxa_Estela_R$', 'Total_Taxa_Estela_R$', 'Ref_5pct_AM_R$',
+    'Parcelas_A_Mais', 'Diferenca_Indevida_R$', 'Juros_Simples_Taxa_Estela_R$', 'Total_Taxa_Estela_R$',
     'Status_Pericial', 'Resumo_Irregularidade', 'Prova_Negociacao_Origem', 'Prova_Cobranca_Tabela'
   ];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/[\r\n]+/g, ' ')}"`;
@@ -1322,7 +1357,7 @@ export function buildNegotiatedVsBilledCsv(auditData) {
       i + 1, c.contratoNome, c.instituicao, c.dataNegociacaoBr, fmtNum(c.principalBaseTaxa || c.principalEstimado), fmtNum(c.taxaAplicadaMensalPct ?? c.taxaRealEstelaPactuadaPct),
       c.parcelasNegociadas, fmtNum(c.valorParcelaNegociado), fmtNum(c.totalNegociado),
       c.parcelasCobradas, fmtNum(c.valorParcelaCobrado), fmtNum(c.totalCobrado),
-      c.parcelasExcedentes, fmtNum(c.diferencaIndevida), fmtNum(c.jurosCompostos5pct), fmtNum(c.totalComJurosCompostos), fmtNum(c.totalComJuros5pctRef),
+      c.parcelasExcedentes, fmtNum(c.diferencaIndevida), fmtNum(c.jurosCompostos5pct), fmtNum(c.totalComJurosCompostos),
       c.tipoIrregularidade, c.tituloIrregularidade, c.evidenciaNegociacao, c.evidenciaCobranca
     ].map(esc).join(';'));
   });
@@ -1330,7 +1365,7 @@ export function buildNegotiatedVsBilledCsv(auditData) {
     'TOTAL', `${contracts.length} CONTRATOS (${s.qtdComIrregularidade || 0} COM IRREGULARIDADE)`, '', '', '', fmtNum(s.taxaMediaPonderadaEstelaPct),
     '', '', fmtNum(s.totalNegociadoGeral),
     '', '', fmtNum(s.totalCobradoGeral),
-    s.totalParcelasExcedentes || 0, fmtNum(s.totalDiferencaIndevida), fmtNum(s.totalJurosCompostos5pct), fmtNum(s.totalComJurosCompostos), fmtNum(s.totalCom5pctRef),
+    s.totalParcelasExcedentes || 0, fmtNum(s.totalDiferencaIndevida), fmtNum(s.totalJurosCompostos5pct), fmtNum(s.totalComJurosCompostos),
     'CONFERIDO', '', '', ''
   ].map(esc).join(';'));
   return '\uFEFF' + lines.join('\r\n');
