@@ -395,7 +395,7 @@ function buildUnifiedConfronto10PdfsHtml(sup, secNum = '07', includePerPdfCards 
   if (!c10) return '';
   const t = c10.totais;
   return `
-    <div class="sec-title page-break" style="margin-bottom:5px;"><span class="sec-num rose">${escHtml(secNum)}</span> Confronto Pericial — 10 PDFs da Estela (Fev–Nov/2026) × Auditoria Real (R$ ${fmtMoney(t.totalErrosCatalogados)} em Erros)</div>
+    <div class="sec-title" style="margin-bottom:5px;"><span class="sec-num rose">${escHtml(secNum)}</span> Confronto Pericial — 10 PDFs da Estela (Fev–Nov/2026) × Auditoria Real (R$ ${fmtMoney(t.totalErrosCatalogados)} em Erros)</div>
     <div class="callout warn" style="padding:6px 10px;margin-bottom:6px;font-size:7pt;line-height:1.3;">
       <strong>10 de 10 PDFs com Erros Comprovados:</strong> Nas 10 folhas de cobrança de 2026 (Fevereiro a Novembro), Estela cobrou <strong>R$ ${fmtMoney(t.sumTotal10)}</strong> (Falta somada: R$ ${fmtMoney(t.sumFalta10)} | Cobrança no WhatsApp 26/11/2026: <strong>R$ ${fmtMoney(t.cobrancaWhatsapp26Nov)}</strong>) e omitiu Janeiro/2026 (R$ ${fmtMoney(t.pagRealJan2026)} pagos). Os 10 grupos de erros diretos isolados sem sobreposição somam <strong>R$ ${fmtMoney(t.totalErrosCatalogados)}</strong> — destacando <strong>MAIO.pdf como clone idêntico de Abril.pdf</strong>, <strong>Cartões Outubro somados 2x</strong>, <strong>Novembro contado nos dois saldos</strong>, <strong>dívidas quitadas recobradas</strong> e <strong>contadores adulterados</strong>.
     </div>
@@ -471,7 +471,7 @@ function buildUnifiedConfronto10PdfsHtml(sup, secNum = '07', includePerPdfCards 
       </tfoot>
     </table>
     ${includePerPdfCards ? `
-      <div class="sec-title page-break"><span class="sec-num rose">${escHtml(secNum)}-2</span> Auditoria Individual Mês a Mês dos 10 PDFs da Estela (Fevereiro a Novembro/2026)</div>
+      <div class="sec-title"><span class="sec-num rose">${escHtml(secNum)}-2</span> Auditoria Individual Mês a Mês dos 10 PDFs da Estela (Fevereiro a Novembro/2026)</div>
       <div class="callout warn" style="margin-bottom:7px;">
         <strong>Detalhamento Arquivo por Arquivo:</strong> Cada um dos 10 PDFs enviados pela Estela em 2026 foi auditado individualmente contra os comprovantes bancários, áudios transcritos e mensagens do WhatsApp. Abaixo constam todos os erros específicos localizados em cada folha de cobrança (sem omissão).
       </div>
@@ -520,7 +520,7 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
   const fmtSigned = (v) => (Number(v || 0) < -0.005 ? `−R$ ${fmtMoney(Math.abs(v))}` : `+R$ ${fmtMoney(Math.abs(v))}`);
 
   return `
-    <div class="sec-title page-break" style="margin-top:0;"><span class="sec-num sky">${escHtml(secNum)}</span> Auditoria Individual de Atrasos &amp; Adiantamentos da Rozy (2025 e 2026) — Taxa Real por Empréstimo</div>
+    <div class="sec-title"><span class="sec-num sky">${escHtml(secNum)}</span> Auditoria Individual de Atrasos &amp; Adiantamentos da Rozy (2025 e 2026) — Taxa Real por Empréstimo</div>
     <div class="callout" style="background:#f0fdf4;border-color:#86efac;border-left-color:#059669;color:#14532d;padding:5px 9px;margin:4px 0 5px 0;font-size:6.9pt;line-height:1.3;">
       <strong>Síntese 2025 + 2026 (Comprovada em Áudios e PIX):</strong> Em <strong>2025</strong> (${a.ano2025.qtdPagamentosReais} pagamentos = R$ ${fmtMoney(t25.totalPago)}), a Rozy pagou <strong>85,6% adiantado ou no dia exato</strong> → <strong>crédito líquido de R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} a favor da Rozy</strong> (−R$ ${fmtMoney(t25.descAdiantSimples)} adiantamentos vs +R$ ${fmtMoney(t25.jurosAtrasoSimples)} pequenos atrasos). Em <strong>2026</strong>, mesmo cobrando a taxa real individual de cada um dos 12 contratos ativos (3,18% a 21,97% a.m.), o líquido de 2025+2026 fica em <strong>R$ ${fmtMoney(g.liqGeralRenuncia)}</strong> (com a renúncia gravada pela Estela no áudio <code>PTT-20260919-WA0557</code> de 19/09/2026), <strong>R$ ${fmtMoney(g.liqGeralSimples)}</strong> (simples até ${escHtml(sup.dataReferenciaBr)}) ou <strong>R$ ${fmtMoney(g.liqGeralComp)}</strong> (composto máximo). Na Conta Justa Oficial (R$ ${fmtMoney(sup.explicacaoContaJusta.vereditoContaJusta)}), os atrasos de 2025 e 2026 já estão pagos dentro dos juros progressivos.
     </div>
@@ -1201,13 +1201,13 @@ function buildEditorialCss(isSummary) {
     table.compact th { padding: 3.5px 4.5px; font-size: 6.2pt; }
     table.compact td { padding: 2.5px 4.5px; font-size: 6.7pt; line-height: 1.28; }
     table.ultra-compact th { padding: 2.5px 3.8px; font-size: 5.9pt; }
-    table.ultra-compact td { padding: 1.9px 3.8px; font-size: 6.25pt; line-height: 1.22; }
+    table.ultra-compact td { padding: 1.55px 3.6px; font-size: 6.2pt; line-height: 1.2; }
     table.ultra-compact tfoot td { padding: 2.8px 3.8px; font-size: 6.3pt; }
 
     table.compact th { padding: 3.5px 4.5px; font-size: 6.2pt; }
     table.compact td { padding: 2.5px 4.5px; font-size: 6.7pt; line-height: 1.28; }
     table.ultra-compact th { padding: 2.5px 3.8px; font-size: 5.9pt; }
-    table.ultra-compact td { padding: 1.9px 3.8px; font-size: 6.25pt; line-height: 1.22; }
+    table.ultra-compact td { padding: 1.55px 3.6px; font-size: 6.2pt; line-height: 1.2; }
     table.ultra-compact tfoot td { padding: 2.8px 3.8px; font-size: 6.3pt; }
 
     /* PILLS / BADGES ESTILO EDITORIAL */
@@ -2189,7 +2189,7 @@ function buildVerifiedPaymentsCumulativeHtml(allPaymentMethodsAudit, sectionTag 
   const finalTotal = ledger[ledger.length - 1]?.somaAcumulada || summary.totalGeralConsolidadoStellamar || 0;
 
   return `
-    <div class="sec-title page-break">
+    <div class="sec-title">
       <span class="sec-num">${escHtml(sectionTag)}</span>
       Pagamentos Verificados Linha por Linha com Soma Acumulada (${ledger.length} Pagamentos — ${escHtml(ledger[0]?.year || '')} a ${escHtml(ledger[ledger.length - 1]?.year || '')})
     </div>
@@ -2553,27 +2553,22 @@ export function buildForensicReportHtml({
 }
 
 /**
- * Abre a janela de visualização/impressão PDF com o novo layout editorial (Resumido ou Completo).
+ * Gera e baixa o arquivo .pdf DIRETAMENTE no Chrome (sem abrir janela de impressão).
+ * Usa motor Chromium/Edge local (se ativo) ou motor vetorial nativo jsPDF+autoTable no navegador.
  */
-export function openForensicReportPdf({ auditResult, selectedContact, manualPhone, mode = 'resumido', helpers = {} }) {
+export async function openForensicReportPdf({ auditResult, selectedContact, manualPhone, mode = 'resumido', helpers = {} }) {
   if (!auditResult) {
     alert('Nenhum resultado de perícia disponível para exportar.');
     return false;
   }
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) {
-    alert('Permita popups no navegador para abrir o PDF com o novo layout.');
-    return false;
-  }
+  const targetName = String(selectedContact?.name || selectedContact?.pushName || 'Estela')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Estela';
+  const tag = mode === 'resumido' ? 'RESUMIDO' : 'SUPER_COMPLETO';
+  const filename = `Laudo_Pericial_${tag}_${targetName}_2020_2026.pdf`;
   const html = buildForensicReportHtml({ auditResult, selectedContact, manualPhone, mode, forWord: false, helpers });
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
-  printWindow.focus();
-  setTimeout(() => {
-    try { printWindow.print(); } catch { }
-  }, 450);
-  return true;
+  const { downloadHtmlAsDirectPdf } = await import('./directPdfDownloader.js');
+  return await downloadHtmlAsDirectPdf({ html, filename });
 }
 
 /**
@@ -2620,8 +2615,8 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
   const t = dossier?.totals || {};
   const years = dossier?.years || [];
 
-  const yearsHtml = years.map((y, yIdx) => `
-    <div class="sec-title ${yIdx > 0 ? 'page-break' : ''}">
+  const yearsHtml = years.map((y) => `
+    <div class="sec-title">
       <span class="sec-num">ANO ${escHtml(y.year)}</span>
       Dossiê Integral de ${escHtml(y.year)} — Empréstimos, Renegociações, Amortizações Omitidas &amp; Pagamentos Mês a Mês
     </div>
@@ -2882,23 +2877,18 @@ export function buildAnnualDossierReportHtml({ auditResult, selectedContact, man
   `;
 }
 
-export function openAnnualDossierPdf({ auditResult, selectedContact, manualPhone }) {
+export async function openAnnualDossierPdf({ auditResult, selectedContact, manualPhone }) {
   if (!auditResult?.annualForensicDossier) {
     alert('Execute a perícia primeiro para gerar o Dossiê Anual.');
     return false;
   }
-  const win = window.open('', '_blank');
-  if (!win) {
-    alert('Permita popups no navegador para abrir o PDF do Dossiê Anual.');
-    return false;
-  }
+  const targetName = String(selectedContact?.name || selectedContact?.pushName || 'Estela')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Estela';
+  const filename = `Dossie_Anual_Detalhado_${targetName}_2020_2026.pdf`;
   const html = buildAnnualDossierReportHtml({ auditResult, selectedContact, manualPhone, forWord: false });
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  setTimeout(() => { try { win.print(); } catch { } }, 450);
-  return true;
+  const { downloadHtmlAsDirectPdf } = await import('./directPdfDownloader.js');
+  return await downloadHtmlAsDirectPdf({ html, filename });
 }
 
 export function downloadAnnualDossierWord({ auditResult, selectedContact, manualPhone }) {
@@ -3658,7 +3648,7 @@ export function buildIndividualLoansAuditReportHtml({
     table.compact th { padding: 3.5px 4.5px; font-size: 6.2pt; }
     table.compact td { padding: 2.5px 4.5px; font-size: 6.7pt; line-height: 1.28; }
     table.ultra-compact th { padding: 2.5px 3.8px; font-size: 5.9pt; }
-    table.ultra-compact td { padding: 1.9px 3.8px; font-size: 6.25pt; line-height: 1.22; }
+    table.ultra-compact td { padding: 1.55px 3.6px; font-size: 6.2pt; line-height: 1.2; }
     table.ultra-compact tfoot td { padding: 2.8px 3.8px; font-size: 6.3pt; }
     .num { text-align: right; }
     .ctr { text-align: center; }
@@ -3842,7 +3832,7 @@ export function buildIndividualLoansAuditReportHtml({
 
     ${auditResult?.unifiedForensicSupplement ? buildUnifiedContaJustaPageHtml(auditResult.unifiedForensicSupplement, m) : ''}
 
-    <div class="sec-title page-break"><span class="sec-num sky">02</span> Auditoria Individual dos ${loans.length} Empréstimos Reais (2021–2026) — Taxa Real Cobrada pela Estela</div>
+    <div class="sec-title"><span class="sec-num sky">02</span> Auditoria Individual dos ${loans.length} Empréstimos Reais (2021–2026) — Taxa Real Cobrada pela Estela</div>
     <div class="callout">
       Cada empréstimo único abaixo foi auditado individualmente a partir da <strong>conversa real do WhatsApp e dos áudios transcritos</strong> (zero planilhas da Estela), calculando-se a <strong>Taxa Real Mensal (TIR Price % a.m.)</strong> efetivamente embutida nas parcelas cobradas pela credora. Em contratos com acréscimo líquido sobre dívida anterior (Nubank Jul/2023 e Jhony 100k Set/2025), o principal mostra o dinheiro novo líquido deduplicado e a TIR usa a base integral do contrato para evitar qualquer distorção.
     </div>
@@ -3875,7 +3865,7 @@ export function buildIndividualLoansAuditReportHtml({
       </tfoot>
     </table>
 
-    <div class="sec-title page-break"><span class="sec-num rose">03</span> Quadro Resumo dos ${irregulars.length} Contratos com Cobrança a Mais (Taxa Real Estela — Juros Compostos até ${escHtml(m.parcelasEsticadasRefBr)})</div>
+    <div class="sec-title"><span class="sec-num rose">03</span> Quadro Resumo dos ${irregulars.length} Contratos com Cobrança a Mais (Taxa Real Estela — Juros Compostos até ${escHtml(m.parcelasEsticadasRefBr)})</div>
     <div class="callout warn">
       Em cada um dos <strong>${irregulars.length} contratos irregulares</strong> abaixo, aplicou-se em <strong>juros compostos mês a mês</strong> — a partir de cada parcela excedente/inflada após a quitação justa até <strong>${escHtml(m.parcelasEsticadasRefBr)}</strong> — a <strong>mesma Taxa Real Mensal (TIR) cobrada pela própria Estela naquele contrato</strong> (média ponderada de <strong>${avgTaxaStr}% a.m.</strong>).
     </div>
@@ -3905,7 +3895,7 @@ export function buildIndividualLoansAuditReportHtml({
       </tfoot>
     </table>
 
-    <div class="sec-title page-break"><span class="sec-num rose">04</span> Memória Detalhada Parcela a Parcela &amp; Provas Literais dos ${irregulars.length} Contratos</div>
+    <div class="sec-title"><span class="sec-num rose">04</span> Memória Detalhada Parcela a Parcela &amp; Provas Literais dos ${irregulars.length} Contratos</div>
     ${irregularDetailCardsHtml}
 
     <div class="grand-total-bar">
@@ -3921,7 +3911,7 @@ export function buildIndividualLoansAuditReportHtml({
       if (amortsInd.length === 0) return '';
       const totIndev = Number(m.annualForensicDossier?.totals?.totalAmortizacoesOmitidasNominal || 0);
       return `
-    <div class="sec-title page-break"><span class="sec-num amber">05</span> Auditoria Completa das ${amortsInd.length} Renegociações, Amortizações Omitidas &amp; Provas Literais</div>
+    <div class="sec-title"><span class="sec-num amber">05</span> Auditoria Completa das ${amortsInd.length} Renegociações, Amortizações Omitidas &amp; Provas Literais</div>
     <div class="callout warn">
       <strong>Verificação Contábil 100% Fechada no Centavo (Diferença R$ ${fmtMoney(resInd?.diferencaFechamentoGlobal || 0)}):</strong> Origem Principal <strong>R$ ${fmtMoney(resInd?.somaOrigemPrincipal || 0)}</strong> | Já Pago/Retido Antes <strong>R$ ${fmtMoney(resInd?.somaJaPagoAntes || 0)}</strong> | Saldo Real Devido <strong>R$ ${fmtMoney(resInd?.somaSaldoRealDevido || 0)}</strong> | Cobrado pela Estela <strong>R$ ${fmtMoney(resInd?.somaCobradoEstela || 0)}</strong> | Desconto Efetivamente Dado: apenas <strong>R$ ${fmtMoney(resInd?.somaDescontoEfetivamenteDadoEstela || 0)}</strong> | <strong>Total Cobrado Indevidamente: R$ ${fmtMoney(totIndev)}</strong>.
     </div>
@@ -4017,21 +4007,16 @@ export function buildIndividualLoansAuditReportHtml({
 </html>`;
 }
 
-export function openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone }) {
+export async function openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone }) {
   if (!auditResult) {
-    alert('Execute a perícia primeiro para gerar o PDF de Auditoria Individual dos Empréstimos.');
+    alert('Execute a perícia primeiro para gerar o PDF Master Unificado.');
     return false;
   }
-  const win = window.open('', '_blank');
-  if (!win) {
-    alert('Permita popups no navegador para abrir o PDF de Auditoria Individual.');
-    return false;
-  }
+  const targetName = String(selectedContact?.name || selectedContact?.pushName || 'Estela')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Estela';
+  const filename = `Laudo_Pericial_Master_Unificado_Conta_Justa_${targetName}.pdf`;
   const html = buildIndividualLoansAuditReportHtml({ auditResult, selectedContact, manualPhone, forWord: false });
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  setTimeout(() => { try { win.print(); } catch { } }, 450);
-  return true;
+  const { downloadHtmlAsDirectPdf } = await import('./directPdfDownloader.js');
+  return await downloadHtmlAsDirectPdf({ html, filename });
 }

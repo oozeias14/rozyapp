@@ -6891,14 +6891,26 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     }
   }
 
-  function exportAnnualDossierToPdf() {
-    const ok = openAnnualDossierPdf({ auditResult, selectedContact, manualPhone });
-    if (ok) addLog('📑 PDF do Dossiê Anual Detalhado (2021–2026 — Sem Juros Extras) aberto para salvar!', 'success');
+  async function exportAnnualDossierToPdf() {
+    try {
+      addLog('⏳ Gerando PDF do Dossiê Anual para download direto no Chrome...', 'info');
+      const res = await openAnnualDossierPdf({ auditResult, selectedContact, manualPhone });
+      if (res && res.ok) addLog(`📥 PDF "${res.filename}" baixado diretamente no Chrome com sucesso!`, 'success');
+    } catch (e) {
+      console.error('Erro ao baixar PDF do Dossiê Anual:', e);
+      alert('Erro ao gerar PDF do Dossiê Anual: ' + e.message);
+    }
   }
 
-  function exportIndividualLoansAuditToPdf() {
-    const ok = openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone });
-    if (ok) addLog('📑 PDF Auditoria Individual (Empréstimos, Amortizações & Taxa Real da Estela) aberto para salvar!', 'success');
+  async function exportIndividualLoansAuditToPdf() {
+    try {
+      addLog('⏳ Gerando PDF Master Unificado (Conta Justa) para download direto no Chrome...', 'info');
+      const res = await openIndividualLoansAuditPdf({ auditResult, selectedContact, manualPhone });
+      if (res && res.ok) addLog(`📥 PDF "${res.filename}" baixado diretamente no Chrome com sucesso!`, 'success');
+    } catch (e) {
+      console.error('Erro ao baixar PDF Master Unificado:', e);
+      alert('Erro ao gerar PDF Master Unificado: ' + e.message);
+    }
   }
 
   function exportAnnualDossierToWord() {
@@ -6926,19 +6938,20 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     }
   }
 
-  // ── IMPRESSÃO / SALVAR EM PDF — RESUMIDO (ATÉ 5 PÁGS) OU COMPLETO (DESIGN EDITORIAL) ──
-  function exportAuditToPdf(mode = 'resumido') {
+  // ── DOWNLOAD DIRETO DE PDF (.pdf) NO CHROME — SEM JANELA DE IMPRESSÃO ──
+  async function exportAuditToPdf(mode = 'resumido') {
     const resolvedMode = typeof mode === 'string' ? mode : 'resumido';
     try {
-      const ok = openForensicReportPdf({
+      addLog(`⏳ Gerando PDF ${resolvedMode === 'resumido' ? 'Resumido' : 'Super Completo (Integral)'} para download direto no Chrome...`, 'info');
+      const res = await openForensicReportPdf({
         auditResult,
         selectedContact,
         manualPhone,
         mode: resolvedMode,
         helpers: { highlightKeywordsHtml, gerarTextoConfrontoAnalitico }
       });
-      if (ok) {
-        addLog(`📑 PDF ${resolvedMode === 'resumido' ? 'Resumido (até 5 páginas)' : 'Completo (Perícia Integral)'} aberto para salvar/imprimir!`, 'success');
+      if (res && res.ok) {
+        addLog(`📥 PDF "${res.filename}" baixado diretamente no Chrome com sucesso (${res.engine === 'chromium-local' ? 'Motor Editorial A4' : `${res.pages || ''} págs • Motor Vetorial Direto`})!`, 'success');
       }
     } catch (e) {
       console.error('Erro ao exportar PDF:', e);
