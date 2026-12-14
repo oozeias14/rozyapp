@@ -390,7 +390,7 @@ function buildUnifiedContaJustaPageHtml(sup, m) {
   `;
 }
 
-function buildUnifiedConfronto10PdfsHtml(sup, secNum = '07') {
+function buildUnifiedConfronto10PdfsHtml(sup, secNum = '07', includePerPdfCards = false) {
   const c10 = sup?.confronto10PdfsEstela;
   if (!c10) return '';
   const t = c10.totais;
@@ -470,6 +470,44 @@ function buildUnifiedConfronto10PdfsHtml(sup, secNum = '07') {
         </tr>
       </tfoot>
     </table>
+    ${includePerPdfCards ? `
+      <div class="sec-title page-break"><span class="sec-num rose">${escHtml(secNum)}-2</span> Auditoria Individual Mês a Mês dos 10 PDFs da Estela (Fevereiro a Novembro/2026)</div>
+      <div class="callout warn" style="margin-bottom:7px;">
+        <strong>Detalhamento Arquivo por Arquivo:</strong> Cada um dos 10 PDFs enviados pela Estela em 2026 foi auditado individualmente contra os comprovantes bancários, áudios transcritos e mensagens do WhatsApp. Abaixo constam todos os erros específicos localizados em cada folha de cobrança (sem omissão).
+      </div>
+      <table class="compact">
+        <thead>
+          <tr>
+            <th class="ctr" width="4%">#</th>
+            <th width="20%">Arquivo PDF &amp; Números da Folha</th>
+            <th width="76%">Irregularidades Comprovadas Dentro Deste PDF (Prova Direta)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${c10.pdfs.map(p => `
+            <tr>
+              <td class="ctr"><strong>#${p.idx}</strong></td>
+              <td style="vertical-align:top;">
+                <strong style="color:#0f172a;">${escHtml(p.arquivo)}</strong>
+                <div style="font-size:6.2pt;color:#475569;margin-top:1px;">${escHtml(p.mesLabel)}</div>
+                <div style="margin-top:3px;"><span class="pill pill-red" style="font-size:5.8pt;">${escHtml(p.statusTag)}</span></div>
+                <div style="font-size:6.1pt;color:#334155;margin-top:4px;line-height:1.35;">
+                  Total PDF: <strong>R$ ${fmtMoney(p.totalBox)}</strong><br>
+                  Creditado: <strong>R$ ${fmtMoney(p.pagamentosBox)}</strong><br>
+                  "Falta": <strong style="color:#be123c;">R$ ${fmtMoney(p.faltaBox)}</strong>${p.faltaCorreta != null ? ` (Corr.: R$ ${fmtMoney(p.faltaCorreta)})` : ''}<br>
+                  Pago Real: <strong style="color:#047857;">R$ ${fmtMoney(p.pagamentoRealRozy)}</strong>
+                </div>
+              </td>
+              <td style="vertical-align:top;">
+                <ul style="margin:0;padding-left:14px;font-size:6.8pt;line-height:1.38;color:#1e293b;">
+                  ${(p.errosChave || []).map(err => `<li style="margin-bottom:2.5px;">${escHtml(err)}</li>`).join('')}
+                </ul>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    ` : ''}
   `;
 }
 
@@ -651,6 +689,39 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
           </tr>
         `).join('')}
       </tbody>
+    </table>
+    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:7px 0 3px 0;">Fechamento Consolidado 2025 + 2026 (Comparativo dos 3 Critérios de Atrasos &amp; Adiantamentos)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th width="34%">Período Auditado</th>
+          <th class="num" width="22%">A) Com Áudio Renúncia 19/09</th>
+          <th class="num" width="22%">B) Juros Simples até ${escHtml(sup.dataReferenciaBr)}</th>
+          <th class="num" width="22%">C) Juros Compostos até ${escHtml(sup.dataReferenciaBr)}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Ano 2025</strong> (${a.ano2025.qtdPagamentosReais} pagamentos • 85,6% adiant./no prazo)</td>
+          <td class="num" style="color:#047857;font-weight:800;">−R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} (Crédito Rozy)</td>
+          <td class="num" style="color:#047857;font-weight:800;">−R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} (Crédito Rozy)</td>
+          <td class="num" style="color:#047857;font-weight:800;">−R$ ${fmtMoney(Math.abs(t25.saldoLiquidoComp))} (Crédito Rozy)</td>
+        </tr>
+        <tr>
+          <td><strong>Ano 2026</strong> (${a.ano2026.qtdParcelasReais} parcelas reais • 12 contratos ativos)</td>
+          <td class="num" style="color:#0369a1;font-weight:800;">+R$ ${fmtMoney(t26.saldoLiquidoRenuncia)}</td>
+          <td class="num" style="color:#b45309;font-weight:800;">+R$ ${fmtMoney(t26.saldoLiquidoSimples)}</td>
+          <td class="num" style="color:#be123c;font-weight:900;">+R$ ${fmtMoney(t26.saldoLiquidoComp)}</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>SALDO LÍQUIDO CONSOLIDADO (2025 + 2026)</td>
+          <td class="num" style="color:#0369a1;">R$ ${fmtMoney(g.liqGeralRenuncia)}</td>
+          <td class="num" style="color:#b45309;">R$ ${fmtMoney(g.liqGeralSimples)}</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(g.liqGeralComp)}</td>
+        </tr>
+      </tfoot>
     </table>
     ${includeFullLedgers ? `
       <div class="sec-title page-break"><span class="sec-num sky">${escHtml(secNum)}C</span> Memória Dia a Dia dos ${a.ano2025.qtdPagamentosReais} Pagamentos de 2025 e das ${a.ano2026.qtdParcelasReais} Parcelas Reais de 2026</div>
@@ -2083,7 +2154,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ${renegociacoesVerificadasHtml}
     ${raioX2026Html}
     ${dailyCoverageHtml}
-    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedConfronto10PdfsHtml(auditResult.unifiedForensicSupplement, '03E') : ''}
+    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedConfronto10PdfsHtml(auditResult.unifiedForensicSupplement, '03E', true) : ''}
     ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedAtrasos2526Html(auditResult.unifiedForensicSupplement, '03F', true) : ''}
     ${contractsTableHtml}
     ${parecerHtml}

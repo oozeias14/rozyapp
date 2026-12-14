@@ -1515,6 +1515,31 @@ export default function CompleteForensicReportView({
                 </tfoot>
               </table>
             </div>
+
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: '#0F172A', marginTop: 6 }}>
+              🔍 Detalhamento Arquivo por Arquivo — Todos os Erros Comprovados em Cada Um dos 10 PDFs da Estela
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 10 }}>
+              {conf10.pdfs.map((p) => (
+                <div key={p.idx} style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderLeft: '4px solid #BE123C', borderRadius: 10, padding: '10px 12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <div>
+                      <strong style={{ fontSize: 12.5, color: '#0F172A' }}>#{p.idx} {p.arquivo}</strong>
+                      <div style={{ fontSize: 10.5, color: '#64748B' }}>{p.mesLabel}</div>
+                    </div>
+                    <span style={{ background: '#FFE4E6', color: '#BE123C', fontWeight: 900, fontSize: 10, padding: '2px 7px', borderRadius: 999 }}>{p.statusTag}</span>
+                  </div>
+                  <div style={{ fontSize: 10.8, color: '#334155', marginBottom: 6, background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 6, padding: '5px 8px' }}>
+                    Total PDF: <strong>R$ {fmtMoney(p.totalBox)}</strong> • Credit.: <strong>R$ {fmtMoney(p.pagamentosBox)}</strong> • Falta: <strong style={{ color: '#BE123C' }}>R$ {fmtMoney(p.faltaBox)}</strong> • Pago Real: <strong style={{ color: '#047857' }}>R$ {fmtMoney(p.pagamentoRealRozy)}</strong>
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.2, color: '#1E293B', lineHeight: 1.48 }}>
+                    {(p.errosChave || []).map((err, eIdx) => (
+                      <li key={eIdx} style={{ marginBottom: 3 }}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
