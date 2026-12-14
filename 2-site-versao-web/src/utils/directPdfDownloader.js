@@ -98,7 +98,7 @@ function cleanPdfText(raw) {
     .replace(/\u2192/g, '->')
     .replace(/\u2190/g, '<-')
     .replace(/\u00d7/g, 'x')
-    .replace(/\u2022/g, '•')
+    .replace(/\u2022/g, '\u00b7')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/\u2026/g, '...')
@@ -107,6 +107,7 @@ function cleanPdfText(raw) {
     .replace(/[\u2696\ufe0f]/g, '')
     .replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g, ' ')
     .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -123,8 +124,10 @@ function extractNodeTextWithBreaks(node) {
     out += extractNodeTextWithBreaks(child);
   }
   if (tag === 'DIV' || tag === 'P' || tag === 'LI') {
-    const prefix = tag === 'LI' ? '• ' : '';
-    return `${prefix}${out.trim()}\n`;
+    const trimmed = out.trim();
+    if (!trimmed) return '';
+    const prefix = tag === 'LI' ? '\u00b7 ' : '';
+    return `\n${prefix}${trimmed}\n`;
   }
   return out;
 }
@@ -200,7 +203,8 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
     const eyebrow = cleanPdfText(el.querySelector('.eyebrow, .brand-eyebrow, .header-eyebrow')?.textContent || '');
     const h1 = cleanPdfText(el.querySelector('h1, .report-title')?.textContent || docTitle);
     const sub = cleanPdfText(el.querySelector('.cover-sub, .report-subtitle, .header-sub')?.textContent || '');
-    const badge = cleanPdfText(el.querySelector('.cover-badge, .mode-badge, .header-badge')?.textContent || '');
+    const badgeEl = el.querySelector('.cover-badge, .mode-badge, .header-badge');
+    const badge = cleanPdfText(extractNodeTextWithBreaks(badgeEl));
     const metaDivs = Array.from(el.querySelectorAll('.cover-meta > div, .banner-meta > div, .meta-bar > div'));
 
     doc.setFont('helvetica', 'bold');
@@ -212,9 +216,9 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
     doc.setFontSize(7.4);
     const subLines = sub ? doc.splitTextToSize(sub, titleMaxW) : [];
 
-    const topH = 5 + (eyebrow ? 4 : 0) + h1Lines.length * 5.2 + subLines.length * 3.2 + 3;
+    const topH = 5.5 + (eyebrow ? 5.2 : 0) + h1Lines.length * 5.2 + subLines.length * 3.2 + 3.2;
     const metaH = metaDivs.length > 0 ? 11.5 : 0;
-    const totalH = Math.max(24, topH + metaH + 3);
+    const totalH = Math.max(25, topH + metaH + 3);
 
     ensureSpace(totalH + 2);
 
@@ -231,7 +235,7 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
       doc.setFontSize(6.4);
       doc.setTextColor(56, 189, 248);
       doc.text(eyebrow, M_LEFT + 4.5, cy);
-      cy += 4;
+      cy += 5.2;
     }
 
     doc.setFont('helvetica', 'bold');
@@ -274,9 +278,10 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
         const fullTxt = cleanPdfText(md.textContent || '');
         const val = lbl && fullTxt.startsWith(lbl) ? fullTxt.slice(lbl.length).trim() : fullTxt;
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(5.7);
+        doc.setFontSize(5.4);
         doc.setTextColor(148, 163, 184);
-        doc.text(lbl.toUpperCase(), mx, my + 3.6);
+        const lblFit = doc.splitTextToSize(lbl.toUpperCase(), colW - 2.5)[0] || '';
+        doc.text(lblFit, mx, my + 3.6);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(6.6);
         doc.setTextColor(241, 245, 249);
@@ -395,20 +400,83 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
   }
 
   function renderSplitBar(el) {
-    const title = cleanPdfText(el.querySelector('.split-bar-head, strong')?.textContent || '');
-    const legend = cleanPdfText(el.querySelector('.split-legend')?.textContent || el.textContent || '');
-    const text = title && legend !== title ? `${title}\n${legend}` : legend;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
-    const lines = doc.splitTextToSize(text, CONTENT_W - 6);
-    const h = lines.length * 3.1 + 5;
+    const headerSpans = Array.from(el.querySelectorAll('.split-bar-header > span, .split-bar-head > span'));
+    const leftTitle = cleanPdfText(headerSpans[0]?.textContent || el.querySelector('.split-bar-header, .split-bar-head, strong')?.textContent || '');
+    const rightBadge = cleanPdfText(headerSpans[1]?.textContent || '');
+    const legendSpans = Array.from(el.querySelectorAll('.split-legend > span')).map((sp) => cleanPdfText(sp.textContent || '')).filter(Boolean);
+    const legendText = legendSpans.length > 0 ? legendSpans.join('   \u00b7   ') : cleanPdfText(el.querySelector('.split-legend')?.textContent || '');
+
+    const parsePct = (sel) => {
+      const seg = el.querySelector(sel);
+      const st = seg?.getAttribute?.('style') || '';
+      const m = st.match(/width\s*:\s*(\d+(?:\.\d+)?)%/i);
+      return m ? Math.max(0, Math.min(100, parseFloat(m[1]))) : 0;
+    };
+    const pctEmp = parsePct('.seg-emp');
+    const pctCard = parsePct('.seg-card');
+    const pctOther = parsePct('.seg-other');
+    const hasBar = pctEmp + pctCard + pctOther > 0;
+
+    const h = hasBar ? 15.6 : 11.5;
     ensureSpace(h + 2);
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.25);
     doc.roundedRect(M_LEFT, y, CONTENT_W, h, 1.5, 1.5, 'FD');
-    doc.setTextColor(30, 41, 59);
-    doc.text(lines, M_LEFT + 3, y + 4.2);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.2);
+    const rightW = rightBadge ? doc.getTextWidth(rightBadge) + 4 : 0;
+    const maxLeftW = CONTENT_W - 6 - rightW;
+    let fittedLeft = leftTitle;
+    if (doc.getTextWidth(fittedLeft) > maxLeftW) {
+      doc.setFontSize(5.6);
+      if (doc.getTextWidth(fittedLeft) > maxLeftW) {
+        fittedLeft = doc.splitTextToSize(fittedLeft, maxLeftW)[0] || fittedLeft;
+      }
+    }
+    doc.setTextColor(15, 23, 42);
+    doc.text(fittedLeft, M_LEFT + 3, y + 4.1);
+    if (rightBadge) {
+      doc.setFontSize(6.2);
+      doc.setTextColor(4, 120, 87);
+      doc.text(rightBadge, M_LEFT + CONTENT_W - 3, y + 4.1, { align: 'right' });
+    }
+
+    if (hasBar) {
+      const bx = M_LEFT + 3;
+      const bw = CONTENT_W - 6;
+      const by = y + 5.7;
+      const bh = 3.0;
+      doc.setFillColor(226, 232, 240);
+      doc.roundedRect(bx, by, bw, bh, 1.0, 1.0, 'F');
+      let curX = bx;
+      const wEmp = (bw * pctEmp) / 100;
+      const wCard = (bw * pctCard) / 100;
+      const wOther = (bw * pctOther) / 100;
+      if (wEmp > 0.3) {
+        doc.setFillColor(16, 185, 129);
+        doc.rect(curX, by, wEmp, bh, 'F');
+        curX += wEmp;
+      }
+      if (wCard > 0.3) {
+        doc.setFillColor(139, 92, 246);
+        doc.rect(curX, by, wCard, bh, 'F');
+        curX += wCard;
+      }
+      if (wOther > 0.3) {
+        doc.setFillColor(100, 116, 139);
+        doc.rect(curX, by, Math.min(wOther, bx + bw - curX), bh, 'F');
+      }
+    }
+
+    if (legendText) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.4);
+      doc.setTextColor(51, 65, 85);
+      doc.text(doc.splitTextToSize(legendText, CONTENT_W - 6)[0] || '', M_LEFT + 3, y + (hasBar ? 12.8 : 8.5));
+    }
+
     y += h + 2.5;
   }
 
@@ -557,24 +625,48 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
     const allBody = [...body, ...footRows];
     if (head.length === 0 && allBody.length === 0) return;
 
-    // Captura larguras proporcionais dos <th width="XX%"> se existirem
+    // Captura larguras proporcionais dos <th width="XX%"> respeitando colunas sem width (= espaço restante!)
     const columnStyles = {};
     const firstHeadRow = tableEl.querySelector(':scope > thead > tr');
     if (firstHeadRow) {
       const ths = Array.from(firstHeadRow.querySelectorAll(':scope > th'));
       let pctSum = 0;
+      let missingCount = 0;
       const pcts = ths.map((th) => {
         const wAttr = th.getAttribute('width') || '';
         const m = wAttr.match(/(\d+(?:\.\d+)?)%/);
         const val = m ? parseFloat(m[1]) : 0;
-        pctSum += val;
+        if (val > 0) pctSum += val;
+        else missingCount++;
         return val;
       });
-      if (pctSum >= 70 && pctSum <= 105) {
-        ths.forEach((_, idx) => {
-          if (pcts[idx] > 0) {
-            columnStyles[idx] = { cellWidth: (CONTENT_W * pcts[idx]) / pctSum };
-          }
+      if (pctSum > 0) {
+        // Distribui o saldo restante (100 - pctSum) entre as colunas sem width (ex.: coluna de Descrição!)
+        const remainingPct = missingCount > 0 ? Math.max(missingCount * 18, 100 - pctSum) : 0;
+        const resolvedPcts = pcts.map((v) => (v > 0 ? v : remainingPct / missingCount));
+        const totalPct = resolvedPcts.reduce((acc, v) => acc + v, 0);
+        // Garante largura mínima legível para nenhuma coluna esmagar texto ou quebrar palavras curtas
+        const rawWidths = resolvedPcts.map((v, idx) => {
+          const w = (CONTENT_W * v) / totalPct;
+          const thTxt = (ths[idx]?.textContent || '').trim();
+          const thLow = thTxt.toLowerCase();
+          const minW = thTxt === '#'
+            ? 6.5
+            : thLow.includes('status')
+              ? 15.5
+              : thLow.includes('mês/ano') || thLow.includes('mes/ano')
+                ? 19.5
+                : thLow === 'dado'
+                  ? 14.5
+                  : thTxt.length <= 5
+                    ? 10.5
+                    : 13.5;
+          return Math.max(minW, w);
+        });
+        const sumW = rawWidths.reduce((acc, v) => acc + v, 0);
+        const scale = CONTENT_W / sumW;
+        rawWidths.forEach((w, idx) => {
+          columnStyles[idx] = { cellWidth: Number((w * scale).toFixed(2)) };
         });
       }
     }
@@ -617,13 +709,14 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
   }
 
   function renderContractCard(cardEl) {
-    ensureSpace(34);
-
-    // Cabeçalho do card
+    // Mede cabeçalho ANTES do ensureSpace para nunca encostar ou sobrepor o rodapé
     const headEl = cardEl.querySelector('.contract-card-head, .infl-head');
     const headText = cleanPdfText(extractNodeTextWithBreaks(headEl || cardEl.firstElementChild));
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.1);
     const headLines = doc.splitTextToSize(headText, CONTENT_W - 6);
-    const headH = Math.max(8, headLines.length * 3.1 + 3.4);
+    const headH = Math.max(8, headLines.length * 3.25 + 3.6);
+    ensureSpace(headH + 24);
 
     doc.setFillColor(255, 241, 242);
     doc.setDrawColor(253, 164, 175);
@@ -634,7 +727,7 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.1);
     doc.setTextColor(15, 23, 42);
-    doc.text(headLines, M_LEFT + 3.6, y + 3.4);
+    doc.text(headLines, M_LEFT + 3.6, y + 3.5);
     y += headH + 1.4;
 
     // Provas lado a lado (.proof-grid ou .infl-proofs)
@@ -725,7 +818,7 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
       renderKpiGrid(el);
       return;
     }
-    if (cls.includes('split-bar-card')) {
+    if (cls.includes('split-bar-card') || cls.includes('split-bar-box')) {
       renderSplitBar(el);
       return;
     }
@@ -756,7 +849,7 @@ export function buildVectorPdfFromReportHtml(html, options = {}) {
 
     // Verifica se o bloco contém filhos estruturais (tabelas, seções, cards, callouts)
     const hasStructuredChild = el.querySelector(
-      'table, .sec-title, .callout, .kpi-grid, .kpi-row, .contract-card, .infl-card, .verdict, .verdict-card, .verdict-box, .cover, .report-banner, .header-banner, .grand-total-bar, .footer-sign, .split-bar-card'
+      'table, .sec-title, .callout, .kpi-grid, .kpi-row, .contract-card, .infl-card, .verdict, .verdict-card, .verdict-box, .cover, .report-banner, .header-banner, .grand-total-bar, .footer-sign, .split-bar-card, .split-bar-box'
     );
     if (hasStructuredChild) {
       for (const child of el.children) {
