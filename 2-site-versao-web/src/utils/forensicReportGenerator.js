@@ -520,13 +520,13 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
   const fmtSigned = (v) => (Number(v || 0) < -0.005 ? `−R$ ${fmtMoney(Math.abs(v))}` : `+R$ ${fmtMoney(Math.abs(v))}`);
 
   return `
-    <div class="sec-title page-break"><span class="sec-num sky">${escHtml(secNum)}</span> Auditoria Individual de Atrasos &amp; Adiantamentos da Rozy (2025 e 2026) — Taxa Real por Empréstimo</div>
-    <div class="callout" style="background:#f0fdf4;border-color:#86efac;border-left-color:#059669;color:#14532d;">
+    <div class="sec-title page-break" style="margin-top:0;"><span class="sec-num sky">${escHtml(secNum)}</span> Auditoria Individual de Atrasos &amp; Adiantamentos da Rozy (2025 e 2026) — Taxa Real por Empréstimo</div>
+    <div class="callout" style="background:#f0fdf4;border-color:#86efac;border-left-color:#059669;color:#14532d;padding:5px 9px;margin:4px 0 5px 0;font-size:6.9pt;line-height:1.3;">
       <strong>Síntese 2025 + 2026 (Comprovada em Áudios e PIX):</strong> Em <strong>2025</strong> (${a.ano2025.qtdPagamentosReais} pagamentos = R$ ${fmtMoney(t25.totalPago)}), a Rozy pagou <strong>85,6% adiantado ou no dia exato</strong> → <strong>crédito líquido de R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} a favor da Rozy</strong> (−R$ ${fmtMoney(t25.descAdiantSimples)} adiantamentos vs +R$ ${fmtMoney(t25.jurosAtrasoSimples)} pequenos atrasos). Em <strong>2026</strong>, mesmo cobrando a taxa real individual de cada um dos 12 contratos ativos (3,18% a 21,97% a.m.), o líquido de 2025+2026 fica em <strong>R$ ${fmtMoney(g.liqGeralRenuncia)}</strong> (com a renúncia gravada pela Estela no áudio <code>PTT-20260919-WA0557</code> de 19/09/2026), <strong>R$ ${fmtMoney(g.liqGeralSimples)}</strong> (simples até ${escHtml(sup.dataReferenciaBr)}) ou <strong>R$ ${fmtMoney(g.liqGeralComp)}</strong> (composto máximo). Na Conta Justa Oficial (R$ ${fmtMoney(sup.explicacaoContaJusta.vereditoContaJusta)}), os atrasos de 2025 e 2026 já estão pagos dentro dos juros progressivos.
     </div>
 
-    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:5px 0 3px 0;">Provas Literais das Negociações de Atrasos &amp; Adiantamentos (2025–2026)</div>
-    <table class="compact">
+    <div style="font-size:7.6pt;font-weight:900;color:#0f172a;margin:4px 0 2px 0;break-after:avoid;page-break-after:avoid;">Provas Literais das Negociações de Atrasos &amp; Adiantamentos (2025–2026)</div>
+    <table class="compact ultra-compact">
       <thead>
         <tr>
           <th class="ctr" width="11%">Data</th>
@@ -547,8 +547,8 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
       </tbody>
     </table>
 
-    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:7px 0 3px 0;">Ano 2025 — Mês a Mês (${a.ano2025.qtdPagamentosReais} Pagamentos Reais • Saldo Líquido: −R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} Crédito Rozy)</div>
-    <table class="compact">
+    <div style="font-size:7.6pt;font-weight:900;color:#0f172a;margin:4px 0 2px 0;break-after:avoid;page-break-after:avoid;">Ano 2025 — Mês a Mês (${a.ano2025.qtdPagamentosReais} Pagamentos Reais • Saldo Líquido: −R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} Crédito Rozy)</div>
+    <table class="compact ultra-compact">
       <thead>
         <tr>
           <th width="11%">Mês/2025</th>
@@ -589,8 +589,8 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
       </tfoot>
     </table>
 
-    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:7px 0 3px 0;">Ano 2025 — Taxa Real Individual dos ${a.ano2025.porEmprestimo.length} Empréstimos Ativos</div>
-    <table class="compact">
+    <div style="font-size:7.6pt;font-weight:900;color:#0f172a;margin:4px 0 2px 0;break-after:avoid;page-break-after:avoid;">Ano 2025 — Taxa Real Individual dos ${a.ano2025.porEmprestimo.length} Empréstimos Ativos</div>
+    <table class="compact ultra-compact">
       <thead>
         <tr>
           <th class="ctr" width="4%">#</th>
@@ -617,7 +617,7 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
       </tbody>
     </table>
 
-    <div class="sec-title page-break"><span class="sec-num rose">${escHtml(secNum)}B</span> Ano 2026 — Atrasos &amp; Adiantamentos Mês a Mês e por Empréstimo (12 Contratos Reais)</div>
+    <div class="sec-title"><span class="sec-num rose">${escHtml(secNum)}B</span> Ano 2026 — Atrasos &amp; Adiantamentos Mês a Mês e por Empréstimo (12 Contratos Reais)</div>
     <table class="compact">
       <thead>
         <tr>
@@ -724,8 +724,8 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
       </tfoot>
     </table>
     ${includeFullLedgers ? `
-      <div class="sec-title page-break"><span class="sec-num sky">${escHtml(secNum)}C</span> Memória Dia a Dia dos ${a.ano2025.qtdPagamentosReais} Pagamentos de 2025 e das ${a.ano2026.qtdParcelasReais} Parcelas Reais de 2026</div>
-      <table class="compact">
+      <div class="sec-title"><span class="sec-num sky">${escHtml(secNum)}C</span> Memória Dia a Dia dos ${a.ano2025.qtdPagamentosReais} Pagamentos de 2025 e das ${a.ano2026.qtdParcelasReais} Parcelas Reais de 2026</div>
+      <table class="compact ultra-compact">
         <thead>
           <tr>
             <th class="ctr" width="4%">#</th>
@@ -755,7 +755,7 @@ function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = fa
           `).join('')}
         </tbody>
       </table>
-      <table class="compact" style="margin-top:8px;">
+      <table class="compact ultra-compact" style="margin-top:6px;">
         <thead>
           <tr>
             <th class="ctr" width="3%">#</th>
@@ -819,17 +819,20 @@ function buildEditorialCss(isSummary) {
   return `
     @page {
       size: A4 portrait;
-      margin: ${isSummary ? '11mm 11mm 13mm 11mm' : '12mm 11mm 14mm 11mm'};
+      margin: ${isSummary ? '9mm 9mm 11mm 9mm' : '8.5mm 8mm 11mm 8mm'};
+      @top-left { content: ""; }
+      @top-center { content: ""; }
+      @top-right { content: ""; }
       @bottom-left {
         content: "Órbita Forense • Laudo Pericial Contábil Digital (Taxas Individuais • Sem Juros sobre Juros)";
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
-        font-size: 7.5pt;
+        font-size: 6.8pt;
         color: #64748b;
       }
       @bottom-right {
         content: "Página " counter(page) " de " counter(pages);
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
-        font-size: 7.5pt;
+        font-size: 6.8pt;
         font-weight: 700;
         color: #334155;
       }
@@ -843,12 +846,12 @@ function buildEditorialCss(isSummary) {
 
     body {
       font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
-      font-size: ${isSummary ? '8.8pt' : '8.6pt'};
+      font-size: ${isSummary ? '8.4pt' : '8pt'};
       color: #0f172a;
       background: #e2e8f0;
       margin: 0;
-      padding: 18px 0 36px 0;
-      line-height: 1.42;
+      padding: 16px 0 32px 0;
+      line-height: 1.34;
     }
 
     .sheet-container {
@@ -856,7 +859,7 @@ function buildEditorialCss(isSummary) {
       max-width: 100%;
       margin: 0 auto;
       background: #ffffff;
-      padding: ${isSummary ? '12mm 12mm' : '13mm 12mm'};
+      padding: ${isSummary ? '10mm 10mm' : '10mm 9.5mm'};
       box-shadow: 0 12px 40px rgba(15, 23, 42, 0.16);
       border-radius: 6px;
     }
@@ -913,10 +916,10 @@ function buildEditorialCss(isSummary) {
     .report-banner {
       background: linear-gradient(135deg, #0b1224 0%, #172554 55%, #0c4a6e 100%);
       color: #ffffff;
-      padding: 16px 20px;
-      border-radius: 10px;
-      border-bottom: 4px solid #38bdf8;
-      margin-bottom: 12px;
+      padding: 12px 16px;
+      border-radius: 9px;
+      border-bottom: 3.5px solid #38bdf8;
+      margin-bottom: 9px;
       position: relative;
     }
     .banner-top {
@@ -978,9 +981,9 @@ function buildEditorialCss(isSummary) {
 
     /* VEREDITO HERO */
     .verdict-card {
-      padding: 12px 15px;
-      border-radius: 10px;
-      margin-bottom: 12px;
+      padding: 9px 13px;
+      border-radius: 9px;
+      margin-bottom: 9px;
       border: 2px solid #cbd5e1;
       break-inside: avoid;
       page-break-inside: avoid;
@@ -1019,8 +1022,8 @@ function buildEditorialCss(isSummary) {
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
+      gap: 6.5px;
+      margin-bottom: 8px;
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -1028,8 +1031,8 @@ function buildEditorialCss(isSummary) {
       background: #f8fafc;
       border: 1px solid #cbd5e1;
       border-left: 4px solid #0284c7;
-      border-radius: 8px;
-      padding: 8px 10px;
+      border-radius: 7px;
+      padding: 6.5px 9px;
     }
     .kpi-card.emerald { border-left-color: #059669; background: #f0fdf4; }
     .kpi-card.sky     { border-left-color: #0284c7; background: #f0f9ff; }
@@ -1069,9 +1072,9 @@ function buildEditorialCss(isSummary) {
     .split-bar-box {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 9px 12px;
-      margin-bottom: 12px;
+      border-radius: 7px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -1123,12 +1126,12 @@ function buildEditorialCss(isSummary) {
       display: flex;
       align-items: center;
       gap: 7px;
-      font-size: 10.2pt;
+      font-size: 9.5pt;
       font-weight: 900;
       color: #0f172a;
       border-bottom: 2px solid #0f172a;
-      padding-bottom: 4px;
-      margin: 13px 0 8px 0;
+      padding-bottom: 3px;
+      margin: 10px 0 6px 0;
       break-after: avoid;
       page-break-after: avoid;
     }
@@ -1152,12 +1155,16 @@ function buildEditorialCss(isSummary) {
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 6px 0 11px 0;
-      font-size: 7.8pt;
+      margin: 4px 0 8px 0;
+      font-size: 7.4pt;
     }
     thead { display: table-header-group; }
     tfoot { display: table-row-group; }
     tr {
+      break-inside: auto;
+      page-break-inside: auto;
+    }
+    tr.no-break-row {
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -1167,15 +1174,15 @@ function buildEditorialCss(isSummary) {
       font-weight: 800;
       text-transform: uppercase;
       text-align: left;
-      padding: 5.5px 6px;
-      font-size: 6.7pt;
-      letter-spacing: 0.3px;
+      padding: 4.5px 5.5px;
+      font-size: 6.45pt;
+      letter-spacing: 0.25px;
       border: 1px solid #1e293b;
     }
     th.num, td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     th.ctr, td.ctr { text-align: center; }
     td {
-      padding: 4.2px 6px;
+      padding: 3.4px 5.5px;
       border: 1px solid #e2e8f0;
       vertical-align: top;
       color: #1e293b;
@@ -1187,13 +1194,21 @@ function buildEditorialCss(isSummary) {
       color: #0f172a;
       border-top: 2px solid #0f172a;
       border-bottom: 2px solid #0f172a;
-      padding: 5.5px 6px;
+      padding: 4.5px 5.5px;
       white-space: nowrap;
     }
     tfoot td:first-child { white-space: normal; }
+    table.compact th { padding: 3.5px 4.5px; font-size: 6.2pt; }
+    table.compact td { padding: 2.5px 4.5px; font-size: 6.7pt; line-height: 1.28; }
+    table.ultra-compact th { padding: 2.5px 3.8px; font-size: 5.9pt; }
+    table.ultra-compact td { padding: 1.9px 3.8px; font-size: 6.25pt; line-height: 1.22; }
+    table.ultra-compact tfoot td { padding: 2.8px 3.8px; font-size: 6.3pt; }
 
-    table.compact th { padding: 4px 5px; font-size: 6.45pt; }
-    table.compact td { padding: 3.1px 5px; font-size: 7pt; }
+    table.compact th { padding: 3.5px 4.5px; font-size: 6.2pt; }
+    table.compact td { padding: 2.5px 4.5px; font-size: 6.7pt; line-height: 1.28; }
+    table.ultra-compact th { padding: 2.5px 3.8px; font-size: 5.9pt; }
+    table.ultra-compact td { padding: 1.9px 3.8px; font-size: 6.25pt; line-height: 1.22; }
+    table.ultra-compact tfoot td { padding: 2.8px 3.8px; font-size: 6.3pt; }
 
     /* PILLS / BADGES ESTILO EDITORIAL */
     .pill {
@@ -1266,9 +1281,10 @@ function buildEditorialCss(isSummary) {
       border: 1px solid #cbd5e1;
       border-left: 4px solid #0284c7;
       border-radius: 6px;
-      padding: 9px 12px;
-      margin: 8px 0 10px 0;
-      font-size: 8.2pt;
+      padding: 6.5px 10px;
+      margin: 5px 0 7px 0;
+      font-size: 7.5pt;
+      line-height: 1.34;
       color: #1e293b;
       break-inside: avoid;
       page-break-inside: avoid;
@@ -1584,7 +1600,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
                       <td><strong>${escHtml(p.labelParcela || 'Parcela extra')}</strong></td>
                       <td class="ctr">${escHtml(p.mesAnoBr || '-')}</td>
                       <td class="ctr">${escHtml(p.dataVencimentoBr || '-')}</td>
-                      ${!m.withoutFivePctInterest ? `<td class="ctr">${Number(p.mesesDecorridos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}m (${p.diasDecorridos || 0}d)</td>` : ''}
+                      ${!m.withoutFivePctInterest ? `<td class="ctr">${Number(p.mesesAteHoje ?? p.mesesDecorridos ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}m (${p.diasAteHoje ?? p.diasDecorridos ?? 0}d)</td>` : ''}
                       <td class="num">R$ ${fmtMoney(p.valorNominal || 0)}</td>
                       ${!m.withoutFivePctInterest ? `<td class="num" style="color:#b45309;font-weight:700;">+R$ ${fmtMoney(p.jurosCompostos || 0)}</td>` : ''}
                       <td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(p.valorAtualizadoHoje || p.valorNominal || 0)}</td>
@@ -1789,7 +1805,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
   // Seção 03C: Raio-X Completo de 2026 até Hoje — 100% Conversas WhatsApp, Áudios Transcritos e Comprovantes (ZERO planilhas da Estela)
   const a26 = m.annualForensicDossier?.audit2026Summary;
   const raioX2026Html = a26 ? `
-    <div class="sec-title page-break"><span class="sec-num">03C</span> Raio-X Completo de 2026 (Jan–Dez/2026 até ${escHtml(a26.dataCorteBr)}) — 100% Conversas, Áudios e Comprovantes</div>
+    <div class="sec-title"><span class="sec-num">03C</span> Raio-X Completo de 2026 (Jan–Dez/2026 até ${escHtml(a26.dataCorteBr)}) — 100% Conversas, Áudios e Comprovantes</div>
     <div class="callout ok" style="margin-bottom:8px;">
       <strong>Expurgo Integral das Planilhas da Estela:</strong> ${escHtml(a26.avisoExpurgoPlanilhas)}<br>
       • <strong>Empréstimos Novos Reais em 2026:</strong> ${a26.totaisAuditados2026.qtdEmprestimosNovosReais} operações = <strong>R$ ${fmtMoney(a26.totaisAuditados2026.totalPrincipalNovo2026)}</strong> (100% comprovados no WhatsApp, sem rolagens duplicadas)<br>
@@ -1854,7 +1870,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
   // Seção 03D: Verificador Contínuo de Cobertura Dia a Dia (20/05/2020 até 09/12/2026 — Todos os 2.395 Dias Corridos)
   const dca = m.annualForensicDossier?.dailyCoverageAudit;
   const dailyCoverageHtml = dca ? `
-    <div class="sec-title page-break"><span class="sec-num">03D</span> Verificador Contínuo de Todos os Dias (${escHtml(dca.summary.dataInicioBr)} até ${escHtml(dca.summary.dataFimBr)}) — ${dca.summary.totalDiasCalendario} Dias Corridos</div>
+    <div class="sec-title"><span class="sec-num">03D</span> Verificador Contínuo de Todos os Dias (${escHtml(dca.summary.dataInicioBr)} até ${escHtml(dca.summary.dataFimBr)}) — ${dca.summary.totalDiasCalendario} Dias Corridos</div>
     <div class="callout ${dca.summary.diasComAlertaRevisao === 0 ? 'ok' : 'warn'}" style="margin-bottom:8px;">
       <strong>${escHtml(dca.summary.seloCertificacao)}</strong><br>
       • <strong>Dias corridos verificados:</strong> ${dca.summary.diasVerificados} de ${dca.summary.totalDiasCalendario} (<strong>${dca.summary.percentualCobertura}%</strong>) •
@@ -1928,7 +1944,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     return { txt: 'Conforme', cls: 'pill-green' };
   };
   const contractsTableHtml = m.contractsList.length > 0 ? `
-    <div class="sec-title page-break"><span class="sec-num sky">04</span> Auditoria Individual dos ${m.contractsList.length} Empréstimos Reais (2021–2026) — Taxa Real Cobrada pela Estela &amp; Provas Literais</div>
+    <div class="sec-title ${isSummary ? 'page-break' : ''}"><span class="sec-num sky">04</span> Auditoria Individual dos ${m.contractsList.length} Empréstimos Reais (2021–2026) — Taxa Real Cobrada pela Estela &amp; Provas Literais</div>
     <table class="compact">
       <thead>
         <tr>
@@ -2133,11 +2149,9 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </div>
     </div>
 
-    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedContaJustaPageHtml(auditResult.unifiedForensicSupplement, m) : ''}
-
-    <!-- SEÇÃO 01: QUADRO COMPARATIVO DIRETO -->
-    <div class="sec-title"><span class="sec-num">01</span> Demonstrativo Direto: Quanto Pagou × Quanto Deveria Pagar × Excessos</div>
-    <table>
+    <!-- SEÇÃO 01: QUADRO COMPARATIVO DIRETO (FECHA A PÁGINA 1 SEM ESPAÇO VAZIO) -->
+    <div class="sec-title" style="margin-top:6px;"><span class="sec-num">01</span> Demonstrativo Direto: Quanto Pagou × Quanto Deveria Pagar × Excessos</div>
+    <table class="compact">
       <thead>
         <tr>
           <th width="42%">Rubrica Financeira Auditada</th>
@@ -2147,6 +2161,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </thead>
       <tbody>${comparativoRows}</tbody>
     </table>
+
+    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedContaJustaPageHtml(auditResult.unifiedForensicSupplement, m) : ''}
 
     ${yearTableHtml}
     ${paymentMethodsHtml}
@@ -2233,7 +2249,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
 
   // Anexo A: Todos os comprovantes válidos (Empréstimos vs Cartões)
   const annexReceipts = loanVsCardItems.length > 0 ? `
-    <div class="sec-title page-break"><span class="sec-num">ANEXO A</span> Relação Integral de Comprovantes Bancários (${loanVsCardItems.length} Válidos — Somente Stellamar)</div>
+    <div class="sec-title"><span class="sec-num">ANEXO A</span> Relação Integral de Comprovantes Bancários (${loanVsCardItems.length} Válidos — Somente Stellamar)</div>
     <table class="compact">
       <thead>
         <tr>
@@ -2286,7 +2302,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
   const diffB2 = Math.abs(Number((totEmprB - princAmortB).toFixed(2)) - Number(princRemB.toFixed(2)));
   const diffB3 = Math.abs(Number((jurosQuitB + princAmortB).toFixed(2)) - Number(totPagoB.toFixed(2)));
   const annexTimeline = timeline.length > 0 ? `
-    <div class="sec-title page-break"><span class="sec-num">ANEXO B</span> Extrato Cronológico Completo de Amortizações (${timeline.length} Eventos)</div>
+    <div class="sec-title"><span class="sec-num">ANEXO B</span> Extrato Cronológico Completo de Amortizações (${timeline.length} Eventos)</div>
     <div class="callout ok" style="margin-bottom:8px;">
       <strong>Prova Matemática da Amortização Progressiva (3 Identidades Contábeis Verificadas — Diferença Máx.: R$ ${fmtMoney(Math.max(diffB1, diffB2, diffB3))}):</strong><br>
       • <strong>Identidade 1 (Global):</strong> Empréstimos (R$ ${fmtMoney(totEmprB)}) + Juros Simples Progressivos (R$ ${fmtMoney(totJurosB)}) − Pagamentos (R$ ${fmtMoney(totPagoB)}) = <strong>R$ ${fmtMoney(saldoFinB)}</strong> === Principal Remanescente (R$ ${fmtMoney(princRemB)}) + Juros Pendentes (R$ ${fmtMoney(jurosPendB)}) [Diff: R$ ${fmtMoney(diffB1)}]<br>
@@ -2325,7 +2341,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
 
   // Anexo C: Confronto Analítico & Negociações
   const annexNegotiations = (confrontoTxt || negotiations.length > 0) ? `
-    <div class="sec-title page-break"><span class="sec-num">ANEXO C</span> Confronto Analítico & Registro de Negociações / Renegociações</div>
+    <div class="sec-title"><span class="sec-num">ANEXO C</span> Confronto Analítico & Registro de Negociações / Renegociações</div>
     ${confrontoTxt ? `<div class="mono-block">${escHtml(confrontoTxt)}</div>` : ''}
     ${negotiations.length > 0 ? `
       <table class="compact" style="margin-top:10px;">
@@ -2386,7 +2402,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
 
   // Anexo E: Cronologia de Ocorrências com Palavras-Chave (em tabela super compacta)
   const annexKeywords = keywordEvents.length > 0 ? `
-    <div class="sec-title page-break"><span class="sec-num">ANEXO E</span> Cronologia Integral de Mensagens & Áudios com Palavras-Chave (${keywordEvents.length} Ocorrências)</div>
+    <div class="sec-title"><span class="sec-num">ANEXO E</span> Cronologia Integral de Mensagens & Áudios com Palavras-Chave (${keywordEvents.length} Ocorrências)</div>
     <table class="compact">
       <thead>
         <tr>
@@ -2414,14 +2430,14 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
   const dossierYearsFull = dossierFull?.years || [];
   const periodoInfo = dossierFull?.periodoAuditado;
   const annexDailyDossier = dossierYearsFull.length > 0 ? `
-    <div class="sec-title page-break"><span class="sec-num">ANEXO F</span> Dossiê Cronológico Completo por Ano, Mês e Dia (${escHtml(periodoInfo?.anoInicial || '2020')}–${escHtml(periodoInfo?.anoFinal || '2026')}) — Explicação Centavo a Centavo</div>
+    <div class="sec-title"><span class="sec-num">ANEXO F</span> Dossiê Cronológico Completo por Ano, Mês e Dia (${escHtml(periodoInfo?.anoInicial || '2020')}–${escHtml(periodoInfo?.anoFinal || '2026')}) — Explicação Centavo a Centavo</div>
     ${periodoInfo ? `
       <div class="callout ok" style="margin-bottom:8px;">
         <strong>Cobertura Integral da Conversa:</strong> da 1ª mensagem em <strong>${escHtml(periodoInfo.primeiraMensagemBr)} ${escHtml(periodoInfo.primeiraMensagemHora)}</strong> (${escHtml(periodoInfo.primeiraMensagemRemetente)}) até a última mensagem em <strong>${escHtml(periodoInfo.ultimaMensagemBr)} ${escHtml(periodoInfo.ultimaMensagemHora)}</strong> — cálculo atualizado até <strong>${escHtml(periodoInfo.dataCorteBr)}</strong> (${periodoInfo.totalMensagensAnalisadas} mensagens auditadas em ${periodoInfo.totalAnosCobertos} anos, ${dossierFull?.totals?.qtdEventosCronologicos || 0} eventos financeiros em ${dossierFull?.totals?.qtdDiasComMovimentacao || 0} dias distintos).
       </div>
     ` : ''}
     ${dossierYearsFull.map(y => `
-      <div style="font-weight:900;font-size:9pt;color:#0f172a;background:#e2e8f0;padding:5px 8px;border-radius:4px;margin:10px 0 4px 0;">
+      <div style="font-weight:900;font-size:8.6pt;color:#0f172a;background:#e2e8f0;padding:4.5px 8px;border-radius:4px;margin:9px 0 4px 0;break-after:avoid;page-break-after:avoid;">
         ANO ${escHtml(y.year)} — ${y.mensagensNoAno || 0} msgs | Empréstimos (${y.summary.qtdEmprestimos}): R$ ${fmtMoney(y.summary.totalPrincipalEmprestimos)} | Pago Empr.: R$ ${fmtMoney(y.summary.totalPagoEmprestimos)} | Cartões: R$ ${fmtMoney(y.summary.totalPagoCartoes)}${y.summary.totalPagoOutros > 0 ? ` | Outros: R$ ${fmtMoney(y.summary.totalPagoOutros)}` : ''} | Total Ano: R$ ${fmtMoney(y.summary.totalPagoGeral)}
       </div>
       <div class="callout" style="margin-bottom:6px;font-size:7.3pt;">${escHtml(y.observacaoAno || '')}</div>
@@ -3469,17 +3485,20 @@ export function buildIndividualLoansAuditReportHtml({
   <style>
     @page {
       size: A4 portrait;
-      margin: 10mm 10mm 13mm 10mm;
+      margin: 8.5mm 8mm 11mm 8mm;
+      @top-left { content: ""; }
+      @top-center { content: ""; }
+      @top-right { content: ""; }
       @bottom-left {
         content: "Órbita Forense • Laudo Pericial Master Unificado — Conta Justa, ${loans.length} Empréstimos, 10 PDFs & Atrasos (2020–2026)";
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
-        font-size: 7.2pt;
+        font-size: 6.8pt;
         color: #64748b;
       }
       @bottom-right {
         content: "Página " counter(page) " de " counter(pages);
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
-        font-size: 7.2pt;
+        font-size: 6.8pt;
         font-weight: 700;
         color: #334155;
       }
@@ -3608,6 +3627,7 @@ export function buildIndividualLoansAuditReportHtml({
     }
     .sec-num.rose { background: #be123c; }
     .sec-num.sky { background: #0369a1; }
+    .sec-num.amber { background: #b45309; }
     .callout {
       background: #f1f5f9;
       border-left: 4px solid #0284c7;
@@ -3635,6 +3655,11 @@ export function buildIndividualLoansAuditReportHtml({
     tfoot { display: table-row-group; }
     tfoot td { background: #e2e8f0; font-weight: 900; color: #0f172a; border-top: 2px solid #0f172a; white-space: nowrap; }
     tfoot td:first-child { white-space: normal; }
+    table.compact th { padding: 3.5px 4.5px; font-size: 6.2pt; }
+    table.compact td { padding: 2.5px 4.5px; font-size: 6.7pt; line-height: 1.28; }
+    table.ultra-compact th { padding: 2.5px 3.8px; font-size: 5.9pt; }
+    table.ultra-compact td { padding: 1.9px 3.8px; font-size: 6.25pt; line-height: 1.22; }
+    table.ultra-compact tfoot td { padding: 2.8px 3.8px; font-size: 6.3pt; }
     .num { text-align: right; }
     .ctr { text-align: center; }
     .pill {
@@ -3949,8 +3974,8 @@ export function buildIndividualLoansAuditReportHtml({
       </tfoot>
     </table>
     ${confInd.length > 0 ? `
-      <div class="sec-title page-break"><span class="sec-num rose">06</span> Confissões Literais em Áudio &amp; Chat: Amortizações Prometidas × Não Realizadas (${confInd.length} Provas)</div>
-      <table>
+      <div class="sec-title"><span class="sec-num rose">06</span> Confissões Literais em Áudio &amp; Chat: Amortizações Prometidas × Não Realizadas (${confInd.length} Provas)</div>
+      <table class="compact">
         <thead>
           <tr>
             <th class="ctr" width="10%">Data</th>
