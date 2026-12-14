@@ -7889,7 +7889,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       cursor: 'pointer'
                     }}
                   >
-                    📚 PDF Completo
+                    📚 PDF Super Completo (Tudo em 1)
                   </button>
                   <button
                     type="button"
@@ -10821,7 +10821,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         boxShadow: '0 4px 14px rgba(245, 158, 11, 0.3)'
                       }}
                     >
-                      <span>📚</span> Baixar PDF Completo (Integral)
+                      <span>📚</span> Baixar PDF Super Completo (Tudo Unificado em 1 PDF)
                     </button>
 
                     <button

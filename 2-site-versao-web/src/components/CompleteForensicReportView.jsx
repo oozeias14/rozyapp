@@ -301,7 +301,7 @@ export default function CompleteForensicReportView({
               onClick={onDownloadPdfComplete}
               style={{ padding: '6px 11px', borderRadius: 8, border: 'none', background: '#BE123C', color: '#fff', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}
             >
-              📄 PDF Completo
+              📄 PDF Super Completo (Tudo Unificado)
             </button>
           )}
           {onDownloadIndividualLoansPdf && (

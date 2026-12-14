@@ -1075,6 +1075,7 @@ function buildEditorialCss(isSummary) {
     }
     .sec-num.sky  { background: #0369a1; }
     .sec-num.rose { background: #be123c; }
+    .sec-num.amber { background: #b45309; }
 
     /* TABELAS MODERNAS */
     table {
@@ -1845,48 +1846,72 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ` : ''}
   ` : '';
 
-  // Tabela Resumida dos Contratos Contratados Deduplicados (com Taxa Real Individual da Estela em CADA empréstimo)
+  // Tabela Consolidada dos Contratos Contratados Deduplicados (com Taxa Real Individual da Estela + Prova Literal + Cobrado + Status)
+  const totalCobradoLoansAll = m.contractsList.reduce((acc, c) => acc + Number(c.totalCobradoCredora || c.totalNegociado || 0), 0);
+  const totalJurosLoansAll = m.contractsList.reduce((acc, c) => acc + Number(c.jurosTotaisEstelaContrato || 0), 0);
+  const qtdAcima10All = m.contractsList.filter(c => Number(c.taxaRealMensalEstelaPct || 0) >= 10).length;
+  const statusLoanBadge = (tipo) => {
+    if (tipo === 'ESTICAMENTO_PARCELAS') return { txt: 'Esticado', cls: 'pill-red' };
+    if (tipo === 'VALOR_PARCELA_INFLADO') return { txt: 'Inflado', cls: 'pill-purple' };
+    if (tipo === 'CONTADOR_REPETIDO') return { txt: 'Repetida', cls: 'pill-amber' };
+    return { txt: 'Conforme', cls: 'pill-green' };
+  };
   const contractsTableHtml = m.contractsList.length > 0 ? `
-    <div class="sec-title ${isSummary ? 'page-break' : ''}"><span class="sec-num sky">04</span> Relação Consolidada dos Empréstimos Contratados (${m.contractsList.length} Operações Únicas — Taxa Real Cobrada por Estela)</div>
+    <div class="sec-title page-break"><span class="sec-num sky">04</span> Auditoria Individual dos ${m.contractsList.length} Empréstimos Reais (2021–2026) — Taxa Real Cobrada pela Estela &amp; Provas Literais</div>
     <table class="compact">
       <thead>
         <tr>
-          <th class="ctr" width="4%">#</th>
-          <th class="ctr" width="11%">Data</th>
-          <th>Operação / Origem</th>
-          <th class="num" width="13%">Principal (R$)</th>
-          <th class="ctr" width="16%">Condição Pactuada</th>
-          <th class="num" width="13%">Juros Estela (R$)</th>
-          <th class="ctr" width="12%">Taxa Real Estela</th>
+          <th class="ctr" width="3%">#</th>
+          <th class="ctr" width="9%">Data</th>
+          <th>Empréstimo &amp; Prova Literal (WhatsApp / Áudio)</th>
+          <th class="num" width="11%">Principal</th>
+          <th class="ctr" width="12%">Condição</th>
+          ${!isSummary ? `<th class="num" width="11%">Cobrado</th>` : ''}
+          <th class="num" width="10%">Juros Estela</th>
+          <th class="ctr" width="10%">Taxa Estela</th>
+          ${!isSummary ? `<th class="ctr" width="8%">Status</th>` : ''}
         </tr>
       </thead>
       <tbody>
         ${m.contractsList.map((c, idx) => {
     const val = Number(c.amount ?? c.capitalPrincipal ?? c.principal ?? 0);
+    const baseTir = Number(c.principalBaseTaxa || c.principalEstimadoOriginal || val);
     const qParc = c.parcelasNegociadas || c.installments || c.qtdParcelasAcordadas || c.qtdParcelas || '';
     const vParc = Number(c.valorParcela || c.installmentValue || c.valorParcelaAcordada || 0);
-    const cond = qParc && vParc > 0 ? `${qParc}x de R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+    const cond = qParc && vParc > 0 ? `${qParc}x R$ ${fmtMoney(vParc)}` : (qParc ? `${qParc}x` : 'Conforme acordo');
+    const totCob = Number(c.totalCobradoCredora || c.totalNegociado || 0);
     const taxaEstela = Number(c.taxaRealMensalEstelaPct || 0);
     const jurosContr = Number(c.jurosTotaisEstelaContrato || 0);
-    const pillCls = taxaEstela >= 10 ? 'pill-red' : taxaEstela >= 6 ? 'pill-amber' : 'pill-slate';
+    const pillCls = taxaEstela >= 10 ? 'pill-red' : taxaEstela >= 6 ? 'pill-amber' : 'pill-green';
+    const st = statusLoanBadge(c.tipoIrregularidade);
+    const evTxt = String(c.evidence || c.tituloIrregularidade || '').trim();
+    const baseNote = Math.abs(baseTir - val) > 1 ? ` • Base TIR: R$ ${fmtMoney(baseTir)}` : '';
     return `
             <tr>
               <td class="ctr"><strong>${idx + 1}</strong></td>
-              <td class="ctr">${escHtml(fmtDateSafe(c.date || c.dataContrato || c.firstDateTime))}</td>
-              <td>${escHtml(c.description || c.title || c.nome || 'Empréstimo')}</td>
-              <td class="num" style="font-weight:700;">R$ ${fmtMoney(val)}</td>
-              <td class="ctr">${cond}</td>
-              <td class="num" style="color:#b45309;font-weight:700;">R$ ${fmtMoney(jurosContr)}</td>
-              <td class="ctr"><span class="pill ${pillCls}">${taxaEstela > 0 ? `${taxaEstela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.` : '—'}</span></td>
+              <td class="ctr" style="white-space:nowrap;">${escHtml(fmtDateSafe(c.date || c.dataContrato || c.firstDateTime))}</td>
+              <td>
+                <strong>${escHtml(c.description || c.title || c.nome || 'Empréstimo')}</strong>
+                ${!isSummary && evTxt ? `<div style="font-size:6.2pt;color:#475569;margin-top:1.5px;line-height:1.28;">${escHtml(evTxt.length > 180 ? evTxt.slice(0, 177) + '...' : evTxt)}${escHtml(baseNote)}</div>` : ''}
+              </td>
+              <td class="num" style="font-weight:800;color:#0369a1;white-space:nowrap;">R$ ${fmtMoney(val)}</td>
+              <td class="ctr" style="white-space:nowrap;font-size:6.8pt;">${escHtml(cond)}</td>
+              ${!isSummary ? `<td class="num" style="white-space:nowrap;">R$ ${fmtMoney(totCob)}</td>` : ''}
+              <td class="num" style="color:#b45309;font-weight:700;white-space:nowrap;">R$ ${fmtMoney(jurosContr)}</td>
+              <td class="ctr" style="white-space:nowrap;"><span class="pill ${pillCls}">${taxaEstela > 0 ? `${taxaEstela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% a.m.` : '—'}</span></td>
+              ${!isSummary ? `<td class="ctr" style="white-space:nowrap;"><span class="pill ${st.cls}">${st.txt}</span></td>` : ''}
             </tr>
           `;
   }).join('')}
       </tbody>
       <tfoot>
         <tr>
-          <td colspan="3">TOTAL DO PRINCIPAL CONTRATADO (${m.contractsList.length} OPERAÇÕES ÚNICAS DEDUPLICADAS)</td>
+          <td colspan="3">TOTAL GERAL DOS ${m.contractsList.length} EMPRÉSTIMOS REAIS DEDUPLICADOS (2021–2026)</td>
           <td class="num">R$ ${fmtMoney(m.totalEmprestado)}</td>
-          <td colspan="3" class="ctr">Taxas reais apuradas individualmente por contrato (TIR mensal)</td>
+          <td class="ctr">—</td>
+          ${!isSummary ? `<td class="num">R$ ${fmtMoney(totalCobradoLoansAll)}</td>` : ''}
+          <td class="num" style="color:#b45309;">R$ ${fmtMoney(totalJurosLoansAll)}</td>
+          <td colspan="${isSummary ? 1 : 2}" class="ctr">${qtdAcima10All} acima de 10% a.m.</td>
         </tr>
       </tfoot>
     </table>
@@ -1963,11 +1988,11 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <div class="banner-top">
         <div>
           <div class="brand-eyebrow">ÓRBITA FORENSE • AUDITORIA CONTÁBIL & PERÍCIA DIGITAL</div>
-          <h1 class="report-title">${isSummary ? 'LAUDO PERICIAL EXECUTIVO (RESUMIDO)' : 'LAUDO PERICIAL CONTÁBIL INTEGRAL'}</h1>
-          <div class="report-subtitle">Recomposição Financeira de Mútuos, Separação Empréstimos × Cartões e Expurgo de Anatocismo</div>
+          <h1 class="report-title">${isSummary ? 'LAUDO PERICIAL EXECUTIVO (RESUMIDO)' : 'LAUDO PERICIAL CONTÁBIL SUPER COMPLETO (MASTER UNIFICADO)'}</h1>
+          <div class="report-subtitle">${isSummary ? 'Recomposição Financeira de Mútuos, Separação Empréstimos × Cartões e Expurgo de Anatocismo' : 'Conta Justa Explicada + 27 Empréstimos + 11 Irregulares + 10 Renegociações + 10 PDFs Estela + Atrasos 2025–2026 + Dossiê Integral 2020–2026'}</div>
         </div>
         <div class="mode-badge">
-          ${isSummary ? 'VERSÃO RESUMIDA<br>SÍNTESE ATÉ 5 PÁGS' : 'VERSÃO COMPLETA<br>PERÍCIA INTEGRAL'}
+          ${isSummary ? 'VERSÃO RESUMIDA<br>SÍNTESE ATÉ 5 PÁGS' : 'SUPER COMPLETO<br>MASTER + INTEGRAL'}
         </div>
       </div>
       <div class="banner-meta">
@@ -2059,7 +2084,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ${raioX2026Html}
     ${dailyCoverageHtml}
     ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedConfronto10PdfsHtml(auditResult.unifiedForensicSupplement, '03E') : ''}
-    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedAtrasos2526Html(auditResult.unifiedForensicSupplement, '03F', false) : ''}
+    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedAtrasos2526Html(auditResult.unifiedForensicSupplement, '03F', true) : ''}
     ${contractsTableHtml}
     ${parecerHtml}
   `;
