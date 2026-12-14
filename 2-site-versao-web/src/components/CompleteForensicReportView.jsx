@@ -374,7 +374,11 @@ export default function CompleteForensicReportView({
               textAlign: 'right',
               lineHeight: 1.35
             }}>
-              REGIME ATIVO<br />{m.rateLabelShort.toUpperCase()}
+              {m.withoutFivePctInterest ? (
+                <>MODO SIMULAÇÃO<br />SEM JUROS (0%)</>
+              ) : (
+                <>TAXAS INDIVIDUAIS<br />POR CONTRATO ({m.contractsList.length} EMPRÉST.)</>
+              )}
             </div>
           </div>
           <div style={{
@@ -405,24 +409,26 @@ export default function CompleteForensicReportView({
           </div>
         </div>
 
-        {/* ── CAIXA EM DESTAQUE: BASE DOCUMENTAL AUDITADA (MESMO TAMANHO DOS INDICADORES EXECUTIVOS) ── */}
+        {/* ── CAIXA EM DESTAQUE: BASE DOCUMENTAL AUDITADA (MESMO FUNDO EXECUTIVO DO CABEÇALHO) ── */}
         <div style={{
-          background: '#F0F9FF',
-          border: '1px solid #BAE6FD',
-          borderLeft: '4px solid #0284C7',
-          borderRadius: 12,
-          padding: '14px 18px'
+          background: 'linear-gradient(135deg, #0B1224 0%, #172554 55%, #0C4A6E 100%)',
+          border: '1.5px solid rgba(56, 189, 248, 0.5)',
+          borderBottom: '4px solid #38BDF8',
+          borderRadius: 14,
+          padding: '16px 22px',
+          color: '#FFFFFF',
+          boxShadow: '0 8px 24px rgba(11, 18, 36, 0.22)'
         }}>
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+          <div style={{ fontSize: 10.5, fontWeight: 900, color: '#7DD3FC', textTransform: 'uppercase', letterSpacing: 1.1 }}>
             📂 Base Documental Auditada (100% Conversas, Áudios e Comprovantes)
           </div>
-          <div style={{ fontSize: 21, fontWeight: 900, color: '#0369A1', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ fontSize: 21, fontWeight: 900, color: '#FFFFFF', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
             Base Documental: {totalMensagens.toLocaleString('pt-BR')} msgs • {totalAudios.toLocaleString('pt-BR')} áudios • {m.totalLancamentosValidados} pagamentos
           </div>
-          <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>
+          <div style={{ fontSize: 12.2, color: '#CBD5E1', marginTop: 4 }}>
             {dossier?.periodoAuditado
-              ? `Cobertura integral de ${dossier.periodoAuditado.primeiraMensagemBr} até ${dossier.periodoAuditado.dataCorteBr} (${dossier?.dailyCoverageAudit?.summary?.totalDiasCalendario?.toLocaleString('pt-BR') || '2.395'} dias corridos verificados • 0 dias fora da análise • zero planilhas da Estela)`
-              : `${lancamentosDesc} • 100% conferido sem planilhas da Estela`}
+              ? `Cobertura integral de ${dossier.periodoAuditado.primeiraMensagemBr} até ${dossier.periodoAuditado.dataCorteBr} (${dossier?.dailyCoverageAudit?.summary?.totalDiasCalendario?.toLocaleString('pt-BR') || '2.397'} dias corridos verificados)`
+              : lancamentosDesc}
           </div>
         </div>
 
@@ -524,7 +530,7 @@ export default function CompleteForensicReportView({
             id="sec-01"
             num="SEÇÃO 01"
             title="Demonstrativo Direto: Quanto Pagou × Quanto Deveria Pagar × Excessos"
-            subtitle="Comparativo direto entre o capital contratado, juros simples lineares, pagamentos validados e cobranças indevidas"
+            subtitle="Comparativo direto entre o capital contratado, juros simples progressivos, pagamentos validados e cobranças indevidas"
             badgeBg="#0F172A"
           />
           <div style={{ overflowX: 'auto' }}>
@@ -539,7 +545,7 @@ export default function CompleteForensicReportView({
               <tbody>
                 {[
                   ['1. Capital Principal Contratado (Empréstimos Reais)', `R$ ${fmtMoney(m.totalEmprestado)}`, `${m.qtdContratosUnicos} operações únicas deduplicadas (2020–2026 — desde a 1ª mensagem)`, '#0369A1', null],
-                  [`2. Juros Simples Devidos (${m.rateLabelShort})`, `R$ ${fmtMoney(m.totalJurosDevidos)}`, m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro rata die (0,1667%/dia), sem juros sobre juros', '#1E293B', null],
+                  [`2. Juros Simples Devidos (${m.rateLabelShort})`, `R$ ${fmtMoney(m.totalJurosDevidos)}`, m.withoutFivePctInterest ? 'Modo 0% ativo — sem juros' : 'Amortização progressiva sem juros sobre juros (taxas individuais por contrato)', '#1E293B', null],
                   ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', `R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}`, 'Total real devido nos empréstimos (amortização progressiva)', '#0369A1', '#F0F9FF'],
                   ['4. Total Efetivamente Pago em Empréstimos (Validado)', `R$ ${fmtMoney(m.totalPagoEmprestimos)}`, `${fmtPct(m.pctEmp)}% dos pagamentos validados (somente Stellamar)`, '#047857', '#F0FDF4'],
                   ['5. Total Efetivamente Pago em Cartões de Crédito Dela', `R$ ${fmtMoney(m.totalPagoCartoes)}`, `${fmtPct(m.pctCard)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, '#6D28D9', null],
@@ -1438,8 +1444,8 @@ export default function CompleteForensicReportView({
             <strong style={{ color: '#047857' }}>Critérios Técnicos &amp; Metodologia Aplicada (100% Rastreável):</strong><br />
             <strong>(1) Amortização Progressiva</strong> — cada pagamento quita primeiro os juros simples vencidos até aquela data e abate imediatamente o capital principal;{' '}
             <strong>(2) Compensação Direta</strong> — abatimento das parcelas esticadas cobradas a mais sobre o saldo remanescente;{' '}
-            <strong>(3) Eliminação de Juros sobre Juros</strong> — recálculo linear sem bola de neve nas rolagens mensais;{' '}
-            <strong>(4) Taxa Pactuada Linear</strong> — 5% ao mês simples pro rata die (0,1667% ao dia), sem aplicação de dobra;{' '}
+            <strong>(3) Eliminação de Juros sobre Juros</strong> — amortização progressiva sem bola de neve nas rolagens mensais;{' '}
+            <strong>(4) Taxas Reais Individuais por Contrato</strong> — cada empréstimo auditado na sua taxa real pactuada (TIR % a.m.) e sem aplicação de dobra;{' '}
             <strong>(5) Auditoria Documental</strong> — {totalMensagens.toLocaleString('pt-BR')} mensagens, {totalAudios.toLocaleString('pt-BR')} áudios e {lancamentosDesc} validados em 3 camadas de deduplicação.
           </div>
         </div>
@@ -1561,7 +1567,7 @@ export default function CompleteForensicReportView({
                 ✅ PROVA MATEMÁTICA DA AMORTIZAÇÃO PROGRESSIVA (3 IDENTIDADES CONTÁBEIS FECHADAS — DIFERENÇA R$ {fmtMoney(Math.max(diffId1, diffId2, diffId3))})
               </div>
               <div>
-                <strong>1. Identidade Global:</strong> Empréstimos (R$ {fmtMoney(totalEmprAmort)}) + Juros Simples 5% Lin. (R$ {fmtMoney(totalJurosAmort)}) − Pagamentos Empréstimos (R$ {fmtMoney(totalPagoAmort)}) = <strong>R$ {fmtMoney(saldoFinalAmort)}</strong> === Principal Remanescente (R$ {fmtMoney(principalRemAmort)}) + Juros Pendentes (R$ {fmtMoney(jurosPendAmort)}) [Diff: R$ {fmtMoney(diffId1)}]
+                <strong>1. Identidade Global:</strong> Empréstimos (R$ {fmtMoney(totalEmprAmort)}) + Juros Simples Progressivos (R$ {fmtMoney(totalJurosAmort)}) − Pagamentos Empréstimos (R$ {fmtMoney(totalPagoAmort)}) = <strong>R$ {fmtMoney(saldoFinalAmort)}</strong> === Principal Remanescente (R$ {fmtMoney(principalRemAmort)}) + Juros Pendentes (R$ {fmtMoney(jurosPendAmort)}) [Diff: R$ {fmtMoney(diffId1)}]
               </div>
               <div>
                 <strong>2. Identidade do Principal:</strong> Total Emprestado (R$ {fmtMoney(totalEmprAmort)}) − Principal Amortizado (R$ {fmtMoney(principalAmortizadoTotal)}) = <strong>R$ {fmtMoney(principalRemAmort)}</strong> [Diff: R$ {fmtMoney(diffId2)}]

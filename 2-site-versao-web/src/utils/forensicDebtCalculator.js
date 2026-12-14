@@ -253,6 +253,34 @@ function extractSupplementaryVerifiedLoansFromDialog(fullDialog = []) {
     });
   }
 
+  // 6b. Empréstimo Banco Pan Garantia Carro R$ 10.000,00 (12/11/2025): 12x de R$ 1.580,00 (= R$ 18.960,00 — TIR 11,54% a.m.)
+  // 100% comprovado por PIX real Banco PAN IMG-20251112-WA0175.jpg (12/11/2025 11:14 • ID E59285411202511121413uSx7pUkmR3w) + áudios PTT-20251112-WA0168/169!
+  const hitPanCarroNov2025 = normalized.find(m => m.iso === '2025-11-12' && /1580|IMG-20251112-WA0175|10\.000/i.test(m.text));
+  if (hitPanCarroNov2025) {
+    extra.push({
+      id: 'hist-2025-11-pan-garantia-carro-10k',
+      type: 'loan',
+      date: '2025-11-12',
+      dateBr: '12/11/2025',
+      time: hitPanCarroNov2025.time || '11:14',
+      instituicao: 'Banco Pan (Garantia Carro)',
+      description: 'Banco Pan Garantia Carro R$ 10.000,00 (12x de R$ 1.580,00)',
+      amount: 10000.00,
+      principalEstimadoOriginal: 10000.00,
+      parcelasNegociadas: 12,
+      parcelasCobradas: 12,
+      valorParcela: 1580.00,
+      totalNegociado: 18960.00,
+      totalCobradoCredora: 18960.00,
+      diferencaIndevidaParcelas: 0,
+      parcelasExcedentes: 0,
+      tipoIrregularidade: 'CONFORME_NEGOCIADO',
+      tituloIrregularidade: 'Comprovado por PIX Banco PAN (12/11/2025 11:14 • ID E59285411202511121413uSx7pUkmR3w p/ Adriel Neon) + áudio PTT-20251112-WA0169 ("só me deu 12x de R$ 1.580")',
+      monthlyRate: 5.0,
+      evidence: `[12/11/2025 11:14] PIX Banco PAN R$ 10.000,00 (IMG-20251112-WA0175 • E59285411202511121413uSx7pUkmR3w) + Áudio Estela WA0169: "o banco pan não me deu 10 parcelas, só me deu 12" (12x R$ 1.580,00 = R$ 18.960,00)`
+    });
+  }
+
   // ── EMPRÉSTIMOS REAIS DE 2026 (100% COMPROVADOS NO CHAT REAL — ZERO PLANILHA UNILATERAL) ──
 
   // 7. Capital Stella 2 (16/01/2026): Empréstimo direto R$ 2.500,00 em 3x de R$ 1.083,00
@@ -875,7 +903,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         origem: ev.origin,
         descricao: `💳 ${ev.origin}`,
         saldoAnterior,
-        taxaJurosMensal: isZeroInterestMode ? '0% a.m. (Sem Juros)' : `${resolvedBaseRate}% a.m. linear`,
+        taxaJurosMensal: isZeroInterestMode ? '0% (Sem Juros)' : 'Amort. Progressiva',
         jurosPeriodo,
         jurosAcumuladosAntes: jurosAntes,
         valorPago: pago,
@@ -885,7 +913,7 @@ export function runRealForensicAmortization(realLoans = [], loanPaymentLedger = 
         saldoCredor: creditoExcedente,
         status: saldoPrincipal <= 0 ? 'QUITADO_OU_CREDOR' : 'AMORTIZACAO_ART_354',
         anatocismoExpurgado: anatocismoExpurgadoNoEvento,
-        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem os 5% de juros (0% a.m.)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Juros sobre Juros Expurgados' : '✓ Juros Simples Lineares'),
+        alertaAnatocismo: isZeroInterestMode ? '🚫 Sem Juros (0%)' : (anatocismoExpurgadoNoEvento > 0 ? '🚨 Juros sobre Juros Expurgados' : '✓ Juros Simples (Sem Juros s/ Juros)'),
         evidencia: ev.evidence
       });
     }

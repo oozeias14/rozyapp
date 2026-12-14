@@ -55,10 +55,10 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
     Number(auditResult?.appliedMonthlyRatePct ?? 5) === 0
   );
   const appliedMonthlyRatePct = withoutFivePctInterest ? 0 : Number(auditResult?.appliedMonthlyRatePct ?? 5);
-  const rateLabelShort = withoutFivePctInterest ? '0% (Sem Juros)' : `${appliedMonthlyRatePct}% Lin.`;
+  const rateLabelShort = withoutFivePctInterest ? '0% (Sem Juros)' : 'Taxas Individuais';
   const rateLabelFull = withoutFivePctInterest
-    ? 'SEM OS 5% DE JUROS (0% a.m. — Somente Capital Principal)'
-    : `${appliedMonthlyRatePct}% a.m. Juros Simples Lineares (0,1667%/dia)`;
+    ? 'SEM JUROS (0% — Somente Capital Principal)'
+    : 'Taxas Reais Individuais por Contrato (Amortização Progressiva — Sem Juros sobre Juros)';
 
   const isPaidOff = auditResult?.status === 'QUITADO_PAGO_A_MAIS';
   const totalEmprestado = Number(auditResult?.totalEmprestado || 0);
@@ -302,7 +302,7 @@ function buildEditorialCss(isSummary) {
       size: A4 portrait;
       margin: ${isSummary ? '11mm 11mm 13mm 11mm' : '12mm 11mm 14mm 11mm'};
       @bottom-left {
-        content: "Órbita Forense • Laudo Pericial Contábil Digital (5% a.m. Linear • Sem Juros sobre Juros)";
+        content: "Órbita Forense • Laudo Pericial Contábil Digital (Taxas Individuais • Sem Juros sobre Juros)";
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
         font-size: 7.5pt;
         color: #64748b;
@@ -836,10 +836,10 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       : `QUEM DEVE A QUEM: A DEVEDORA (ROZY) AINDA DEVE PAGAR R$ ${fmtMoney(m.valorLiquidoFinal)} À CREDORA (${escHtml(m.targetName)}) — Saldo Líquido após Abater Parcelas Esticadas`;
 
   const verdictBody = m.quemDeveAQuem === 'CREDOR_DEVE_DEVEDOR'
-    ? `<strong>CONCLUSÃO DIRETA: A dívida está 100% QUITADA e a credora (${escHtml(m.targetName)}) deve devolver R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra).</strong> Os pagamentos validados para empréstimos (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong>, dentro do total de <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> em ${lancamentosDesc}) somados à compensação das parcelas esticadas (<strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>) superaram integralmente o capital contratado (<strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) + juros simples lineares de 5% a.m. (<strong>R$ ${fmtMoney(m.totalJurosDevidos)}</strong>). Além disso, foram pagos <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em faturas de cartões de crédito da credora.`
+    ? `<strong>CONCLUSÃO DIRETA: A dívida está 100% QUITADA e a credora (${escHtml(m.targetName)}) deve devolver R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra).</strong> Os pagamentos validados para empréstimos (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong>, dentro do total de <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> em ${lancamentosDesc}) somados à compensação das parcelas esticadas na taxa real individual da credora (<strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>) superaram integralmente o capital contratado (<strong>R$ ${fmtMoney(m.totalEmprestado)}</strong>) + juros simples progressivos (<strong>R$ ${fmtMoney(m.totalJurosDevidos)}</strong>). Além disso, foram pagos <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em faturas de cartões de crédito da credora.`
     : m.quemDeveAQuem === 'QUITADO_ZERADO'
       ? `<strong>CONCLUSÃO DIRETA: Conta rigorosamente zerada após amortização progressiva e compensação direta.</strong> Nem a devedora deve pagar valor adicional nem a credora tem valor líquido a restituir.`
-      : `<strong>CONCLUSÃO DIRETA: A credora (${escHtml(m.targetName)}) NÃO tem saldo líquido a devolver — quem ainda deve pagar é a devedora (Rozy), porém em valor MUITO menor do que o cobrado.</strong> Pela regra de amortização progressiva (5% a.m. linear, com os R$ ${fmtMoney(m.anatocismoExpurgado)} de juros sobre juros já expurgados), os ${lancamentosDesc} somam <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong> em empréstimos + <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em cartões dela), restando <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong> nos empréstimos. <strong>Compensando as parcelas esticadas indevidamente (R$ ${fmtMoney(m.parcelasEsticadasTotal)} em ${m.parcelasEsticadasContratos} contratos / +${m.parcelasEsticadasQtd}x), o saldo líquido real que a Rozy ainda deve pagar à credora cai para R$ ${fmtMoney(m.valorLiquidoFinal)}.</strong>`;
+      : `<strong>CONCLUSÃO DIRETA: A credora (${escHtml(m.targetName)}) NÃO tem saldo líquido a devolver — quem ainda deve pagar é a devedora (Rozy), porém em valor MUITO menor do que o cobrado.</strong> Pela regra de amortização progressiva (com os R$ ${fmtMoney(m.anatocismoExpurgado)} de juros sobre juros já expurgados), os ${lancamentosDesc} somam <strong>R$ ${fmtMoney(m.totalPagoGeral)}</strong> (<strong>R$ ${fmtMoney(m.totalPagoEmprestimos)}</strong> em empréstimos + <strong>R$ ${fmtMoney(m.totalPagoCartoes)}</strong> em cartões dela), restando <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong> nos empréstimos. <strong>Compensando as parcelas esticadas indevidamente (R$ ${fmtMoney(m.parcelasEsticadasTotal)} em ${m.parcelasEsticadasContratos} contratos / +${m.parcelasEsticadasQtd}x), o saldo líquido real que a Rozy ainda deve pagar à credora cai para R$ ${fmtMoney(m.valorLiquidoFinal)}.</strong>`;
 
   // Tabela "Quanto Pagou × Quanto Deveria Pagar × Quanto Foi Cobrado a Mais"
   const comparativoRows = `
@@ -904,7 +904,7 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
         <tr>
           <th class="ctr">Ano</th>
           <th class="num">Pegou (Empr.)</th>
-          <th class="num">Juros 5% Lin.</th>
+          <th class="num">Juros Simples</th>
           <th class="num">Deveria (Empr.)</th>
           <th class="num">Pagou (Empr.)</th>
           <th class="num">Pagou (Cartões)</th>
@@ -1491,9 +1491,9 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       <div class="verdict-headline">${verdictHeadline}</div>
       <div class="verdict-body">
         ${m.credoraDeveDevolver
-      ? `<strong>Resumo de Fechamento:</strong> A dívida de empréstimos está <strong>100% QUITADA</strong>. Após aplicar a amortização progressiva (5% linear, sem juros sobre juros) e compensar as cobranças indevidas de parcelas esticadas (R$ ${fmtMoney(m.parcelasEsticadasTotal)}), <strong>a credora (${escHtml(m.targetName)}) deve restituir R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra)</strong>. Rozy não deve mais nenhum valor.`
+      ? `<strong>Resumo de Fechamento:</strong> A dívida de empréstimos está <strong>100% QUITADA</strong>. Após aplicar a amortização progressiva (sem juros sobre juros) e compensar as cobranças indevidas de parcelas esticadas na taxa real individual da credora (R$ ${fmtMoney(m.parcelasEsticadasTotal)}), <strong>a credora (${escHtml(m.targetName)}) deve restituir R$ ${fmtMoney(m.valorLiquidoFinal)} à devedora (valor simples, sem dobra)</strong>. Rozy não deve mais nenhum valor.`
       : `<strong>Resumo de Fechamento:</strong> <strong>A credora (${escHtml(m.targetName)}) NÃO deve devolver dinheiro líquido à Rozy</strong> — quem ainda possui saldo a pagar é a <strong>devedora (Rozy)</strong>:<br>
-             • Saldo remanescente nos empréstimos (amortização progressiva 5% a.m. linear, com R$ ${fmtMoney(m.anatocismoExpurgado)} de juros sobre juros já expurgados): <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong><br>
+             • Saldo remanescente nos empréstimos (amortização progressiva, com R$ ${fmtMoney(m.anatocismoExpurgado)} de juros sobre juros já expurgados): <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong><br>
              • (−) Abatimento / Compensação das Parcelas Esticadas (${m.parcelasEsticadasContratos} contratos, +${m.parcelasEsticadasQtd}x): <strong>− R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong><br>
              • <strong>(=) SALDO LÍQUIDO FINAL QUE A ROZY AINDA DEVE PAGAR À CREDORA: R$ ${fmtMoney(m.valorLiquidoFinal)}</strong>`}
       </div>
@@ -1502,9 +1502,9 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     <div class="callout success">
       <strong>Critérios Técnicos & Metodologia Aplicada (100% Rastreável):</strong>
       <strong>(1) Amortização Progressiva</strong> — cada pagamento quita primeiro os juros simples vencidos até aquela data e abate imediatamente o capital principal;
-      <strong>(2) Compensação Direta</strong> — abatimento das parcelas esticadas cobradas indevidamente sobre o saldo remanescente;
-      <strong>(3) Eliminação de Juros sobre Juros</strong> — recálculo linear sem capitalização composta nas rolagens mensais;
-      <strong>(4) Taxa Pactuada Linear</strong> — 5% ao mês simples pro rata die (0,1667% ao dia), sem aplicação de dobra indenizatória;
+      <strong>(2) Compensação Direta</strong> — abatimento das parcelas esticadas cobradas indevidamente recalculadas na taxa real individual cobrada pela credora em cada contrato;
+      <strong>(3) Eliminação de Juros sobre Juros</strong> — recálculo progressivo sem capitalização composta nas rolagens mensais;
+      <strong>(4) Taxas Reais Individuais por Contrato</strong> — apuração individual (TIR % a.m.) de cada empréstimo real a partir da conversa e áudios, sem aplicação de dobra indenizatória;
       <strong>(5) Auditoria Documental</strong> — ${totalMensagens.toLocaleString('pt-BR')} mensagens de WhatsApp, ${totalAudios.toLocaleString('pt-BR')} áudios transcritos e ${lancamentosDesc} validados em 3 camadas de deduplicação (SHA-256, E2E e Data/Hora/Valor).
     </div>
   `;
@@ -1741,7 +1741,7 @@ function buildCompleteAnnexesHtml(auditResult, helpers = {}) {
     <div class="sec-title page-break"><span class="sec-num">ANEXO B</span> Extrato Cronológico Completo de Amortizações (${timeline.length} Eventos)</div>
     <div class="callout ok" style="margin-bottom:8px;">
       <strong>Prova Matemática da Amortização Progressiva (3 Identidades Contábeis Verificadas — Diferença Máx.: R$ ${fmtMoney(Math.max(diffB1, diffB2, diffB3))}):</strong><br>
-      • <strong>Identidade 1 (Global):</strong> Empréstimos (R$ ${fmtMoney(totEmprB)}) + Juros Simples 5% Lin. (R$ ${fmtMoney(totJurosB)}) − Pagamentos (R$ ${fmtMoney(totPagoB)}) = <strong>R$ ${fmtMoney(saldoFinB)}</strong> === Principal Remanescente (R$ ${fmtMoney(princRemB)}) + Juros Pendentes (R$ ${fmtMoney(jurosPendB)}) [Diff: R$ ${fmtMoney(diffB1)}]<br>
+      • <strong>Identidade 1 (Global):</strong> Empréstimos (R$ ${fmtMoney(totEmprB)}) + Juros Simples Progressivos (R$ ${fmtMoney(totJurosB)}) − Pagamentos (R$ ${fmtMoney(totPagoB)}) = <strong>R$ ${fmtMoney(saldoFinB)}</strong> === Principal Remanescente (R$ ${fmtMoney(princRemB)}) + Juros Pendentes (R$ ${fmtMoney(jurosPendB)}) [Diff: R$ ${fmtMoney(diffB1)}]<br>
       • <strong>Identidade 2 (Principal):</strong> Total Emprestado (R$ ${fmtMoney(totEmprB)}) − Principal Amortizado (R$ ${fmtMoney(princAmortB)}) = <strong>R$ ${fmtMoney(princRemB)}</strong> [Diff: R$ ${fmtMoney(diffB2)}]<br>
       • <strong>Identidade 3 (Pagamentos):</strong> Juros Quitados (R$ ${fmtMoney(jurosQuitB)}) + Principal Amortizado (R$ ${fmtMoney(princAmortB)}) = <strong>R$ ${fmtMoney(totPagoB)}</strong> | Juros sobre Juros Expurgados: <strong>R$ ${fmtMoney(mAnnex.anatocismoExpurgado)}</strong> [Diff: R$ ${fmtMoney(diffB3)}]
     </div>
@@ -1975,7 +1975,7 @@ export function buildForensicReportHtml({
         <div class="footer-sign">
           <div>
             <strong>ÓRBITA FORENSE • PERÍCIA CONTÁBIL DIGITAL</strong><br>
-            Relatório ${isSummary ? 'Executivo Resumido (até 5 páginas)' : 'Pericial Integral Completo'} — Amortização Progressiva • 5% a.m. Linear • Sem Juros sobre Juros • Sem Dobra.
+            Relatório ${isSummary ? 'Executivo Resumido (até 5 páginas)' : 'Pericial Integral Completo'} — Taxas Individuais por Contrato • Amortização Progressiva • Sem Juros sobre Juros • Sem Dobra.
           </div>
           <div style="text-align:right;">
             <strong>Emitido em:</strong> ${escHtml(nowStr)}<br>
@@ -3159,8 +3159,8 @@ export function buildIndividualLoansAuditReportHtml({
     <div class="verdict">
       <div class="verdict-eyebrow">${m.credoraDeveDevolver ? '✓ VEREDITO LÍQUIDO CONSOLIDADO — ESTELA DEVE DEVOLVER À ROZY' : '⚖ VEREDITO LÍQUIDO CONSOLIDADO'}</div>
       <div class="verdict-main">${m.credoraDeveDevolver
-        ? `ESTELA (${escHtml(m.targetName.toUpperCase())}) DEVE DEVOLVER R$ ${fmtMoney(m.valorLiquidoFinal)} À ROZY`
-        : `SALDO LÍQUIDO FINAL APURADO: R$ ${fmtMoney(m.valorLiquidoFinal)}`}</div>
+      ? `ESTELA (${escHtml(m.targetName.toUpperCase())}) DEVE DEVOLVER R$ ${fmtMoney(m.valorLiquidoFinal)} À ROZY`
+      : `SALDO LÍQUIDO FINAL APURADO: R$ ${fmtMoney(m.valorLiquidoFinal)}`}</div>
       <div class="verdict-sub">
         <strong>Equação de Fechamento:</strong> Saldo dos ${loans.length} empréstimos na amortização progressiva (${escHtml(m.rateLabelShort)}: <strong>R$ ${fmtMoney(m.saldoFinalReal)}</strong>)
         <strong>−</strong> Parcelas cobradas a mais recalculadas na <strong>Taxa Real Individual da Estela em Juros Compostos</strong> (${irregulars.length} contratos, +${m.parcelasEsticadasQtd}x extras, média <strong>${avgTaxaStr}% a.m.</strong> até ${escHtml(m.parcelasEsticadasRefBr)}: <strong>R$ ${fmtMoney(m.parcelasEsticadasTotal)}</strong>)
@@ -3212,13 +3212,13 @@ export function buildIndividualLoansAuditReportHtml({
       </thead>
       <tbody>
         <tr><td><strong>1. Capital Principal Contratado</strong></td><td class="num" style="color:#0369a1;font-weight:800;">R$ ${fmtMoney(m.totalEmprestado)}</td><td>${loans.length} empréstimos reais únicos deduplicados (sem rolagens)</td></tr>
-        <tr><td><strong>2. Juros Simples Lineares (${escHtml(m.rateLabelShort)})</strong></td><td class="num">R$ ${fmtMoney(m.totalJurosDevidos)}</td><td>Pro rata die (0,1667%/dia), sem juros sobre juros</td></tr>
+        <tr><td><strong>2. Juros Simples Progressivos</strong></td><td class="num">R$ ${fmtMoney(m.totalJurosDevidos)}</td><td>Amortização progressiva sem juros sobre juros</td></tr>
         <tr style="background:#f0f9ff;"><td><strong>3. Total que Deveria Pagar em Empréstimos (1 + 2)</strong></td><td class="num" style="color:#0369a1;font-weight:900;">R$ ${fmtMoney(m.totalLegalDevidoEmprestimos)}</td><td>Base de amortização progressiva de empréstimos</td></tr>
         <tr style="background:#ecfdf5;"><td><strong>4. Total Pago em Empréstimos (Validado)</strong></td><td class="num" style="color:#047857;font-weight:900;">R$ ${fmtMoney(m.totalPagoEmprestimos)}</td><td>${fmtPct(m.pctEmp)}% dos ${m.totalLancamentosValidados} pagamentos validados (somente Stellamar)</td></tr>
         <tr><td><strong>5. Total Pago em Cartões de Crédito Dela</strong></td><td class="num" style="color:#6d28d9;font-weight:700;">R$ ${fmtMoney(m.totalPagoCartoes)}</td><td>${fmtPct(m.pctCard)}% — faturas de cartões separadas do saldo de empréstimos</td></tr>
         ${m.totalPagoOutros > 0 ? `<tr><td><strong>6. Outros Pagamentos Validados</strong></td><td class="num">R$ ${fmtMoney(m.totalPagoOutros)}</td><td>${fmtPct(m.pctOutros)}% — discriminado literalmente nos comprovantes PIX</td></tr>` : ''}
         <tr style="background:#f1f5f9;"><td><strong>TOTAL GERAL TRANSFERIDO À CREDORA</strong></td><td class="num" style="font-weight:900;">R$ ${fmtMoney(m.totalPagoGeral)}</td><td>${m.totalComprovantesValidos} comprovantes bancários + ${m.qtdExtrasConfirmados} confirmados fora da pasta</td></tr>
-        <tr><td><strong>Saldo Remanescente nos Empréstimos (5% Linear)</strong></td><td class="num" style="font-weight:800;">R$ ${fmtMoney(m.saldoFinalReal)}</td><td>Antes da compensação das parcelas cobradas a mais</td></tr>
+        <tr><td><strong>Saldo Remanescente nos Empréstimos (Amort. Progressiva)</strong></td><td class="num" style="font-weight:800;">R$ ${fmtMoney(m.saldoFinalReal)}</td><td>Antes da compensação das parcelas cobradas a mais</td></tr>
         <tr style="background:#fff1f2;"><td><strong>COBRADO A MAIS — Parcelas Extras (Taxa Real Estela)</strong></td><td class="num" style="color:#be123c;font-weight:900;">R$ ${fmtMoney(m.parcelasEsticadasTotal)}</td><td>${irregulars.length} contratos (+${m.parcelasEsticadasQtd}x + 3 inflações): R$ ${fmtMoney(m.parcelasEsticadasPrincipal)} nominal + R$ ${fmtMoney(m.parcelasEsticadasJuros5)} juros compostos na taxa individual (média ${avgTaxaStr}% a.m. até ${escHtml(m.parcelasEsticadasRefBr)})</td></tr>
       </tbody>
       <tfoot>

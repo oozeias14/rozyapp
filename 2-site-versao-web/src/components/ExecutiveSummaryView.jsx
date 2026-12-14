@@ -175,7 +175,7 @@ export default function ExecutiveSummaryView({
           </div>
           <div style={{ fontSize: 11.5, color: '#475569', marginTop: 5, lineHeight: 1.45 }}>
             • Principal tomado ({m.qtdContratosUnicos} contratos): <strong style={{ color: '#0F172A' }}>R$ {fmtMoney(m.totalEmprestado)}</strong><br />
-            • {m.withoutFivePctInterest ? 'Juros removidos (0% a.m.):' : 'Juros simples 5% a.m.:'} <strong style={{ color: '#0F172A' }}>R$ {fmtMoney(m.totalJurosDevidos)}</strong>
+            • {m.withoutFivePctInterest ? 'Juros removidos (0%):' : 'Juros simples progressivos:'} <strong style={{ color: '#0F172A' }}>R$ {fmtMoney(m.totalJurosDevidos)}</strong>
           </div>
         </div>
 
@@ -287,7 +287,7 @@ export default function ExecutiveSummaryView({
               <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', padding: '8px 10px', borderRadius: 8 }}>
                 <div style={{ color: '#64748B', fontSize: 10, fontWeight: 800 }}>1) SALDO EMPRÉSTIMOS (AMORTIZAÇÃO PROGRESSIVA)</div>
                 <strong style={{ fontSize: 13.5, color: '#0F172A' }}>R$ {fmtMoney(m.saldoFinalReal)}</strong>
-                <div style={{ fontSize: 10.5, color: '#475569' }}>5% linear (anatocismo de R$ {fmtMoney(m.anatocismoExpurgado)} já expurgado)</div>
+                <div style={{ fontSize: 10.5, color: '#475569' }}>Amortização progressiva (juros sobre juros de R$ {fmtMoney(m.anatocismoExpurgado)} já expurgados)</div>
               </div>
               <div style={{ background: '#FFFFFF', border: '1px solid #BBF7D0', padding: '8px 10px', borderRadius: 8 }}>
                 <div style={{ color: '#047857', fontSize: 10, fontWeight: 800 }}>2) (−) CRÉDITO PARCELAS ESTICADAS</div>
@@ -341,7 +341,7 @@ export default function ExecutiveSummaryView({
               📅 Resumo Anual Simplificado (2020–2026) — Pegou × Deveria Pagar × Pagou × Cobrou a Mais
             </div>
             <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-              Valores 100% reais deduplicados ({m.withoutFivePctInterest ? 'SIMULAÇÃO SEM OS 5% DE JUROS — 0% a.m.' : 'juros simples lineares 5% a.m., zero anatocismo'} e pagamentos exclusivos da Stellamar).
+              Valores 100% reais deduplicados ({m.withoutFivePctInterest ? 'SIMULAÇÃO SEM JUROS — 0%' : 'amortização progressiva com taxas individuais auditadas, zero juros sobre juros'} e pagamentos exclusivos da Stellamar).
             </div>
           </div>
           <div style={{ overflowX: 'auto' }}>
@@ -350,7 +350,7 @@ export default function ExecutiveSummaryView({
                 <tr>
                   <th style={{ ...thStyle, textAlign: 'center' }}>Ano</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Pegou (Empr.)</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Juros (0%)' : 'Juros 5% Lin.'}</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>{m.withoutFivePctInterest ? 'Juros (0%)' : 'Juros Simples'}</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Deveria (Empr.)</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Pagou (Empr.)</th>
                   <th style={{ ...thStyle, textAlign: 'right' }}>Pagou (Cartões)</th>
@@ -806,7 +806,7 @@ export default function ExecutiveSummaryView({
             ) : (
               <>
                 <strong>ROZY AINDA DEVE PAGAR À ESTELA ({m.targetName}) — a Estela NÃO tem saldo líquido a devolver.</strong><br />
-                • Saldo recalculado nos empréstimos (amortização progressiva, 5% a.m. linear, sem juros sobre juros): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
+                • Saldo recalculado nos empréstimos (amortização progressiva, sem juros sobre juros): <strong>R$ {fmtMoney(m.saldoFinalReal)}</strong><br />
                 • (−) Abatimento das Parcelas Esticadas ({m.parcelasEsticadasContratos} contratos, +{m.parcelasEsticadasQtd}x): <strong style={{ color: '#047857' }}>− R$ {fmtMoney(m.parcelasEsticadasTotal)}</strong><br />
                 • <strong>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): <span style={{ color: '#B45309', fontSize: 15 }}>R$ {fmtMoney(m.valorLiquidoFinal)}</span></strong>
               </>

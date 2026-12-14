@@ -304,7 +304,7 @@ function buildExecutiveSummarySheet(wb, m, auditResult, nowStr) {
 
   const compRows = [
     ['1. Capital Principal Contratado (Empréstimos Reais)', num(m.totalEmprestado), `${m.qtdContratosUnicos} operações únicas deduplicadas (2020–2026, desde a 1ª mensagem)`, null, COLORS.skyDark],
-    [`2. Juros Simples Devidos (${m.rateLabelShort})`, num(m.totalJurosDevidos), m.withoutFivePctInterest ? 'Modo 0% ativo — sem os 5% de juros' : 'Pro rata die (0,1667%/dia), sem juros sobre juros', null, COLORS.navy],
+    [`2. Juros Simples Devidos (${m.rateLabelShort})`, num(m.totalJurosDevidos), m.withoutFivePctInterest ? 'Modo 0% ativo — sem juros' : 'Amortização progressiva sem juros sobre juros (taxas individuais por contrato)', null, COLORS.navy],
     ['3. Total que Deveria Pagar em Empréstimos (1 + 2)', num(m.totalLegalDevidoEmprestimos), 'Total real devido nos empréstimos (amortização progressiva)', COLORS.skyLight, COLORS.skyDark],
     ['4. Total Efetivamente Pago em Empréstimos (Validado)', num(m.totalPagoEmprestimos), `${m.pctEmp.toFixed(1)}% dos ${m.totalLancamentosValidados} pagamentos validados (somente Stellamar)`, COLORS.emeraldLight, COLORS.emeraldDark],
     ['5. Total Efetivamente Pago em Cartões de Crédito Dela', num(m.totalPagoCartoes), `${m.pctCard.toFixed(1)}% — faturas Itaú, Nubank, Caixa, Carrefour, Sicredi, etc.`, COLORS.purpleLight, COLORS.purpleDark],

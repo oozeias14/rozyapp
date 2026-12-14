@@ -305,7 +305,7 @@ async function saveLastAuditReport(payload) {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
       store.put({
-        id: 'last_audit_result_v5_amortizacoes_detalhadas',
+        id: 'last_audit_result_v6_27_emprestimos_taxas_individuais',
         auditResult: cleanAudit,
         selectedContact: payload.selectedContact ? sanitizeAuditResultForStorage(payload.selectedContact) : null,
         excludeFivePercentInterest: Boolean(payload.excludeFivePercentInterest),
@@ -332,7 +332,7 @@ async function getLastAuditReport() {
     return new Promise((resolve) => {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
-      const req = store.get('last_audit_result_v5_amortizacoes_detalhadas');
+      const req = store.get('last_audit_result_v6_27_emprestimos_taxas_individuais');
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
     });
@@ -2067,7 +2067,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     addLog(
       nextExclude
         ? `🚫 MODO SEM OS 5% DE JUROS ATIVADO (0% a.m. — SOMENTE PRINCIPAL): Principal R$ ${recalcAmort.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Juros: R$ 0,00 | Pago Empr.: R$ ${recalcAmort.totalPagoEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Parcelas Esticadas (nominal): R$ ${esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | VEREDITO FINAL: ${credoraDevolve ? `ESTELA DEVE DEVOLVER R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ROZY (Dívida Quitada)` : `ROZY DEVE PAGAR R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ESTELA`}.`
-        : `⚖️ MODO PADRÃO COM 5% A.M. LINEAR RESTAURADO: Principal R$ ${recalcAmort.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Juros 5% Lin.: R$ ${recalcAmort.totalJurosSimplesDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Pago Empr.: R$ ${recalcAmort.totalPagoEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Parcelas Esticadas c/ 5%: R$ ${esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | VEREDITO FINAL: ${credoraDevolve ? `ESTELA DEVE DEVOLVER R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ROZY` : `ROZY AINDA DEVE PAGAR R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ESTELA`}.`,
+        : `⚖️ MODO PADRÃO (TAXAS INDIVIDUAIS POR CONTRATO) RESTAURADO: Principal R$ ${recalcAmort.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Juros Progressivos: R$ ${recalcAmort.totalJurosSimplesDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Pago Empr.: R$ ${recalcAmort.totalPagoEmprestimos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Parcelas Esticadas (Taxa Individual Estela): R$ ${esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | VEREDITO FINAL: ${credoraDevolve ? `ESTELA DEVE DEVOLVER R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ROZY` : `ROZY AINDA DEVE PAGAR R$ ${Math.abs(saldoLiq).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} À ESTELA`}.`,
       nextExclude ? 'warn' : 'success'
     );
   }
@@ -4241,7 +4241,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     } else {
       txt += `>> ROZY AINDA DEVE PAGAR R$ ${_txtLiq.toFixed(2)} À ESTELA (${targetInfo}) — SALDO LÍQUIDO FINAL DE ACERTO.\r\n`;
       txt += `   A Estela NÃO tem valor líquido a devolver — porém a cobrança dela está muito inflada:\r\n`;
-      txt += `   • Saldo nos empréstimos (5% a.m. linear, sem juros sobre juros): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
+      txt += `   • Saldo nos empréstimos (amortização progressiva, sem juros sobre juros): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
       txt += `   • (-) Abatimento / Compensação das Parcelas Esticadas: -R$ ${_txtEsticados.toFixed(2)}\r\n`;
       txt += `   • (=) SALDO LÍQUIDO FINAL QUE A ROZY DEVE PAGAR À ESTELA: R$ ${_txtLiq.toFixed(2)}\r\n`;
     }
@@ -4253,7 +4253,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     txt += `• Total de Juros Simples Devidos no Período: R$ ${auditResult.totalJurosDevidos.toFixed(2)}\r\n`;
     txt += `• Total de Capital Principal Amortizado: R$ ${auditResult.totalAmortizado.toFixed(2)}\r\n`;
     txt += `• Saldo Devedor Empréstimos (antes de abater parcelas esticadas): R$ ${auditResult.saldoFinalReal.toFixed(2)}\r\n`;
-    txt += `• Abatimento de Parcelas Esticadas (c/ 5% linear): -R$ ${_txtEsticados.toFixed(2)}\r\n`;
+    txt += `• Abatimento de Parcelas Esticadas (Taxa Real Individual Estela): -R$ ${_txtEsticados.toFixed(2)}\r\n`;
     txt += `• SALDO LÍQUIDO FINAL (${_txtLiq < -0.01 ? 'ESTELA DEVE DEVOLVER À ROZY' : 'ROZY AINDA DEVE PAGAR À ESTELA'}): R$ ${Math.abs(_txtLiq).toFixed(2)}\r\n\r\n`;
 
     // SEÇÃO DE NEGOCIAÇÕES E RENEGOCIAÇÕES COM DATAS
@@ -4390,7 +4390,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
     addLog(
       excludeFivePercentInterest
         ? '🚫 CONDIÇÃO DE JUROS SELECIONADA: SEM OS 5% DE JUROS COBRADOS PELA ESTELA (0% a.m. — SOMENTE CAPITAL PRINCIPAL)'
-        : '⚖️ CONDIÇÃO DE JUROS SELECIONADA: PADRÃO COM 5% A.M. LINEAR PRO RATA DIE (Amortização Progressiva — Sem Juros sobre Juros)',
+        : '⚖️ CONDIÇÃO DE JUROS SELECIONADA: TAXAS REAIS INDIVIDUAIS POR CONTRATO (Amortização Progressiva — Sem Juros sobre Juros)',
       excludeFivePercentInterest ? 'warn' : 'info'
     );
     addLog('🛡️ PROTOCOLO FORENSE SOMENTE LEITURA ATIVO (READ-ONLY):', 'success');
@@ -6008,7 +6008,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
           linesOut.push(
             excludeFivePercentInterest
               ? `Total Juros (0% a.m. — 5% removidos): R$ 0,00`
-              : `Total Juros Simples Devidos (5% a.m. linear): R$ ${totalInterestDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+              : `Total Juros Simples Devidos (Amortização Progressiva): R$ ${totalInterestDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
           );
           linesOut.push(`Total Pago em Emprestimos (Comprovado): R$ ${totalPaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
           if ((loanVsCardAudit?.summary?.totalCartoesCredito || 0) > 0) {
@@ -10727,7 +10727,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       onChange={e => handleToggleExcludeFivePercent(e.target.checked)}
                       style={{ width: 17, height: 17, accentColor: '#FB7185', cursor: 'pointer' }}
                     />
-                    🚫 Tirar os 5% de juros cobrados pela Estela (analisar com 0% — somente capital principal)
+                    🚫 Tirar todos os juros (analisar com 0% — somente capital principal)
                   </span>
                   <span style={{
                     fontSize: 11,
@@ -10737,7 +10737,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     background: excludeFivePercentInterest ? '#FB7185' : 'rgba(16, 185, 129, 0.2)',
                     color: excludeFivePercentInterest ? '#0f172a' : '#34D399'
                   }}>
-                    {excludeFivePercentInterest ? 'ATIVO: 0% SEM JUROS (Terminal + Laudo atualizados)' : 'DESMARCADO: Padrão 5% a.m. Linear'}
+                    {excludeFivePercentInterest ? 'ATIVO: 0% SEM JUROS (Terminal + Laudo atualizados)' : 'DESMARCADO: Taxas Individuais por Contrato'}
                   </span>
                 </label>
 
@@ -10902,7 +10902,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       }}
                       title="Abrir e baixar PDF editorial dedicado: Auditoria Individual dos Empréstimos, Amortizações & Taxa Real da Estela"
                     >
-                      <span>📑</span> PDF {auditResult?.realLoans?.length || 26} Empréstimos (Taxa Estela)
+                      <span>📑</span> PDF {auditResult?.contractedDebts?.length || auditResult?.realLoans?.length || 27} Empréstimos (Taxa Estela)
                     </button>
 
                     <button
@@ -11001,7 +11001,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                         💻 Terminal Forense Integral — Mesmas Informações na Sequência do Laudo Completo
                       </div>
                       <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2 }}>
-                        Veredito → 6 Indicadores → 01 Demonstrativo → 02 Anual → 02B Formas Pagamento → 03 Parcelas Pagas a Mais (Composto 5% Parcela a Parcela) → 03B Raio-X Renegociações → 03C Raio-X 2026 → 03D Cobertura 2.395 Dias → 04 Empréstimos Reais → 05 Parecer → Anexo A (179 Pagamentos Soma Acumulada) → Anexo C (Dia/Mês/Ano 2020–2026).
+                        Veredito → 6 Indicadores → 01 Demonstrativo → 02 Anual → 02B Formas Pagamento → 03 Parcelas Pagas a Mais (Taxa Real Individual Estela Parcela a Parcela) → 03B Raio-X Renegociações → 03C Raio-X 2026 → 03D Cobertura Dia a Dia → 04 Empréstimos Reais (27) → 05 Parecer → Anexo A (179 Pagamentos Soma Acumulada) → Anexo C (Dia/Mês/Ano 2020–2026).
                       </div>
                     </div>
                     <button
@@ -11348,7 +11348,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               <span style={{ color: 'var(--teal)', textDecoration: 'underline' }}>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span> À ROZY!
                             </div>
                             <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                              Sua dívida está <strong>100% QUITADA</strong> (a Rozy não deve mais nada). Os pagamentos validados para empréstimos (<strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões dela) somados à compensação das parcelas esticadas (<strong>R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) superaram o capital + juros lineares de 5% a.m. Restituição simples (sem dobra): <strong>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
+                              Sua dívida está <strong>100% QUITADA</strong> (a Rozy não deve mais nada). Os pagamentos validados para empréstimos (<strong>R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>, além de <strong>R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> em cartões dela) somados à compensação das parcelas esticadas na Taxa Real Individual da Estela (<strong>R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>) superaram o capital + juros simples progressivos. Restituição simples (sem dobra): <strong>R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>.
                             </div>
                           </div>
                         );
@@ -11360,7 +11360,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               QUEM DEVE A QUEM: <span style={{ color: '#38BDF8' }}>CONTA 100% QUITADA / ZERADA (R$ 0,00)</span>
                             </div>
                             <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.6 }}>
-                              Após aplicar a amortização progressiva (5% linear) e compensar as parcelas esticadas, nenhuma das partes deve valor remanescente.
+                              Após aplicar a amortização progressiva (taxas individuais por contrato) e compensar as parcelas esticadas, nenhuma das partes deve valor remanescente.
                             </div>
                           </div>
                         );
@@ -11373,7 +11373,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                           </div>
                           <div style={{ fontSize: 13.5, color: '#E2E8F0', marginTop: 8, lineHeight: 1.65 }}>
                             <strong>Resposta direta:</strong> A Estela <strong>NÃO</strong> tem saldo líquido a devolver à Rozy — quem ainda deve pagar é a <strong>Rozy</strong>, porém em valor muito menor do que o cobrado:<br />
-                            • <strong>Saldo nos empréstimos (5% a.m. linear, sem juros sobre juros):</strong> R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>(Principal R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros 5% R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Pago Empr. R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</em><br />
+                            • <strong>Saldo nos empréstimos (amortização progressiva, sem juros sobre juros):</strong> R$ {auditResult.saldoFinalReal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>(Principal R$ {auditResult.totalEmprestado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} + Juros Simples R$ {auditResult.totalJurosDevidos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} − Pago Empr. R$ {auditResult.totalPago.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})</em><br />
                             • <strong style={{ color: '#34D399' }}>(−) Abatimento / Compensação das Parcelas Esticadas:</strong> − R$ {esticadosTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} <em>({esticadosContr} contratos / +{esticadosQtd} parcelas cobradas indevidamente)</em><br />
                             • <strong style={{ color: '#FCD34D' }}>(=) SALDO LÍQUIDO FINAL DE ACERTO (Rozy paga à Estela): R$ {valLiq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> <em>(além disso, já foram pagos R$ {(auditResult.totalPagoCartoesCredito || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} nos cartões dela).</em>
                           </div>
@@ -11423,7 +11423,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                     </div>
 
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Juros Simples Devidos (5% a.m. Linear)</div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Juros Simples Progressivos</div>
                       <div style={{ fontSize: 20, fontWeight: 900, color: '#10B981' }}>
                         R$ {Number(auditResult.totalJurosDevidos || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </div>
@@ -11472,14 +11472,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                               Parcelas Esticadas / Alteradas: {auditResult.negotiatedVsBilledAudit.summary.qtdComIrregularidade} Contratos (+{auditResult.negotiatedVsBilledAudit.summary.totalParcelasExcedentes} parcelas a mais)
                             </div>
                             <div style={{ fontSize: 12, color: '#E2E8F0', marginTop: 2 }}>
-                              Auditoria real em tempo real das mensagens e áudios: diferença indevida de <strong>R$ {auditResult.negotiatedVsBilledAudit.summary.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (+R$ {auditResult.negotiatedVsBilledAudit.summary.totalJuros5pctLinear.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} juros 5% linear, sem anatocismo e sem dobra).
+                              Auditoria real em tempo real das mensagens e áudios: diferença indevida de <strong>R$ {auditResult.negotiatedVsBilledAudit.summary.totalDiferencaIndevida.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong> (+R$ {auditResult.negotiatedVsBilledAudit.summary.totalJuros5pctLinear.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} juros compostos na taxa individual da Estela, sem dobra).
                             </div>
                           </div>
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                           <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Indevido (c/ 5% Linear)</div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink3)', textTransform: 'uppercase' }}>Total Indevido (Taxa Real Estela)</div>
                             <div style={{ fontSize: 19, fontWeight: 900, color: '#F59E0B' }}>
                               R$ {auditResult.negotiatedVsBilledAudit.summary.totalExpurgoComJuros5pct.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </div>
