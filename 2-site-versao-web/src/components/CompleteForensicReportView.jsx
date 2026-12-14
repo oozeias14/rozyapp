@@ -198,6 +198,10 @@ export default function CompleteForensicReportView({
   });
 
   const dossier = m.annualForensicDossier;
+  const supplement = auditResult?.unifiedForensicSupplement || null;
+  const expJusta = supplement?.explicacaoContaJusta || null;
+  const conf10 = supplement?.confronto10PdfsEstela || null;
+  const atr2526 = supplement?.atrasosAdiantamentos2526 || null;
   const dossierRenegs = dossier?.allRenegotiations || (dossier?.years || []).flatMap(y => y.renegotiations || []);
   const dossierAmorts = dossier?.allOmittedAmortizations || (dossier?.years || []).flatMap(y => y.omittedAmortizations || []);
   const confissoesAmort = dossier?.confissoesAmortizacaoOmitida || [];
@@ -224,6 +228,7 @@ export default function CompleteForensicReportView({
 
   const navItems = [
     { id: 'sec-veredito', label: 'Veredito' },
+    ...(expJusta ? [{ id: 'sec-explicacao', label: 'Explicação Conta Justa' }] : []),
     { id: 'sec-01', label: '01 Demonstrativo' },
     { id: 'sec-02', label: '02 Anual' },
     { id: 'sec-02b', label: '02B Formas Pagamento' },
@@ -231,6 +236,8 @@ export default function CompleteForensicReportView({
     { id: 'sec-03b', label: `03B ${dossierRenegs.length} Renegociações` },
     ...(dossier?.audit2026Summary ? [{ id: 'sec-03c', label: '03C Raio-X 2026' }] : []),
     ...(dossier?.dailyCoverageAudit ? [{ id: 'sec-03d', label: `03D ${dossier.dailyCoverageAudit.summary.totalDiasCalendario} Dias` }] : []),
+    ...(conf10 ? [{ id: 'sec-03e', label: '03E 10 PDFs Estela' }] : []),
+    ...(atr2526 ? [{ id: 'sec-03f', label: '03F Atrasos 25–26' }] : []),
     { id: 'sec-04', label: `04 ${m.contractsList.length} Empréstimos` },
     { id: 'sec-05', label: '05 Diagnóstico' },
     { id: 'sec-anexo-a', label: `Anexo A (${ledger.length} Pagamentos)` },
@@ -304,7 +311,7 @@ export default function CompleteForensicReportView({
               style={{ padding: '6px 11px', borderRadius: 8, border: 'none', background: 'linear-gradient(135deg, #D97706, #B45309)', color: '#fff', fontSize: 11.5, fontWeight: 900, cursor: 'pointer' }}
               title={`Abrir e baixar PDF editorial dedicado: Auditoria Individual dos ${m.contractsList.length} Empréstimos & Taxa Real da Estela`}
             >
-              📑 PDF {m.contractsList.length} Empréstimos (Taxa Estela)
+              📑 PDF Master Unificado ({m.contractsList.length} Emprést. + 10 PDFs + Atrasos)
             </button>
           )}
           {onDownloadExcelComplete && (
@@ -473,6 +480,86 @@ export default function CompleteForensicReportView({
             )}
           </div>
         </div>
+
+        {/* ── PÁGINA EXPLICATIVA DA CONTA JUSTA UNIFICADA (POR QUE A ESTELA DEVE DEVOLVER) ── */}
+        {expJusta && (
+          <div id="sec-explicacao" style={{
+            scrollMarginTop: 88,
+            background: '#FFFFFF',
+            border: '2px solid #0284C7',
+            borderRadius: 14,
+            padding: '18px 22px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            boxShadow: '0 4px 18px rgba(2, 132, 199, 0.1)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, borderBottom: '2px solid #E2E8F0', paddingBottom: 10 }}>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 900, letterSpacing: 1, color: '#0369A1', textTransform: 'uppercase' }}>
+                  🧭 EXPLICAÇÃO PASSO A PASSO — CONTA JUSTA UNIFICADA (ZERO DUPLICIDADE)
+                </div>
+                <div style={{ fontSize: 18, fontWeight: 900, color: '#0F172A', marginTop: 2 }}>
+                  Por Que a Estela Deve Devolver R$ {fmtMoney(expJusta.vereditoContaJusta)} à Rozy?
+                </div>
+              </div>
+              <Pill variant="green">100% FECHADO NO CENTAVO • ATÉ {expJusta.dataReferenciaBr}</Pill>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
+              <div style={{ background: '#F0F9FF', border: '1px solid #BAE6FD', borderLeft: '4px solid #0284C7', borderRadius: 10, padding: '12px 14px' }}>
+                <div style={{ fontSize: 11, fontWeight: 900, color: '#0369A1' }}>PASSO 1 — O QUE PEGOU + JUROS JUSTOS</div>
+                <div style={{ fontSize: 12.2, color: '#1E293B', marginTop: 5, lineHeight: 1.55 }}>
+                  • <strong>27 Empréstimos Reais:</strong> R$ {fmtMoney(expJusta.totalPrincipal)}<br />
+                  • <strong>(+) Juros Justos Progressivos:</strong> R$ {fmtMoney(expJusta.totalJurosProgressivos)}<br />
+                  <span style={{ fontSize: 11.2, color: '#475569' }}>(Já inclui R$ {fmtMoney(expJusta.jurosProgressivos2025)} de 2025 e R$ {fmtMoney(expJusta.jurosProgressivos2026)} de 2026 — atrasos já cobertos dia a dia, e ressarcindo R$ {fmtMoney(expJusta.jurosAbusivosRessarcidos)} de juros abusivos!)</span><br />
+                  • <strong>(=) Deveria Pagar:</strong> <strong>R$ {fmtMoney(expJusta.totalDevidoContaJusta)}</strong>
+                </div>
+              </div>
+              <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderLeft: '4px solid #059669', borderRadius: 10, padding: '12px 14px' }}>
+                <div style={{ fontSize: 11, fontWeight: 900, color: '#047857' }}>PASSO 2 — O QUE A ROZY JÁ PAGOU</div>
+                <div style={{ fontSize: 12.2, color: '#1E293B', marginTop: 5, lineHeight: 1.55 }}>
+                  • <strong>Pago só em Empréstimos:</strong> <strong>R$ {fmtMoney(expJusta.totalPagoEmprestimos)}</strong><br />
+                  <span style={{ fontSize: 11.2, color: '#475569' }}>(Separado dos R$ {fmtMoney(m.totalPagoCartoes)} em cartões e R$ {fmtMoney(m.totalPagoOutros)} outros)</span><br />
+                  • <strong>(=) Saldo nos Empréstimos:</strong> R$ {fmtMoney(expJusta.totalDevidoContaJusta)} − R$ {fmtMoney(expJusta.totalPagoEmprestimos)} = <strong>R$ {fmtMoney(expJusta.saldoEmprestimosContaJusta)}</strong>
+                </div>
+              </div>
+              <div style={{ background: '#FFF1F2', border: '1px solid #FECDD3', borderLeft: '4px solid #E11D48', borderRadius: 10, padding: '12px 14px' }}>
+                <div style={{ fontSize: 11, fontWeight: 900, color: '#BE123C' }}>PASSO 3 — PARCELAS EXTRAS + VEREDITO</div>
+                <div style={{ fontSize: 12.2, color: '#1E293B', marginTop: 5, lineHeight: 1.55 }}>
+                  • <strong>11 Contratos Esticados/Inflados pela Estela:</strong> <strong>−R$ {fmtMoney(expJusta.parcelasExtrasEstela)}</strong><br />
+                  <span style={{ fontSize: 11.2, color: '#475569' }}>(R$ {fmtMoney(expJusta.parcelasExtrasNominal)} nominal + R$ {fmtMoney(expJusta.parcelasExtrasJuros)} juros compostos na taxa real dela)</span><br />
+                  • <strong>(=) FECHAMENTO FINAL:</strong> R$ {fmtMoney(expJusta.saldoEmprestimosContaJusta)} − R$ {fmtMoney(expJusta.parcelasExtrasEstela)} = <strong style={{ color: '#047857' }}>Estela devolve R$ {fmtMoney(expJusta.vereditoContaJusta)}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderLeft: '4px solid #D97706', borderRadius: 9, padding: '10px 14px', fontSize: 12, color: '#78350F', lineHeight: 1.55 }}>
+              <strong>Sem Duplicidade (100% Honesto):</strong> Os <strong>R$ {fmtMoney(expJusta.totalAmortizacoesOmitidas)}</strong> de amortizações omitidas nas 10 renegociações (com 8 confissões gravadas) e os <strong>R$ {fmtMoney(expJusta.totalErros10PdfsEstela)}</strong> de erros nos 10 PDFs de 2026 da Estela <strong>NÃO foram somados em duplicidade</strong> por cima dos R$ {fmtMoney(expJusta.vereditoContaJusta)} — eles comprovam por que a cobrança dela de R$ {fmtMoney(expJusta.cobrancaEstelaWhatsapp26Nov)} está anulada e por que a Conta Justa prevalece.
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 11.8 }}>
+                <thead>
+                  <tr>
+                    <th style={thStyle}>Escadinha de Blindagem — Prova em Todos os 5 Cenários (Zero Chance de Rozy Dever)</th>
+                    <th style={thStyle}>Critério Aplicado</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Estela Devolve à Rozy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(expJusta.testesBlindagem || []).map((tb, idx) => (
+                    <tr key={tb.id || idx} style={{ background: tb.destaque ? '#ECFDF5' : idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF' }}>
+                      <td style={{ ...tdStyle, fontWeight: tb.destaque ? 900 : 700, color: tb.destaque ? '#047857' : '#0F172A' }}>{tb.titulo}</td>
+                      <td style={{ ...tdStyle, color: '#475569', fontSize: 11.3 }}>{tb.criterio}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900, color: '#047857', whiteSpace: 'nowrap' }}>R$ {fmtMoney(tb.valorEstelaDevolve)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* ── 6 INDICADORES EXECUTIVOS (ESTILO TARJA LATERAL PASTEL) ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
@@ -1331,6 +1418,248 @@ export default function CompleteForensicReportView({
             </div>
           );
         })()}
+
+        {/* ── SEÇÃO 03E: CONFRONTO PERICIAL DOS 10 PDFs DE 2026 DA ESTELA ── */}
+        {conf10 && (
+          <div style={sectionCardStyle}>
+            <SectionHeader
+              id="sec-03e"
+              num="SEÇÃO 03E"
+              title={`Confronto Pericial — 10 PDFs da Estela (Fev–Nov/2026) × Auditoria Real (R$ ${fmtMoney(conf10.totais.totalErrosCatalogados)} em Erros)`}
+              subtitle="Auditoria linha por linha das 10 folhas de cobrança de 2026 da credora: 10/10 contêm erros aritméticos, mês duplicado, contratos quitados recobrados e contadores adulterados"
+              badgeBg="#BE123C"
+            />
+            <div style={{ background: '#FFF1F2', border: '1px solid #FDA4AF', borderLeft: '4px solid #BE123C', borderRadius: 10, padding: '11px 15px', fontSize: 12.2, color: '#881337', lineHeight: 1.55 }}>
+              <strong>Resumo dos 10 PDFs Impugnados:</strong> Total cobrado nos 10 PDFs = <strong>R$ {fmtMoney(conf10.totais.sumTotal10)}</strong> (Falta somada = R$ {fmtMoney(conf10.totais.sumFalta10)} | Cobrança no WhatsApp em 26/11/2026 = <strong>R$ {fmtMoney(conf10.totais.cobrancaWhatsapp26Nov)}</strong>). Somente os 10 grupos de erros diretos isolados sem sobreposição somam <strong>R$ {fmtMoney(conf10.totais.totalErrosCatalogados)}</strong> — incluindo <strong>MAIO.pdf clonado de Abril.pdf</strong>, <strong>Janeiro/2026 (R$ 27.962,00 pagos) omitido</strong>, <strong>Cartões Outubro (R$ 2.239,72) somados 2x</strong> e <strong>Novembro (R$ 20.288,88) contado nos dois saldos</strong>.
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 11.6 }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>#</th>
+                    <th style={thStyle}>Arquivo PDF / Mês</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Cartões (PDF)</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Emprést. (PDF)</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Total (PDF)</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Creditado (PDF)</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>"Falta" (PDF)</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Pago Real Aud.</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Irregularidade</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conf10.pdfs.map((p, idx) => (
+                    <tr key={p.idx} style={{ background: idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF' }}>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 800 }}>{p.idx}</td>
+                      <td style={{ ...tdStyle, fontWeight: 800 }}>
+                        {p.arquivo}
+                        <div style={{ fontSize: 10.5, fontWeight: 600, color: '#64748B' }}>{p.mesLabel}</div>
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>R$ {fmtMoney(p.cartoesBox)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>R$ {fmtMoney(p.emprestimosBox)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 800 }}>R$ {fmtMoney(p.totalBox)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#0369A1', fontWeight: 700 }}>R$ {fmtMoney(p.pagamentosBox)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>
+                        R$ {fmtMoney(p.faltaBox)}
+                        {p.faltaCorreta != null && <div style={{ fontSize: 10, color: '#64748B' }}>(Correto: R$ {fmtMoney(p.faltaCorreta)})</div>}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 800 }}>R$ {fmtMoney(p.pagamentoRealRozy)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}><Pill variant="red">{p.statusTag}</Pill></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={tfootRowStyle}>
+                    <td colSpan={2} style={{ ...tdStyle, fontWeight: 900 }}>TOTAL DOS 10 PDFs (FEV–NOV/2026)</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900 }}>R$ {fmtMoney(conf10.totais.sumCartoes10)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900 }}>R$ {fmtMoney(conf10.totais.sumEmpr10)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900 }}>R$ {fmtMoney(conf10.totais.sumTotal10)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#0369A1', fontWeight: 900 }}>R$ {fmtMoney(conf10.totais.sumPagEstela10)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>R$ {fmtMoney(conf10.totais.sumFalta10)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 900 }}>R$ {fmtMoney(conf10.totais.sumPagRealFevNov)}*</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 900, color: '#BE123C' }}>10/10 c/ erro</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 11.6 }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>#</th>
+                    <th style={thStyle}>Categoria &amp; Erro Comprovado nos 10 PDFs (Sem Sobreposição)</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Meses</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Valor Indevido</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conf10.errosCatalogo.map((e, idx) => (
+                    <tr key={e.id} style={{ background: idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF' }}>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 900 }}>#{e.id}</td>
+                      <td style={tdStyle}>
+                        <div style={{ fontWeight: 900, color: '#0F172A' }}>{e.categoria} — {e.titulo}</div>
+                        <div style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{e.detalhe}</div>
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{e.meses}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900, color: '#BE123C', whiteSpace: 'nowrap' }}>R$ {fmtMoney(e.valorIndevido)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={tfootRowStyle}>
+                    <td colSpan={3} style={{ ...tdStyle, fontWeight: 900 }}>TOTAL DE ERROS DIRETOS E COBRANÇAS INDEVIDAS NOS 10 PDFs (SEM SOBREPOSIÇÃO)</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900, color: '#BE123C' }}>R$ {fmtMoney(conf10.totais.totalErrosCatalogados)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ── SEÇÃO 03F: AUDITORIA INDIVIDUAL DE ATRASOS & ADIANTAMENTOS (2025 E 2026) ── */}
+        {atr2526 && (
+          <div style={sectionCardStyle}>
+            <SectionHeader
+              id="sec-03f"
+              num="SEÇÃO 03F"
+              title="Auditoria Individual de Atrasos & Adiantamentos da Rozy (2025 e 2026) — Taxa Real por Empréstimo"
+              subtitle="Apuração mês a mês e contrato por contrato na taxa real individual (TIR % a.m.), cruzada com o áudio de renúncia de 19/09/2026 (PTT-20260919-WA0557)"
+              badgeBg="#0369A1"
+            />
+            <div style={{ background: '#F0FDF4', border: '1px solid #86EFAC', borderLeft: '4px solid #059669', borderRadius: 10, padding: '11px 15px', fontSize: 12.2, color: '#14532D', lineHeight: 1.58 }}>
+              <strong>Resultado Consolidado 2025 + 2026:</strong> Em <strong>2025</strong> ({atr2526.ano2025.qtdPagamentosReais} pagamentos = R$ {fmtMoney(atr2526.ano2025.totais.totalPago)}), a Rozy pagou <strong>85,6% adiantado ou no dia exato</strong> → <strong>crédito líquido de R$ {fmtMoney(Math.abs(atr2526.ano2025.totais.saldoLiquidoSimples))} a favor da Rozy</strong> (Adiantamentos: −R$ {fmtMoney(atr2526.ano2025.totais.descAdiantSimples)} vs Atrasos: +R$ {fmtMoney(atr2526.ano2025.totais.jurosAtrasoSimples)}). Em <strong>2026</strong>, mesmo cobrando a taxa individual de cada um dos 12 contratos ativos (3,18% a 21,97% a.m.), o líquido de 2025+2026 fica em <strong>R$ {fmtMoney(atr2526.consolidado2526.liqGeralRenuncia)}</strong> (com a renúncia gravada em áudio de 19/09/2026), <strong>R$ {fmtMoney(atr2526.consolidado2526.liqGeralSimples)}</strong> (simples até {supplement.dataReferenciaBr}) ou <strong>R$ {fmtMoney(atr2526.consolidado2526.liqGeralComp)}</strong> (composto máximo). Na Conta Justa Oficial, todos os atrasos de 2025 e 2026 <strong>já estão cobertos</strong> dentro dos R$ {fmtMoney(expJusta?.totalJurosProgressivos || 0)} de juros progressivos.
+            </div>
+
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: '#0F172A' }}>
+              📅 Ano 2025 — Mês a Mês (Crédito Líquido de R$ {fmtMoney(Math.abs(atr2526.ano2025.totais.saldoLiquidoSimples))} para a Rozy)
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 11.4 }}>
+                <thead>
+                  <tr>
+                    <th style={thStyle}>Mês/2025</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Pago Emprést.</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Adiantado</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>No Prazo</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Atrasado</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Desc. Adiant.</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Juros Atraso</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Saldo Mês</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {atr2526.ano2025.porMes.map((mo, idx) => (
+                    <tr key={mo.key} style={{ background: idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF' }}>
+                      <td style={{ ...tdStyle, fontWeight: 800 }}>{mo.label}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>R$ {fmtMoney(mo.totalPago)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 700 }}>R$ {fmtMoney(mo.valorAdiantado)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>R$ {fmtMoney(mo.valorNoPrazo)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: mo.valorAtrasadoPago > 0 ? '#BE123C' : '#94A3B8' }}>R$ {fmtMoney(mo.valorAtrasadoPago)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 800 }}>−R$ {fmtMoney(mo.descAdiantSimples)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: mo.jurosAtrasoSimples > 0 ? '#BE123C' : '#94A3B8' }}>+R$ {fmtMoney(mo.jurosAtrasoSimples)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900, color: mo.saldoLiquidoSimples < 0 ? '#047857' : mo.saldoLiquidoSimples > 0 ? '#BE123C' : '#64748B' }}>
+                        {mo.saldoLiquidoSimples < 0 ? '−' : '+'}R$ {fmtMoney(Math.abs(mo.saldoLiquidoSimples))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={tfootRowStyle}>
+                    <td style={{ ...tdStyle, fontWeight: 900 }}>TOTAL 2025</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900 }}>R$ {fmtMoney(atr2526.ano2025.totais.totalPago)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 900 }}>R$ {fmtMoney(atr2526.ano2025.totais.valorAdiantado)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900 }}>R$ {fmtMoney(atr2526.ano2025.totais.valorNoPrazo)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>R$ {fmtMoney(atr2526.ano2025.totais.valorAtrasadoPago)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 900 }}>−R$ {fmtMoney(atr2526.ano2025.totais.descAdiantSimples)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>+R$ {fmtMoney(atr2526.ano2025.totais.jurosAtrasoSimples)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 900 }}>−R$ {fmtMoney(Math.abs(atr2526.ano2025.totais.saldoLiquidoSimples))}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div style={{ fontSize: 12.5, fontWeight: 900, color: '#0F172A' }}>
+              📅 Ano 2026 — Mês a Mês e por Empréstimo (12 Contratos Reais • 3 Cenários na Taxa Individual)
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 11.4 }}>
+                <thead>
+                  <tr>
+                    <th style={thStyle}>Mês/2026</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Previsto Real</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Pago (FIFO)</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Em Aberto</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Desc. Adiant.</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>A) c/ Renúncia 19/09</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>B) Simples 13/12</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>C) Composto 13/12</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {atr2526.ano2026.porMes.map((mo, idx) => (
+                    <tr key={mo.key} style={{ background: idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF' }}>
+                      <td style={{ ...tdStyle, fontWeight: 800 }}>{mo.label}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>R$ {fmtMoney(mo.totalPrevisto)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 700 }}>R$ {fmtMoney(mo.totalPago)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: mo.totalAberto > 0 ? '#BE123C' : '#94A3B8', fontWeight: 700 }}>R$ {fmtMoney(mo.totalAberto)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 800 }}>{mo.descAdiantSimples > 0 ? `−R$ ${fmtMoney(mo.descAdiantSimples)}` : '—'}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#0369A1', fontWeight: 800 }}>+R$ {fmtMoney(mo.jurosAtrasoRenuncia)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#B45309', fontWeight: 800 }}>+R$ {fmtMoney(mo.jurosAtrasoSimples)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>+R$ {fmtMoney(mo.jurosAtrasoComp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr style={tfootRowStyle}>
+                    <td style={{ ...tdStyle, fontWeight: 900 }}>TOTAL 2026</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 900 }}>R$ {fmtMoney(atr2526.ano2026.totais.totalPrevisto)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 900 }}>R$ {fmtMoney(atr2526.ano2026.totais.totalPago)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>R$ {fmtMoney(atr2526.ano2026.totais.totalAberto)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 900 }}>−R$ {fmtMoney(atr2526.ano2026.totais.descAdiantSimples)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#0369A1', fontWeight: 900 }}>+R$ {fmtMoney(atr2526.ano2026.totais.jurosAtrasoRenuncia)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#B45309', fontWeight: 900 }}>+R$ {fmtMoney(atr2526.ano2026.totais.jurosAtrasoSimples)}</td>
+                    <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>+R$ {fmtMoney(atr2526.ano2026.totais.jurosAtrasoComp)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ ...tableStyle, fontSize: 11.4 }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>#</th>
+                    <th style={thStyle}>Empréstimo Real Ativo em 2026</th>
+                    <th style={{ ...thStyle, textAlign: 'center' }}>Taxa Estela</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Previsto 26</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Em Aberto</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>Desc. Adiant.</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>A) Renúncia 19/09</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>B) Simples</th>
+                    <th style={{ ...thStyle, textAlign: 'right' }}>C) Composto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {atr2526.ano2026.porEmprestimo.map((b, idx) => (
+                    <tr key={b.loanId} style={{ background: idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF' }}>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 800 }}>{idx + 1}</td>
+                      <td style={{ ...tdStyle, fontWeight: 800 }}>{b.loanName}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}><Pill variant={b.taxaPct >= 10 ? 'red' : b.taxaPct >= 6 ? 'amber' : 'green'}>{fmtMoney(b.taxaPct)}% a.m.</Pill></td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>R$ {fmtMoney(b.totalPrevisto)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: b.totalAberto > 0 ? '#BE123C' : '#047857', fontWeight: 700 }}>R$ {fmtMoney(b.totalAberto)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#047857', fontWeight: 800 }}>{b.descAdiantSimples > 0 ? `−R$ ${fmtMoney(b.descAdiantSimples)}` : '—'}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#0369A1', fontWeight: 800 }}>+R$ {fmtMoney(b.jurosAtrasoRenuncia)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#B45309', fontWeight: 800 }}>+R$ {fmtMoney(b.jurosAtrasoSimples)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', color: '#BE123C', fontWeight: 900 }}>+R$ {fmtMoney(b.jurosAtrasoComp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* ── SEÇÃO 04: RELAÇÃO CONSOLIDADA DOS EMPRÉSTIMOS REAIS DEDUPLICADOS ── */}
         {m.contractsList.length > 0 && (

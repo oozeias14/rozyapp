@@ -16,6 +16,7 @@ import VerifiedPaymentsCumulativeTable from '../components/VerifiedPaymentsCumul
 import { auditNegotiatedVsBilledInstallments } from '../utils/installmentInflationEngine';
 import { auditAllPaymentMethods } from '../utils/allPaymentMethodsEngine';
 import { buildAnnualForensicDossier } from '../utils/annualForensicDossierEngine';
+import { buildUnifiedForensicSupplement } from '../utils/unifiedForensicSupplementEngine';
 import {
   openForensicReportPdf,
   downloadForensicReportWord,
@@ -305,7 +306,7 @@ async function saveLastAuditReport(payload) {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readwrite');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
       store.put({
-        id: 'last_audit_result_v6_27_emprestimos_taxas_individuais',
+        id: 'last_audit_result_v7_master_unificado',
         auditResult: cleanAudit,
         selectedContact: payload.selectedContact ? sanitizeAuditResultForStorage(payload.selectedContact) : null,
         excludeFivePercentInterest: Boolean(payload.excludeFivePercentInterest),
@@ -332,7 +333,7 @@ async function getLastAuditReport() {
     return new Promise((resolve) => {
       const tx = db.transaction(AUDIT_CHECKPOINT_STORE, 'readonly');
       const store = tx.objectStore(AUDIT_CHECKPOINT_STORE);
-      const req = store.get('last_audit_result_v6_27_emprestimos_taxas_individuais');
+      const req = store.get('last_audit_result_v7_master_unificado');
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
     });
@@ -2047,6 +2048,14 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
 
     setAuditResult(prev => {
       if (!prev) return prev;
+      const recalcSupplement = buildUnifiedForensicSupplement({
+        realLoans: activeDebts,
+        loanPaymentLedger: allPayments,
+        negotiatedVsBilledAudit: recalcNvb,
+        annualForensicDossier: prev.annualForensicDossier,
+        amortResult: recalcAmort,
+        cutoffDateIso: recalcNvb?.summary?.dataReferenciaIso || '2026-12-13'
+      });
       return {
         ...prev,
         excludeFivePercentInterest: nextExclude,
@@ -2060,7 +2069,8 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         status: newStatus,
         timeline: recalcAmort.timeline,
         negotiatedVsBilledAudit: recalcNvb,
-        reconciliationResult: recalcRecon
+        reconciliationResult: recalcRecon,
+        unifiedForensicSupplement: recalcSupplement
       };
     });
 
@@ -5787,6 +5797,16 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         allPaymentMethodsAudit
       });
 
+      // ── PACOTE MASTER UNIFICADO: EXPLICAÇÃO CONTA JUSTA + CONFRONTO 10 PDFs ESTELA + ATRASOS/ADIANTAMENTOS 2025–2026 ──
+      const unifiedForensicSupplement = buildUnifiedForensicSupplement({
+        realLoans: activeDebts,
+        loanPaymentLedger: allPayments,
+        negotiatedVsBilledAudit,
+        annualForensicDossier,
+        amortResult: realAmort,
+        cutoffDateIso: negotiatedVsBilledAudit?.summary?.dataReferenciaIso || '2026-12-13'
+      });
+
       // 2. Capital de Terceiros: declaração literal no chat de quitação em 25/03/2025 seguida de cobrança mensal perpétua no WhatsApp
       const hasCapitalTerceirosGato = gatosFinanceiros.some(g => /terceiros|30[.,]?000/i.test(g.titulo || g.detalhes || ''));
       if (!hasCapitalTerceirosGato) {
@@ -5930,6 +5950,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
         appliedMonthlyRatePct: effectiveMonthlyRatePct,
         combinedDialogForRecalc: combinedDialogForLoanVsCard,
         annualForensicDossier,
+        unifiedForensicSupplement,
         totalJurosDevidos: totalInterestDue,
         totalJurosCobrados: totalInterestChargedByCreditor,
         totalAmortizado: totalPrincipalAmortized,
@@ -10902,7 +10923,7 @@ export function FinancialDebtAuditTab({ status, setShowConnectModal, config }) {
                       }}
                       title="Abrir e baixar PDF editorial dedicado: Auditoria Individual dos Empréstimos, Amortizações & Taxa Real da Estela"
                     >
-                      <span>📑</span> PDF {auditResult?.contractedDebts?.length || auditResult?.realLoans?.length || 27} Empréstimos (Taxa Estela)
+                      <span>📑</span> PDF Master Unificado ({auditResult?.contractedDebts?.length || auditResult?.realLoans?.length || 27} Emprést. + 10 PDFs + Atrasos)
                     </button>
 
                     <button

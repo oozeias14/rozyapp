@@ -1501,6 +1501,115 @@ function buildRaioX2026Sheet(wb, dossier) {
   );
 }
 
+function buildConfronto10PdfsExcelSheet(wb, sup) {
+  const c10 = sup?.confronto10PdfsEstela;
+  if (!c10) return;
+  const widths = [6, 26, 16, 16, 16, 16, 16, 16, 22];
+  const ws = setupSheet(wb, 'Confronto 10 PDFs Estela', COLORS.crimsonDark, widths, 4);
+  addBanner(
+    ws,
+    'CONFRONTO PERICIAL — 10 PDFs DE 2026 DA ESTELA × AUDITORIA REAL',
+    `10/10 PDFs com erros comprovados • Total cobrado: R$ ${fmtMoneyText(c10.totais.sumTotal10)} • Erros diretos sem sobreposição: R$ ${fmtMoneyText(c10.totais.totalErrosCatalogados)}`,
+    widths.length
+  );
+  addSectionBar(ws, '1. MAPA DOS 10 PDFs DA ESTELA (FEVEREIRO A NOVEMBRO/2026)', widths.length, COLORS.crimsonDark);
+  addTableHeader(ws, ['#', 'Arquivo / Mês', 'Cartões (PDF)', 'Emprést. (PDF)', 'Total (PDF)', 'Creditado (PDF)', '"Falta" (PDF)', 'Pago Real Aud.', 'Irregularidade'], ['center', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'center']);
+  c10.pdfs.forEach((p, idx) => {
+    addDataRow(ws, [p.idx, `${p.arquivo} — ${p.mesLabel}`, num(p.cartoesBox), num(p.emprestimosBox), num(p.totalBox), num(p.pagamentosBox), num(p.faltaBox), num(p.pagamentoRealRozy), p.statusTag], widths, {
+      zebra: idx % 2 === 1,
+      currencyCols: [3, 4, 5, 6, 7, 8],
+      boldCols: [2, 5, 7],
+      centerCols: [1, 9]
+    });
+  });
+  addDataRow(ws, ['', 'TOTAL DOS 10 PDFs (FEV–NOV/2026)', num(c10.totais.sumCartoes10), num(c10.totais.sumEmpr10), num(c10.totais.sumTotal10), num(c10.totais.sumPagEstela10), num(c10.totais.sumFalta10), num(c10.totais.sumPagRealFevNov), '10/10 c/ erro'], widths, {
+    fillArgb: COLORS.totalBg,
+    currencyCols: [3, 4, 5, 6, 7, 8],
+    boldCols: [2, 3, 4, 5, 6, 7, 8, 9],
+    centerCols: [9]
+  });
+
+  ws.addRow([]);
+  addSectionBar(ws, '2. CATÁLOGO DOS 10 ERROS DIRETOS SEM SOBREPOSIÇÃO (R$ ' + fmtMoneyText(c10.totais.totalErrosCatalogados) + ')', widths.length, COLORS.navy);
+  addTableHeader(ws, ['#', 'Categoria', 'Irregularidade Comprovada', 'Detalhamento', '', '', '', 'Meses', 'Valor Indevido'], ['center', 'left', 'left', 'left', 'left', 'left', 'left', 'center', 'right']);
+  ws.mergeCells(ws.lastRow.number, 4, ws.lastRow.number, 7);
+  c10.errosCatalogo.forEach((e, idx) => {
+    const r = addDataRow(ws, [e.id, e.categoria, e.titulo, e.detalhe, '', '', '', e.meses, num(e.valorIndevido)], widths, {
+      zebra: idx % 2 === 1,
+      currencyCols: [9],
+      boldCols: [2, 9],
+      centerCols: [1, 8]
+    });
+    ws.mergeCells(r.number, 4, r.number, 7);
+  });
+  const totErr = addDataRow(ws, ['', 'TOTAL ERROS DIRETOS (SEM SOBREPOSIÇÃO)', '', '', '', '', '', '10 categorias', num(c10.totais.totalErrosCatalogados)], widths, {
+    fillArgb: COLORS.crimsonLight,
+    currencyCols: [9],
+    boldCols: [2, 8, 9],
+    centerCols: [8]
+  });
+  ws.mergeCells(totErr.number, 2, totErr.number, 7);
+}
+
+function buildAtrasosAdiantamentosExcelSheet(wb, sup) {
+  const a = sup?.atrasosAdiantamentos2526;
+  if (!a) return;
+  const widths = [14, 18, 16, 16, 16, 16, 17, 17, 17];
+  const ws = setupSheet(wb, 'Atrasos e Adiant. 25-26', COLORS.skyDark, widths, 4);
+  const g = a.consolidado2526;
+  addBanner(
+    ws,
+    'AUDITORIA INDIVIDUAL DE ATRASOS & ADIANTAMENTOS (2025 E 2026)',
+    `2025: Crédito Rozy −R$ ${fmtMoneyText(Math.abs(a.ano2025.totais.saldoLiquidoSimples))} | 2026 Líq.: R$ ${fmtMoneyText(g.liqGeralRenuncia)} (c/ Renúncia 19/09) • R$ ${fmtMoneyText(g.liqGeralSimples)} (Simples) • R$ ${fmtMoneyText(g.liqGeralComp)} (Composto)`,
+    widths.length
+  );
+
+  addSectionBar(ws, '1. ANO 2025 — MÊS A MÊS (TAXA REAL INDIVIDUAL DE CADA EMPRÉSTIMO)', widths.length, COLORS.emeraldDark);
+  addTableHeader(ws, ['Mês/2025', 'Pago Empréstimos', 'Adiantado', 'No Prazo', 'Atrasado', 'Desc. Adiant.', 'Juros Atraso', 'Saldo Mês', 'Situação'], ['left', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'center']);
+  a.ano2025.porMes.forEach((mo, idx) => {
+    addDataRow(ws, [mo.label, num(mo.totalPago), num(mo.valorAdiantado), num(mo.valorNoPrazo), num(mo.valorAtrasadoPago), num(-mo.descAdiantSimples), num(mo.jurosAtrasoSimples), num(mo.saldoLiquidoSimples), mo.saldoLiquidoSimples <= 0 ? 'Crédito Rozy' : 'Mora'], widths, {
+      zebra: idx % 2 === 1,
+      currencyCols: [2, 3, 4, 5, 6, 7, 8],
+      boldCols: [1, 8],
+      centerCols: [9]
+    });
+  });
+  addDataRow(ws, ['TOTAL 2025', num(a.ano2025.totais.totalPago), num(a.ano2025.totais.valorAdiantado), num(a.ano2025.totais.valorNoPrazo), num(a.ano2025.totais.valorAtrasadoPago), num(-a.ano2025.totais.descAdiantSimples), num(a.ano2025.totais.jurosAtrasoSimples), num(a.ano2025.totais.saldoLiquidoSimples), 'Crédito Rozy'], widths, {
+    fillArgb: COLORS.emeraldLight,
+    currencyCols: [2, 3, 4, 5, 6, 7, 8],
+    boldCols: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    centerCols: [9]
+  });
+
+  ws.addRow([]);
+  addSectionBar(ws, '2. ANO 2026 — MÊS A MÊS (12 EMPRÉSTIMOS REAIS ATIVOS • 3 CENÁRIOS)', widths.length, COLORS.crimsonDark);
+  addTableHeader(ws, ['Mês/2026', 'Previsto Real', 'Pago (FIFO)', 'Em Aberto', 'Desc. Adiant.', 'A) Renúncia 19/09', 'B) Simples 13/12', 'C) Composto 13/12', 'Observação'], ['left', 'right', 'right', 'right', 'right', 'right', 'right', 'right', 'left']);
+  a.ano2026.porMes.forEach((mo, idx) => {
+    addDataRow(ws, [mo.label, num(mo.totalPrevisto), num(mo.totalPago), num(mo.totalAberto), num(-mo.descAdiantSimples), num(mo.jurosAtrasoRenuncia), num(mo.jurosAtrasoSimples), num(mo.jurosAtrasoComp), mo.totalAberto > 0 ? 'Em aberto' : 'Quitado'], widths, {
+      zebra: idx % 2 === 1,
+      currencyCols: [2, 3, 4, 5, 6, 7, 8],
+      boldCols: [1, 6, 7, 8]
+    });
+  });
+  addDataRow(ws, ['TOTAL 2026', num(a.ano2026.totais.totalPrevisto), num(a.ano2026.totais.totalPago), num(a.ano2026.totais.totalAberto), num(-a.ano2026.totais.descAdiantSimples), num(a.ano2026.totais.jurosAtrasoRenuncia), num(a.ano2026.totais.jurosAtrasoSimples), num(a.ano2026.totais.jurosAtrasoComp), '3 cenários'], widths, {
+    fillArgb: COLORS.totalBg,
+    currencyCols: [2, 3, 4, 5, 6, 7, 8],
+    boldCols: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  });
+
+  ws.addRow([]);
+  addSectionBar(ws, '3. ANO 2026 — EMPRÉSTIMO POR EMPRÉSTIMO (TAXA REAL INDIVIDUAL)', widths.length, COLORS.navy);
+  addTableHeader(ws, ['Taxa Estela', 'Empréstimo Real Ativo em 2026', 'Previsto 26', 'Em Aberto', 'Desc. Adiant.', 'A) Renúncia 19/09', 'B) Simples 13/12', 'C) Composto 13/12', 'Status'], ['center', 'left', 'right', 'right', 'right', 'right', 'right', 'right', 'center']);
+  a.ano2026.porEmprestimo.forEach((b, idx) => {
+    addDataRow(ws, [`${Number(b.taxaPct).toFixed(2)}% a.m.`, b.loanName, num(b.totalPrevisto), num(b.totalAberto), num(-b.descAdiantSimples), num(b.jurosAtrasoRenuncia), num(b.jurosAtrasoSimples), num(b.jurosAtrasoComp), b.totalAberto > 0 ? 'Aberto' : 'Quitado'], widths, {
+      zebra: idx % 2 === 1,
+      currencyCols: [3, 4, 5, 6, 7, 8],
+      boldCols: [1, 2, 8],
+      centerCols: [1, 9]
+    });
+  });
+}
+
 /**
  * Monta o Workbook completo profissional (usado tanto no download do navegador quanto em testes E2E Node).
  */
@@ -1516,6 +1625,8 @@ export async function buildForensicAuditWorkbook({ auditResult, selectedContact,
   buildExecutiveSummarySheet(wb, m, auditResult, nowStr);
   buildPuloDoGatoSheet(wb, auditResult);
   buildRenegotiationsAuditSheet(wb, auditResult?.annualForensicDossier);
+  buildConfronto10PdfsExcelSheet(wb, auditResult?.unifiedForensicSupplement);
+  buildAtrasosAdiantamentosExcelSheet(wb, auditResult?.unifiedForensicSupplement);
   buildRaioX2026Sheet(wb, auditResult?.annualForensicDossier);
   buildDailyCoverageAuditSheet(wb, auditResult?.annualForensicDossier);
   buildDailyCentByCentSheet(wb, auditResult?.annualForensicDossier);

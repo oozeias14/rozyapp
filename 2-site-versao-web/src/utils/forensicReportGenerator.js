@@ -293,6 +293,454 @@ export function extractExecutiveMetrics(auditResult, selectedContact, manualPhon
   };
 }
 
+// ==============================================================================
+// BLOCOS UNIFICADOS COMPARTILHADOS: PÁGINA EXPLICATIVA DA CONTA JUSTA +
+// CONFRONTO DOS 10 PDFs DA ESTELA + ATRASOS & ADIANTAMENTOS (2025 E 2026)
+// ==============================================================================
+function buildUnifiedContaJustaPageHtml(sup, m) {
+  const e = sup?.explicacaoContaJusta;
+  if (!e) return '';
+  const fmtSigned = (v) => (Number(v || 0) < 0 ? `−R$ ${fmtMoney(Math.abs(v))}` : `R$ ${fmtMoney(v)}`);
+  return `
+    <div class="sec-title page-break"><span class="sec-num sky">CONTA JUSTA</span> Por Que a Estela Deve Devolver R$ ${fmtMoney(e.vereditoContaJusta)} à Rozy? (Explicação Passo a Passo)</div>
+    <div class="callout" style="background:#f0fdf4;border-color:#86efac;border-left-color:#059669;color:#14532d;">
+      <strong>Objetivo desta Página:</strong> Explicar em linguagem direta, sem nenhum número duplicado e com fechamento exato no centavo até <strong>${escHtml(e.dataReferenciaBr)}</strong>, de onde sai o crédito final de <strong>R$ ${fmtMoney(e.vereditoContaJusta)}</strong> a devolver pela Estela à Rozy — reunindo os <strong>${e.qtdEmprestimosReais} empréstimos reais</strong>, os <strong>${m.totalLancamentosValidados} pagamentos validados</strong>, as <strong>11 cobranças esticadas/infladas</strong>, as <strong>10 renegociações</strong>, os <strong>10 PDFs de 2026 da Estela</strong> e os <strong>atrasos e adiantamentos de 2025 e 2026</strong>.
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th width="13%">Etapa</th>
+          <th width="37%">O Que Entra na Conta Justa Unificada</th>
+          <th class="num" width="17%">Valor (R$)</th>
+          <th width="33%">Explicação Direta (100% Rastreável)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>PASSO 1</strong></td>
+          <td><strong>Capital Principal Recebido (${e.qtdEmprestimosReais} Empréstimos Reais)</strong></td>
+          <td class="num" style="color:#0369a1;font-weight:900;">R$ ${fmtMoney(e.totalPrincipal)}</td>
+          <td>Todo dinheiro real que entrou na mão da Rozy (2021–2026, incluindo PIX 05/03/25 R$ 5.000 e PIX Pan 12/11/25 R$ 10.000).</td>
+        </tr>
+        <tr>
+          <td><strong>PASSO 2</strong></td>
+          <td><strong>(+) Juros Justos Progressivos (2021–2026 — Sem Bola de Neve)</strong></td>
+          <td class="num" style="font-weight:800;">+R$ ${fmtMoney(e.totalJurosProgressivos)}</td>
+          <td>Cada pagamento abateu o saldo na data do PIX. <strong>Já inclui R$ ${fmtMoney(e.jurosProgressivos2025)} de 2025 e R$ ${fmtMoney(e.jurosProgressivos2026)} de 2026</strong> (atrasos cobertos dia a dia) e expurga <strong>R$ ${fmtMoney(e.jurosAbusivosRessarcidos)}</strong> de juros abusivos (ela cobrou R$ ${fmtMoney(e.totalJurosPactuados27)} com taxas até 21,97% a.m.).</td>
+        </tr>
+        <tr style="background:#f0f9ff;">
+          <td><strong>SUBTOTAL</strong></td>
+          <td><strong>(=) Total Justo que a Rozy Deveria Pagar nos Empréstimos</strong></td>
+          <td class="num" style="color:#0369a1;font-weight:900;">R$ ${fmtMoney(e.totalDevidoContaJusta)}</td>
+          <td>Principal (R$ ${fmtMoney(e.totalPrincipal)}) + Juros Justos Progressivos (R$ ${fmtMoney(e.totalJurosProgressivos)}).</td>
+        </tr>
+        <tr style="background:#ecfdf5;">
+          <td><strong>PASSO 3</strong></td>
+          <td><strong>(−) Total Real Pago pela Rozy Só em Empréstimos</strong></td>
+          <td class="num" style="color:#047857;font-weight:900;">−R$ ${fmtMoney(e.totalPagoEmprestimos)}</td>
+          <td>Dos R$ ${fmtMoney(m.totalPagoGeral)} transferidos em ${m.totalLancamentosValidados} pagamentos, separados R$ ${fmtMoney(m.totalPagoCartoes)} de cartões e R$ ${fmtMoney(m.totalPagoOutros)} outros.</td>
+        </tr>
+        <tr>
+          <td><strong>SALDO</strong></td>
+          <td><strong>(=) Saldo nos Empréstimos Antes das Cobranças Indevidas</strong></td>
+          <td class="num" style="font-weight:900;">R$ ${fmtMoney(e.saldoEmprestimosContaJusta)}</td>
+          <td>R$ ${fmtMoney(e.totalDevidoContaJusta)} − R$ ${fmtMoney(e.totalPagoEmprestimos)} = R$ ${fmtMoney(e.saldoEmprestimosContaJusta)}.</td>
+        </tr>
+        <tr style="background:#fff1f2;">
+          <td><strong>PASSO 4</strong></td>
+          <td><strong>(−) Parcelas Esticadas / Inexistentes / Infladas pela Estela (11 Contratos)</strong></td>
+          <td class="num" style="color:#be123c;font-weight:900;">−R$ ${fmtMoney(e.parcelasExtrasEstela)}</td>
+          <td>R$ ${fmtMoney(e.parcelasExtrasNominal)} nominais (+${m.parcelasEsticadasQtd} parcelas extras + 3 inflações) + R$ ${fmtMoney(e.parcelasExtrasJuros)} juros compostos na <strong>mesma taxa individual da Estela</strong> até ${escHtml(e.dataReferenciaBr)}.</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr style="background:#d1fae5 !important;">
+          <td><strong>VEREDITO</strong></td>
+          <td><strong>ESTELA DEVE DEVOLVER À ROZY (CONTA JUSTA UNIFICADA)</strong></td>
+          <td class="num" style="color:#047857;font-size:9.5pt;"><strong>${fmtSigned(e.vereditoContaJusta)}</strong></td>
+          <td><strong>R$ ${fmtMoney(e.saldoEmprestimosContaJusta)} − R$ ${fmtMoney(e.parcelasExtrasEstela)} = Estela devolve R$ ${fmtMoney(e.vereditoContaJusta)}!</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="callout warn" style="margin-top:6px;">
+      <strong>Transparência Total — Zero Duplicidade:</strong> Os <strong>R$ ${fmtMoney(e.totalAmortizacoesOmitidas)}</strong> de amortizações omitidas nas 10 renegociações (onde Estela deu só R$ 400 de desconto em R$ 300.812 cobrados e confessou em áudio de 18/11/2026 que não amortizou) e os <strong>R$ ${fmtMoney(e.totalErros10PdfsEstela)}</strong> de erros diretos nos 10 PDFs de 2026 <strong>NÃO foram somados duas vezes</strong> por cima dos R$ ${fmtMoney(e.vereditoContaJusta)}. Eles atuam como <strong>prova documental e impugnação definitiva</strong> que anula a cobrança de R$ ${fmtMoney(e.cobrancaEstelaWhatsapp26Nov)} feita pela Estela.
+    </div>
+
+    <div style="font-size:8.2pt;font-weight:900;color:#0f172a;margin:7px 0 4px 0;">Escadinha de Blindagem — Prova de Que a Rozy Não Deve Nada em Nenhum dos 5 Cenários Possíveis</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th width="42%">Cenário de Teste (Do Mais Justo ao Mais Duro Contra a Rozy)</th>
+          <th width="42%">Critério Aplicado</th>
+          <th class="num" width="16%">Estela Devolve</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${(e.testesBlindagem || []).map(tb => `
+          <tr style="${tb.destaque ? 'background:#ecfdf5;' : ''}">
+            <td><strong style="${tb.destaque ? 'color:#047857;' : ''}">${escHtml(tb.titulo)}</strong></td>
+            <td style="font-size:6.5pt;color:#475569;">${escHtml(tb.criterio)}</td>
+            <td class="num" style="color:#047857;font-weight:900;">R$ ${fmtMoney(tb.valorEstelaDevolve)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function buildUnifiedConfronto10PdfsHtml(sup, secNum = '07') {
+  const c10 = sup?.confronto10PdfsEstela;
+  if (!c10) return '';
+  const t = c10.totais;
+  return `
+    <div class="sec-title page-break" style="margin-bottom:5px;"><span class="sec-num rose">${escHtml(secNum)}</span> Confronto Pericial — 10 PDFs da Estela (Fev–Nov/2026) × Auditoria Real (R$ ${fmtMoney(t.totalErrosCatalogados)} em Erros)</div>
+    <div class="callout warn" style="padding:6px 10px;margin-bottom:6px;font-size:7pt;line-height:1.3;">
+      <strong>10 de 10 PDFs com Erros Comprovados:</strong> Nas 10 folhas de cobrança de 2026 (Fevereiro a Novembro), Estela cobrou <strong>R$ ${fmtMoney(t.sumTotal10)}</strong> (Falta somada: R$ ${fmtMoney(t.sumFalta10)} | Cobrança no WhatsApp 26/11/2026: <strong>R$ ${fmtMoney(t.cobrancaWhatsapp26Nov)}</strong>) e omitiu Janeiro/2026 (R$ ${fmtMoney(t.pagRealJan2026)} pagos). Os 10 grupos de erros diretos isolados sem sobreposição somam <strong>R$ ${fmtMoney(t.totalErrosCatalogados)}</strong> — destacando <strong>MAIO.pdf como clone idêntico de Abril.pdf</strong>, <strong>Cartões Outubro somados 2x</strong>, <strong>Novembro contado nos dois saldos</strong>, <strong>dívidas quitadas recobradas</strong> e <strong>contadores adulterados</strong>.
+    </div>
+    <table class="compact" style="font-size:6.4pt;margin-bottom:4px;">
+      <thead>
+        <tr>
+          <th class="ctr" width="3%" style="padding:3px 4px;">#</th>
+          <th width="16%" style="padding:3px 4px;">Arquivo PDF / Mês</th>
+          <th class="num" width="11%" style="padding:3px 4px;">Cartões (PDF)</th>
+          <th class="num" width="12%" style="padding:3px 4px;">Emprést. (PDF)</th>
+          <th class="num" width="12%" style="padding:3px 4px;">Total (PDF)</th>
+          <th class="num" width="11%" style="padding:3px 4px;">Credit. (PDF)</th>
+          <th class="num" width="12%" style="padding:3px 4px;">"Falta" (PDF)</th>
+          <th class="num" width="11%" style="padding:3px 4px;">Pago Real</th>
+          <th class="ctr" width="12%" style="padding:3px 4px;">Irregularidade</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${c10.pdfs.map(p => `
+          <tr>
+            <td class="ctr" style="padding:2.5px 4px;"><strong>${p.idx}</strong></td>
+            <td style="padding:2.5px 4px;"><strong>${escHtml(p.arquivo)}</strong> <span style="font-size:5.7pt;color:#64748b;">(${escHtml(p.mesLabel)})</span></td>
+            <td class="num" style="padding:2.5px 4px;">R$ ${fmtMoney(p.cartoesBox)}</td>
+            <td class="num" style="padding:2.5px 4px;">R$ ${fmtMoney(p.emprestimosBox)}</td>
+            <td class="num" style="padding:2.5px 4px;"><strong>R$ ${fmtMoney(p.totalBox)}</strong></td>
+            <td class="num" style="padding:2.5px 4px;color:#0369a1;font-weight:700;">R$ ${fmtMoney(p.pagamentosBox)}</td>
+            <td class="num" style="padding:2.5px 4px;color:#be123c;font-weight:900;">R$ ${fmtMoney(p.faltaBox)}${p.faltaCorreta != null ? ` <span style="font-size:5.5pt;color:#64748b;font-weight:600;">(Corr.: ${fmtMoney(p.faltaCorreta)})</span>` : ''}</td>
+            <td class="num" style="padding:2.5px 4px;color:#047857;font-weight:800;">R$ ${fmtMoney(p.pagamentoRealRozy)}</td>
+            <td class="ctr" style="padding:2.5px 4px;"><span class="pill pill-red" style="font-size:5.6pt;padding:1px 4px;">${escHtml(p.statusTag)}</span></td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2" style="padding:3px 4px;">TOTAL DOS 10 PDFs (FEV–NOV/2026)</td>
+          <td class="num" style="padding:3px 4px;">R$ ${fmtMoney(t.sumCartoes10)}</td>
+          <td class="num" style="padding:3px 4px;">R$ ${fmtMoney(t.sumEmpr10)}</td>
+          <td class="num" style="padding:3px 4px;">R$ ${fmtMoney(t.sumTotal10)}</td>
+          <td class="num" style="padding:3px 4px;color:#0369a1;">R$ ${fmtMoney(t.sumPagEstela10)}</td>
+          <td class="num" style="padding:3px 4px;color:#be123c;">R$ ${fmtMoney(t.sumFalta10)}</td>
+          <td class="num" style="padding:3px 4px;color:#047857;">R$ ${fmtMoney(t.sumPagRealFevNov)}*</td>
+          <td class="ctr" style="padding:3px 4px;color:#be123c;">10/10 c/ erro</td>
+        </tr>
+      </tfoot>
+    </table>
+    <div style="font-size:6pt;color:#475569;margin-bottom:5px;">* Somando Janeiro/2026 (R$ ${fmtMoney(t.pagRealJan2026)} pagos pela Rozy e omitidos dos 10 PDFs), o total real pago em 2026 é R$ ${fmtMoney(t.sumPagReal2026Completo)}.</div>
+
+    <div style="font-size:7.8pt;font-weight:900;color:#0f172a;margin:4px 0 3px 0;">Catálogo dos 10 Tipos de Cobranças Indevidas &amp; Erros Comprovados nos 10 PDFs (Sem Sobreposição)</div>
+    <table class="compact" style="font-size:6.3pt;margin-bottom:4px;">
+      <thead>
+        <tr>
+          <th class="ctr" width="4%" style="padding:3px 4px;">#</th>
+          <th width="69%" style="padding:3px 4px;">Categoria, Irregularidade Comprovada &amp; Prova Documental</th>
+          <th class="ctr" width="13%" style="padding:3px 4px;">Meses Afetados</th>
+          <th class="num" width="14%" style="padding:3px 4px;">Valor Indevido</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${c10.errosCatalogo.map(e => `
+          <tr>
+            <td class="ctr" style="padding:2.5px 4px;"><strong>#${e.id}</strong></td>
+            <td style="padding:2.5px 4px;line-height:1.25;"><strong>${escHtml(e.categoria)} — ${escHtml(e.titulo)}</strong><div style="font-size:5.9pt;color:#475569;margin-top:0.5px;">${escHtml(e.detalhe)}</div></td>
+            <td class="ctr" style="padding:2.5px 4px;">${escHtml(e.meses)}</td>
+            <td class="num" style="padding:2.5px 4px;color:#be123c;font-weight:900;">R$ ${fmtMoney(e.valorIndevido)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3" style="padding:3.5px 4px;">TOTAL DE ERROS DIRETOS E COBRANÇAS INDEVIDAS IDENTIFICADOS NOS 10 PDFs (SEM SOBREPOSIÇÃO)</td>
+          <td class="num" style="padding:3.5px 4px;color:#be123c;">R$ ${fmtMoney(t.totalErrosCatalogados)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  `;
+}
+
+function buildUnifiedAtrasos2526Html(sup, secNum = '08', includeFullLedgers = false) {
+  const a = sup?.atrasosAdiantamentos2526;
+  if (!a) return '';
+  const t25 = a.ano2025.totais;
+  const t26 = a.ano2026.totais;
+  const g = a.consolidado2526;
+  const fmtSigned = (v) => (Number(v || 0) < -0.005 ? `−R$ ${fmtMoney(Math.abs(v))}` : `+R$ ${fmtMoney(Math.abs(v))}`);
+
+  return `
+    <div class="sec-title page-break"><span class="sec-num sky">${escHtml(secNum)}</span> Auditoria Individual de Atrasos &amp; Adiantamentos da Rozy (2025 e 2026) — Taxa Real por Empréstimo</div>
+    <div class="callout" style="background:#f0fdf4;border-color:#86efac;border-left-color:#059669;color:#14532d;">
+      <strong>Síntese 2025 + 2026 (Comprovada em Áudios e PIX):</strong> Em <strong>2025</strong> (${a.ano2025.qtdPagamentosReais} pagamentos = R$ ${fmtMoney(t25.totalPago)}), a Rozy pagou <strong>85,6% adiantado ou no dia exato</strong> → <strong>crédito líquido de R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} a favor da Rozy</strong> (−R$ ${fmtMoney(t25.descAdiantSimples)} adiantamentos vs +R$ ${fmtMoney(t25.jurosAtrasoSimples)} pequenos atrasos). Em <strong>2026</strong>, mesmo cobrando a taxa real individual de cada um dos 12 contratos ativos (3,18% a 21,97% a.m.), o líquido de 2025+2026 fica em <strong>R$ ${fmtMoney(g.liqGeralRenuncia)}</strong> (com a renúncia gravada pela Estela no áudio <code>PTT-20260919-WA0557</code> de 19/09/2026), <strong>R$ ${fmtMoney(g.liqGeralSimples)}</strong> (simples até ${escHtml(sup.dataReferenciaBr)}) ou <strong>R$ ${fmtMoney(g.liqGeralComp)}</strong> (composto máximo). Na Conta Justa Oficial (R$ ${fmtMoney(sup.explicacaoContaJusta.vereditoContaJusta)}), os atrasos de 2025 e 2026 já estão pagos dentro dos juros progressivos.
+    </div>
+
+    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:5px 0 3px 0;">Provas Literais das Negociações de Atrasos &amp; Adiantamentos (2025–2026)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="11%">Data</th>
+          <th width="22%">Fonte</th>
+          <th width="42%">Trecho Comprovado (WhatsApp / Áudio)</th>
+          <th width="25%">Efeito na Auditoria</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${a.negociacoes.map(n => `
+          <tr>
+            <td class="ctr"><strong>${escHtml(n.data)}</strong></td>
+            <td>${escHtml(n.fonte)}</td>
+            <td style="font-style:italic;">${escHtml(n.trecho)}</td>
+            <td>${escHtml(n.efeito)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+
+    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:7px 0 3px 0;">Ano 2025 — Mês a Mês (${a.ano2025.qtdPagamentosReais} Pagamentos Reais • Saldo Líquido: −R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))} Crédito Rozy)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th width="11%">Mês/2025</th>
+          <th class="num" width="13%">Pago Emprést.</th>
+          <th class="num" width="13%">Adiantado</th>
+          <th class="num" width="13%">No Prazo</th>
+          <th class="num" width="13%">Atrasado</th>
+          <th class="num" width="12%">Desc. Adiant.</th>
+          <th class="num" width="12%">Juros Atraso</th>
+          <th class="num" width="13%">Saldo Mês</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${a.ano2025.porMes.map(mo => `
+          <tr>
+            <td><strong>${escHtml(mo.label)}</strong></td>
+            <td class="num">R$ ${fmtMoney(mo.totalPago)}</td>
+            <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(mo.valorAdiantado)}</td>
+            <td class="num">R$ ${fmtMoney(mo.valorNoPrazo)}</td>
+            <td class="num" style="color:${mo.valorAtrasadoPago > 0 ? '#be123c' : '#94a3b8'};">R$ ${fmtMoney(mo.valorAtrasadoPago)}</td>
+            <td class="num" style="color:#047857;font-weight:800;">−R$ ${fmtMoney(mo.descAdiantSimples)}</td>
+            <td class="num" style="color:${mo.jurosAtrasoSimples > 0 ? '#be123c' : '#94a3b8'};">+R$ ${fmtMoney(mo.jurosAtrasoSimples)}</td>
+            <td class="num" style="color:${mo.saldoLiquidoSimples < 0 ? '#047857' : mo.saldoLiquidoSimples > 0 ? '#be123c' : '#64748b'};font-weight:900;">${fmtSigned(mo.saldoLiquidoSimples)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>TOTAL 2025</td>
+          <td class="num">R$ ${fmtMoney(t25.totalPago)}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(t25.valorAdiantado)}</td>
+          <td class="num">R$ ${fmtMoney(t25.valorNoPrazo)}</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(t25.valorAtrasadoPago)}</td>
+          <td class="num" style="color:#047857;">−R$ ${fmtMoney(t25.descAdiantSimples)}</td>
+          <td class="num" style="color:#be123c;">+R$ ${fmtMoney(t25.jurosAtrasoSimples)}</td>
+          <td class="num" style="color:#047857;">−R$ ${fmtMoney(Math.abs(t25.saldoLiquidoSimples))}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:7px 0 3px 0;">Ano 2025 — Taxa Real Individual dos ${a.ano2025.porEmprestimo.length} Empréstimos Ativos</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="4%">#</th>
+          <th width="42%">Empréstimo Real Ativo em 2025</th>
+          <th class="ctr" width="12%">Taxa Estela</th>
+          <th class="num" width="12%">Pago Alocado</th>
+          <th class="num" width="10%">Desc. Adiant.</th>
+          <th class="num" width="10%">Juros Atraso</th>
+          <th class="num" width="10%">Líquido 2025</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${a.ano2025.porEmprestimo.map((b, idx) => `
+          <tr>
+            <td class="ctr">${idx + 1}</td>
+            <td><strong>${escHtml(b.loanName)}</strong></td>
+            <td class="ctr"><span class="pill ${b.taxaPct >= 10 ? 'pill-red' : b.taxaPct >= 6 ? 'pill-amber' : 'pill-green'}">${Number(b.taxaPct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.</span></td>
+            <td class="num">R$ ${fmtMoney(b.totalPago)}</td>
+            <td class="num" style="color:#047857;font-weight:800;">−R$ ${fmtMoney(b.descAdiantSimples)}</td>
+            <td class="num" style="color:${b.jurosAtrasoSimples > 0 ? '#be123c' : '#94a3b8'};">+R$ ${fmtMoney(b.jurosAtrasoSimples)}</td>
+            <td class="num" style="color:${b.saldoLiquidoSimples < 0 ? '#047857' : '#be123c'};font-weight:900;">${fmtSigned(b.saldoLiquidoSimples)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+
+    <div class="sec-title page-break"><span class="sec-num rose">${escHtml(secNum)}B</span> Ano 2026 — Atrasos &amp; Adiantamentos Mês a Mês e por Empréstimo (12 Contratos Reais)</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th width="10%">Mês/2026</th>
+          <th class="num" width="12%">Previsto Real</th>
+          <th class="num" width="12%">Pago (FIFO)</th>
+          <th class="num" width="12%">Em Aberto</th>
+          <th class="num" width="11%">Desc. Adiant.</th>
+          <th class="num" width="14%">A) Renúncia 19/09</th>
+          <th class="num" width="14%">B) Simples 13/12</th>
+          <th class="num" width="15%">C) Composto 13/12</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${a.ano2026.porMes.map(mo => `
+          <tr>
+            <td><strong>${escHtml(mo.label)}</strong></td>
+            <td class="num">R$ ${fmtMoney(mo.totalPrevisto)}</td>
+            <td class="num" style="color:#047857;font-weight:700;">R$ ${fmtMoney(mo.totalPago)}</td>
+            <td class="num" style="color:${mo.totalAberto > 0 ? '#be123c' : '#94a3b8'};font-weight:700;">R$ ${fmtMoney(mo.totalAberto)}</td>
+            <td class="num" style="color:#047857;font-weight:800;">${mo.descAdiantSimples > 0 ? `−R$ ${fmtMoney(mo.descAdiantSimples)}` : '—'}</td>
+            <td class="num" style="color:#0369a1;font-weight:800;">+R$ ${fmtMoney(mo.jurosAtrasoRenuncia)}</td>
+            <td class="num" style="color:#b45309;font-weight:800;">+R$ ${fmtMoney(mo.jurosAtrasoSimples)}</td>
+            <td class="num" style="color:#be123c;font-weight:900;">+R$ ${fmtMoney(mo.jurosAtrasoComp)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>TOTAL 2026</td>
+          <td class="num">R$ ${fmtMoney(t26.totalPrevisto)}</td>
+          <td class="num" style="color:#047857;">R$ ${fmtMoney(t26.totalPago)}</td>
+          <td class="num" style="color:#be123c;">R$ ${fmtMoney(t26.totalAberto)}</td>
+          <td class="num" style="color:#047857;">−R$ ${fmtMoney(t26.descAdiantSimples)}</td>
+          <td class="num" style="color:#0369a1;">+R$ ${fmtMoney(t26.jurosAtrasoRenuncia)}</td>
+          <td class="num" style="color:#b45309;">+R$ ${fmtMoney(t26.jurosAtrasoSimples)}</td>
+          <td class="num" style="color:#be123c;">+R$ ${fmtMoney(t26.jurosAtrasoComp)}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div style="font-size:8pt;font-weight:900;color:#0f172a;margin:7px 0 3px 0;">Ano 2026 — Taxa Real Individual dos ${a.ano2026.porEmprestimo.length} Empréstimos Ativos</div>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th class="ctr" width="4%">#</th>
+          <th width="31%">Empréstimo Real Ativo em 2026</th>
+          <th class="ctr" width="10%">Taxa Estela</th>
+          <th class="num" width="10%">Previsto 26</th>
+          <th class="num" width="9%">Em Aberto</th>
+          <th class="num" width="9%">Desc. Ad.</th>
+          <th class="num" width="9%">A) Renún.</th>
+          <th class="num" width="9%">B) Simples</th>
+          <th class="num" width="9%">C) Comp.</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${a.ano2026.porEmprestimo.map((b, idx) => `
+          <tr>
+            <td class="ctr">${idx + 1}</td>
+            <td><strong>${escHtml(b.loanName)}</strong></td>
+            <td class="ctr"><span class="pill ${b.taxaPct >= 10 ? 'pill-red' : b.taxaPct >= 6 ? 'pill-amber' : 'pill-green'}">${Number(b.taxaPct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}% a.m.</span></td>
+            <td class="num">R$ ${fmtMoney(b.totalPrevisto)}</td>
+            <td class="num" style="color:${b.totalAberto > 0 ? '#be123c' : '#047857'};font-weight:700;">R$ ${fmtMoney(b.totalAberto)}</td>
+            <td class="num" style="color:#047857;font-weight:800;">${b.descAdiantSimples > 0 ? `−R$ ${fmtMoney(b.descAdiantSimples)}` : '—'}</td>
+            <td class="num" style="color:#0369a1;font-weight:800;">+R$ ${fmtMoney(b.jurosAtrasoRenuncia)}</td>
+            <td class="num" style="color:#b45309;font-weight:800;">+R$ ${fmtMoney(b.jurosAtrasoSimples)}</td>
+            <td class="num" style="color:#be123c;font-weight:900;">+R$ ${fmtMoney(b.jurosAtrasoComp)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    ${includeFullLedgers ? `
+      <div class="sec-title page-break"><span class="sec-num sky">${escHtml(secNum)}C</span> Memória Dia a Dia dos ${a.ano2025.qtdPagamentosReais} Pagamentos de 2025 e das ${a.ano2026.qtdParcelasReais} Parcelas Reais de 2026</div>
+      <table class="compact">
+        <thead>
+          <tr>
+            <th class="ctr" width="4%">#</th>
+            <th class="ctr" width="9%">Pago Em</th>
+            <th class="ctr" width="9%">Vencim.</th>
+            <th class="ctr" width="11%">Situação</th>
+            <th class="num" width="10%">Valor</th>
+            <th class="ctr" width="7%">Taxa</th>
+            <th class="num" width="9%">Desc. Ad.</th>
+            <th class="num" width="9%">Juros Atr.</th>
+            <th width="32%">Referência PIX / Conversa (2025)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${a.ano2025.pagamentosDiaADia.map((r, i) => `
+            <tr>
+              <td class="ctr">${i + 1}</td>
+              <td class="ctr">${escHtml(r.payDateBr)}</td>
+              <td class="ctr">${escHtml(r.dueDateBr)}</td>
+              <td class="ctr"><span class="pill ${r.status === 'ADIANTADO' ? 'pill-green' : r.status === 'NO_PRAZO' ? 'pill-amber' : 'pill-red'}">${r.status === 'ADIANTADO' ? `${Math.abs(r.diffDays)}d adiant.` : r.status === 'NO_PRAZO' ? 'No prazo (0d)' : `+${r.diffDays}d atraso`}</span></td>
+              <td class="num"><strong>R$ ${fmtMoney(r.amount)}</strong></td>
+              <td class="ctr">${Number(r.weightedRatePct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}%</td>
+              <td class="num" style="color:#047857;font-weight:800;">${r.descSimples > 0 ? `−R$ ${fmtMoney(r.descSimples)}` : '—'}</td>
+              <td class="num" style="color:#be123c;font-weight:800;">${r.jurosAtrSimples > 0 ? `+R$ ${fmtMoney(r.jurosAtrSimples)}` : '—'}</td>
+              <td style="font-size:6pt;color:#475569;">${escHtml(r.note)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+      <table class="compact" style="margin-top:8px;">
+        <thead>
+          <tr>
+            <th class="ctr" width="3%">#</th>
+            <th class="ctr" width="8%">Vencim.</th>
+            <th width="22%">Empréstimo &amp; Parcela (2026)</th>
+            <th class="ctr" width="6%">Taxa</th>
+            <th class="num" width="8%">Parcela</th>
+            <th class="ctr" width="7%">Status</th>
+            <th width="22%">Alocação Real (Data, Dias, Valor)</th>
+            <th class="num" width="8%">A) Renún.</th>
+            <th class="num" width="8%">B) Simples</th>
+            <th class="num" width="8%">C) Comp.</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${a.ano2026.parcelasDetalhadas.map((inst, idx) => {
+            const allocDesc = (inst.allocations || []).map(al =>
+              al.status === 'ADIANTADO' ? `${al.payDateBr} (−${Math.abs(al.diffDays)}d, R$ ${fmtMoney(al.amount)})`
+                : al.status === 'NO_PRAZO' ? `${al.payDateBr} (0d, R$ ${fmtMoney(al.amount)})`
+                  : al.status === 'ATRASADO_PAGO' ? `${al.payDateBr} (+${al.diffDays}d, R$ ${fmtMoney(al.amount)})`
+                    : `Aberto 13/12 (+${al.diffDays}d, R$ ${fmtMoney(al.amount)})`
+            ).join(' | ');
+            const isOpen = (inst.allocations || []).some(al => al.status === 'ATRASADO_EM_ABERTO');
+            const isEarly = (inst.allocations || []).every(al => al.status === 'ADIANTADO');
+            return `
+              <tr>
+                <td class="ctr">${idx + 1}</td>
+                <td class="ctr">${escHtml(inst.dueDateBr)}</td>
+                <td><strong>${escHtml(inst.loanName.replace(/\s*\([^)]*\)/, ''))}</strong> (${escHtml(inst.label)})</td>
+                <td class="ctr">${Number(inst.taxaPct).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}%</td>
+                <td class="num">R$ ${fmtMoney(inst.amount)}</td>
+                <td class="ctr"><span class="pill ${isEarly ? 'pill-green' : isOpen ? 'pill-red' : 'pill-amber'}">${isEarly ? 'Adiant.' : isOpen ? 'Aberto' : 'Pago atr.'}</span></td>
+                <td style="font-size:5.8pt;color:#475569;">${escHtml(allocDesc)}</td>
+                <td class="num" style="color:${inst.netRenuncia < 0 ? '#047857' : '#0369a1'};font-weight:700;">${fmtSigned(inst.netRenuncia)}</td>
+                <td class="num" style="color:${inst.netSimples < 0 ? '#047857' : '#b45309'};font-weight:700;">${fmtSigned(inst.netSimples)}</td>
+                <td class="num" style="color:${inst.netComp < 0 ? '#047857' : '#be123c'};font-weight:900;">${fmtSigned(inst.netComp)}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="4">FECHAMENTO DAS ${a.ano2026.qtdParcelasReais} PARCELAS REAIS DE 2026</td>
+            <td class="num">R$ ${fmtMoney(t26.totalPrevisto)}</td>
+            <td class="ctr">—</td>
+            <td>Pago: R$ ${fmtMoney(t26.totalPago)} | Aberto: R$ ${fmtMoney(t26.totalAberto)}</td>
+            <td class="num" style="color:#0369a1;">R$ ${fmtMoney(t26.saldoLiquidoRenuncia)}</td>
+            <td class="num" style="color:#b45309;">R$ ${fmtMoney(t26.saldoLiquidoSimples)}</td>
+            <td class="num" style="color:#be123c;">R$ ${fmtMoney(t26.saldoLiquidoComp)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    ` : ''}
+  `;
+}
+
 /**
  * CSS editorial de alta precisão (impresso em A4 com design moderno, nítido e sem cortes de página).
  */
@@ -1589,6 +2037,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
       </div>
     </div>
 
+    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedContaJustaPageHtml(auditResult.unifiedForensicSupplement, m) : ''}
+
     <!-- SEÇÃO 01: QUADRO COMPARATIVO DIRETO -->
     <div class="sec-title"><span class="sec-num">01</span> Demonstrativo Direto: Quanto Pagou × Quanto Deveria Pagar × Excessos</div>
     <table>
@@ -1608,6 +2058,8 @@ function buildExecutiveCoreHtml(m, auditResult, mode, nowStr) {
     ${renegociacoesVerificadasHtml}
     ${raioX2026Html}
     ${dailyCoverageHtml}
+    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedConfronto10PdfsHtml(auditResult.unifiedForensicSupplement, '03E') : ''}
+    ${!isSummary && auditResult?.unifiedForensicSupplement ? buildUnifiedAtrasos2526Html(auditResult.unifiedForensicSupplement, '03F', false) : ''}
     ${contractsTableHtml}
     ${parecerHtml}
   `;
@@ -2602,6 +3054,43 @@ export function buildForensicTerminalReportLines({ auditResult, selectedContact,
     push('', 'muted');
   }
 
+  // ── SEÇÃO 03E & 03F: CONTA JUSTA + CONFRONTO 10 PDFs ESTELA + ATRASOS/ADIANTAMENTOS 2025–2026 ──
+  const supT = auditResult?.unifiedForensicSupplement || null;
+  if (supT?.explicacaoContaJusta) {
+    const ej = supT.explicacaoContaJusta;
+    push(sep('─'), 'section');
+    push(`03E. CONTA JUSTA UNIFICADA & CONFRONTO DOS 10 PDFs DA ESTELA (FEV–NOV/2026)`, 'section');
+    push(sep('─'), 'section');
+    push(`   ► CONTA JUSTA: Principal R$ ${fmtMoney(ej.totalPrincipal)} + Juros Progressivos R$ ${fmtMoney(ej.totalJurosProgressivos)} (2025: R$ ${fmtMoney(ej.jurosProgressivos2025)} | 2026: R$ ${fmtMoney(ej.jurosProgressivos2026)}) = R$ ${fmtMoney(ej.totalDevidoContaJusta)}`, 'info');
+    push(`   ► PAGO EMPRÉSTIMOS: −R$ ${fmtMoney(ej.totalPagoEmprestimos)} → Saldo R$ ${fmtMoney(ej.saldoEmprestimosContaJusta)} − Parcelas Extras (Taxa Estela) R$ ${fmtMoney(ej.parcelasExtrasEstela)} = ESTELA DEVE DEVOLVER R$ ${fmtMoney(ej.vereditoContaJusta)}!`, 'success');
+    push(`   ► JUROS ABUSIVOS EXPURGADOS: R$ ${fmtMoney(ej.jurosAbusivosRessarcidos)} (Pactuados R$ ${fmtMoney(ej.totalJurosPactuados27)} vs Progressivos R$ ${fmtMoney(ej.totalJurosProgressivos)}).`, 'info');
+    for (const tb of (ej.testesBlindagem || [])) {
+      push(`      • ${tb.titulo}: Estela devolve R$ ${fmtMoney(tb.valorEstelaDevolve)}`, tb.destaque ? 'success' : 'info');
+    }
+    if (supT.confronto10PdfsEstela) {
+      const c10 = supT.confronto10PdfsEstela;
+      push(`   ► 10 PDFs DA ESTELA IMPUGNADOS (10/10 COM ERROS): Cobrado R$ ${fmtMoney(c10.totais.sumTotal10)} | Erros diretos sem sobreposição: R$ ${fmtMoney(c10.totais.totalErrosCatalogados)}`, 'warn');
+      for (const e of c10.errosCatalogo) {
+        push(`      #${padR(e.id, 2)} [${e.meses}] ${e.categoria}: ${e.titulo} → R$ ${fmtMoney(e.valorIndevido)}`, 'warn');
+      }
+    }
+    push('', 'muted');
+  }
+  if (supT?.atrasosAdiantamentos2526) {
+    const a25 = supT.atrasosAdiantamentos2526.ano2025;
+    const a26 = supT.atrasosAdiantamentos2526.ano2026;
+    const g2526 = supT.atrasosAdiantamentos2526.consolidado2526;
+    push(sep('─'), 'section');
+    push(`03F. AUDITORIA INDIVIDUAL DE ATRASOS & ADIANTAMENTOS (2025 E 2026 — TAXA REAL POR EMPRÉSTIMO)`, 'section');
+    push(sep('─'), 'section');
+    push(`   ► 2025 (${a25.qtdPagamentosReais} pagamentos = R$ ${fmtMoney(a25.totais.totalPago)}): Adiantado R$ ${fmtMoney(a25.totais.valorAdiantado)} (−R$ ${fmtMoney(a25.totais.descAdiantSimples)}) vs Atrasado R$ ${fmtMoney(a25.totais.valorAtrasadoPago)} (+R$ ${fmtMoney(a25.totais.jurosAtrasoSimples)}) = CRÉDITO DE R$ ${fmtMoney(Math.abs(a25.totais.saldoLiquidoSimples))} PARA A ROZY!`, 'success');
+    push(`   ► 2026 (${a26.qtdParcelasReais} parcelas reais = R$ ${fmtMoney(a26.totais.totalPrevisto)} | Pago R$ ${fmtMoney(a26.totais.totalPago)} | Aberto R$ ${fmtMoney(a26.totais.totalAberto)} | Adiant. −R$ ${fmtMoney(a26.totais.descAdiantSimples)}):`, 'info');
+    push(`      • Cenário A (c/ Áudio de Renúncia 19/09/2026): Líq. 2025+2026 = R$ ${fmtMoney(g2526.liqGeralRenuncia)} (Estela ainda devolve R$ ${fmtMoney(g2526.vereditoAposRenuncia)})`, 'success');
+    push(`      • Cenário B (Taxa Individual Simples 13/12):   Líq. 2025+2026 = R$ ${fmtMoney(g2526.liqGeralSimples)} (Estela ainda devolve R$ ${fmtMoney(g2526.vereditoAposSimples)})`, 'info');
+    push(`      • Cenário C (Taxa Individual Composta 13/12):  Líq. 2025+2026 = R$ ${fmtMoney(g2526.liqGeralComp)} (Estela ainda devolve R$ ${fmtMoney(g2526.vereditoAposComp)} | Piso extremo pactuados: R$ ${fmtMoney(g2526.vereditoPactuadoAposComp)})`, 'warn');
+    push('', 'muted');
+  }
+
   // ── SEÇÃO 04: RELAÇÃO DOS EMPRÉSTIMOS REAIS DEDUPLICADOS (COM TAXA REAL COBRADA PELA ESTELA) ──
   if (m.contractsList.length > 0) {
     push(sep('─'), 'section');
@@ -2880,13 +3369,13 @@ export function buildIndividualLoansAuditReportHtml({
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <title>Auditoria Individual — ${loans.length} Empréstimos, Amortizações &amp; Taxa Real da Estela (${escHtml(m.targetName)})</title>
+  <title>Laudo Pericial Master Unificado — Conta Justa, ${loans.length} Empréstimos, 10 PDFs &amp; Atrasos (${escHtml(m.targetName)})</title>
   <style>
     @page {
       size: A4 portrait;
       margin: 10mm 10mm 13mm 10mm;
       @bottom-left {
-        content: "Órbita Forense • Auditoria Individual: ${loans.length} Empréstimos, Amortizações & Taxa Real da Estela";
+        content: "Órbita Forense • Laudo Pericial Master Unificado — Conta Justa, ${loans.length} Empréstimos, 10 PDFs & Atrasos (2020–2026)";
         font-family: 'Segoe UI', Inter, Arial, sans-serif;
         font-size: 7.2pt;
         color: #64748b;
@@ -3142,9 +3631,9 @@ export function buildIndividualLoansAuditReportHtml({
     <div class="cover">
       <div class="cover-top">
         <div>
-          <div class="eyebrow">ÓRBITA FORENSE • PERÍCIA FINANCEIRA INDIVIDUAL POR EMPRÉSTIMO</div>
-          <h1>AUDITORIA INDIVIDUAL — ${loans.length} EMPRÉSTIMOS &amp; TAXA REAL DA ESTELA</h1>
-          <div class="cover-sub">Apuração da Taxa Real Mensal (TIR) Cobrada em Cada Contrato e Recálculo em Juros Compostos das Parcelas Extras até ${escHtml(m.parcelasEsticadasRefBr)}</div>
+          <div class="eyebrow">ÓRBITA FORENSE • LAUDO PERICIAL MASTER UNIFICADO (CONTA JUSTA)</div>
+          <h1>LAUDO PERICIAL MASTER UNIFICADO — ${loans.length} EMPRÉSTIMOS, 10 PDFs &amp; ATRASOS (2020–2026)</h1>
+          <div class="cover-sub">Conta Justa Explicada + Taxa Real Individual (TIR) nos ${loans.length} Empréstimos + 11 Irregulares + 10 Renegociações + Confronto dos 10 PDFs da Estela + Atrasos &amp; Adiantamentos 2025–2026 até ${escHtml(m.parcelasEsticadasRefBr)}</div>
         </div>
         <div class="cover-badge">TAXA REAL INDIVIDUAL<br>JUROS COMPOSTOS • MÉDIA ${avgTaxaStr}% A.M.</div>
       </div>
@@ -3229,6 +3718,8 @@ export function buildIndividualLoansAuditReportHtml({
         </tr>
       </tfoot>
     </table>
+
+    ${auditResult?.unifiedForensicSupplement ? buildUnifiedContaJustaPageHtml(auditResult.unifiedForensicSupplement, m) : ''}
 
     <div class="sec-title page-break"><span class="sec-num sky">02</span> Auditoria Individual dos ${loans.length} Empréstimos Reais (2021–2026) — Taxa Real Cobrada pela Estela</div>
     <div class="callout">
@@ -3387,9 +3878,12 @@ export function buildIndividualLoansAuditReportHtml({
       `;
     })()}
 
+    ${auditResult?.unifiedForensicSupplement ? buildUnifiedConfronto10PdfsHtml(auditResult.unifiedForensicSupplement, '07') : ''}
+    ${auditResult?.unifiedForensicSupplement ? buildUnifiedAtrasos2526Html(auditResult.unifiedForensicSupplement, '08', true) : ''}
+
     <div class="footer-sign">
       <div>
-        <strong>ÓRBITA FORENSE • AUDITORIA INDIVIDUAL DOS ${loans.length} EMPRÉSTIMOS, AMORTIZAÇÕES &amp; TAXA REAL DA ESTELA</strong><br>
+        <strong>ÓRBITA FORENSE • LAUDO PERICIAL MASTER UNIFICADO (${loans.length} EMPRÉSTIMOS + 10 PDFs ESTELA + ATRASOS 2025–2026)</strong><br>
         Base 100% documental: ${totalMensagens.toLocaleString('pt-BR')} mensagens • ${totalAudios.toLocaleString('pt-BR')} áudios • ${m.totalLancamentosValidados} pagamentos • Zero planilhas da credora.
       </div>
       <div style="text-align:right;">
